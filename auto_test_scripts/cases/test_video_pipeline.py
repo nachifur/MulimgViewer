@@ -434,10 +434,9 @@ class PixelMemoryTests(unittest.TestCase):
         params=[[10,10],[1,1],[1,1],None,None,None,[64,36]]
         vm._render_snapshot=(SimpleNamespace(layout_params=params),[],False)
         vm._window_token='new-layout'
-        ui=SimpleNamespace(_video_display_key=(0,'old.png','old-layout'))
-        vm._ui=lambda:ui
+        vm._presented_token='old-layout'
         for placeholder in ([-1,-1],[0,0],[800,600]):
-            ui.img_size=placeholder
+            vm._presented_size=placeholder
             output,inputs=vm._estimated_stitch_pixels()
             self.assertEqual(inputs,3840*2160)
             self.assertGreaterEqual(output,100*64*36)

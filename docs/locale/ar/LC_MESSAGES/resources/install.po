@@ -86,3 +86,9 @@ msgstr "إذا كانت FFmpeg أو FFprobe مفقودة، قم بتشغيل `co
 
 msgid "如果 Linux 上安装 wxPython 时提示缺少 GTK，先确认已用仓库的 Conda 环境安装原生依赖。macOS 如提示 wxPython 需要框架启动器，可在该环境安装 `conda install -c conda-forge python.app`，然后用 `pythonw MulimgViewer.py` 启动。"
 msgstr "إذا أبلغت عملية تثبيت wxPython على Linux عن فقدان مكتبات GTK، تحقق من أنك قمت بتثبيت الاعتمادات الأصلية مع بيئة Conda للمخزن. إذا طلب macOS إطلاق الإطار ، قم بتثبيته مع `conda install -c conda-forge python.app` و إطلاق مع `pythonw MulimgViewer.py`."
+
+msgid "本机浏览器视图"
+msgstr "العرض في المتصفح المحلي"
+
+msgid "先在工具栏选择输入模式，再点击文件夹按钮浏览本机文件或目录。Parallel manual 可按显示顺序添加多个来源。Refresh 应用设置；启用放大镜后拖动画框；Save 导出。在终端按 Ctrl+C 结束服务。"
+msgstr "اختر وضع الإدخال في شريط الأدوات ثم انقر على زر المجلد. في Parallel manual أضف المصادر بترتيب العرض. انقر على Refresh لتطبيق الإعدادات وفعّل العدسة قبل سحب إطار، ثم انقر على Save للتصدير. لإيقاف الخادم اضغط Ctrl+C في الطرفية."

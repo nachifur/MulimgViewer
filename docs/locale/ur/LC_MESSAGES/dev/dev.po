@@ -12,8 +12,8 @@ msgstr "ذخیرہ کی جڑ سے، پیروی کریں [ڈاؤن لوڈ اور 
 msgid "从功能找到入口"
 msgstr "عمل درآمد تلاش کریں"
 
-msgid "下表中的实现文件位于 `src/mulimgviewer/src/`，界面定义位于同级的 `gui/`。"
-msgstr "ذیل میں لاگو فائلیں `src/mulimgviewer/src/`. GUI تعریفیں ملحقہ میں ہیں `gui/` ڈائرکٹری."
+msgid "下表中的实现文件位于 `src/mulimgviewer/`，界面定义位于同级的 `desktop/`。"
+msgstr "ذیل میں لاگو فائلیں `src/mulimgviewer/`. GUI تعریفیں ملحقہ میں ہیں `desktop/` ڈائرکٹری."
 
 msgid "要修改的行为"
 msgstr "تبدیلی کے لیے رویہ"
@@ -24,44 +24,44 @@ msgstr "یہاں سے شروع کریں"
 msgid "主窗口、打开来源、按钮和绘图交互"
 msgstr "مرکزی ونڈو، کھولنے کے ذرائع، بٹن اور ڈرائنگ تعاملات"
 
-msgid "`main.py`；图像来源与索引数据见 `data.py`"
-msgstr "`main.py`. تصویری ذرائع اور انڈیکس ڈیٹا کے لیے، دیکھیں `data.py`."
+msgid "`desktop/main.py`；图像来源与索引数据见 `src/data.py`"
+msgstr "`desktop/main.py`. تصویری ذرائع اور انڈیکس ڈیٹا کے لیے، دیکھیں `src/data.py`."
 
 msgid "拆帧、长视频寻帧、视频缓存调度"
 msgstr "فریم نکالنا، لمبی ویڈیو تلاش کرنا اور ویڈیو کیش شیڈولنگ"
 
-msgid "`video_source.py`、`video_decoder.py`、`video_manager.py`"
-msgstr "`video_source.py`、`video_decoder.py`、`video_manager.py`"
+msgid "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
+msgstr "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
 
 msgid "图像异步显示、播放节奏、任务预算"
 msgstr "غیر متزامن تصویر ڈسپلے، پلے بیک کا وقت اور کام کے بجٹ"
 
-msgid "`image_pipeline.py`、`playback_controls.py`、`playback_policy.py`、`pipeline_executor.py`"
-msgstr "`image_pipeline.py`、`playback_controls.py`、`playback_policy.py`、`pipeline_executor.py`"
+msgid "`src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
+msgstr "`src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
 
 msgid "算法执行、布局、缓存路径"
 msgstr "الگورتھم کی کارکردگی، ترتیب اور کیش راستے"
 
-msgid "`custom_pipeline.py`、`render_layout.py`、`cache_layout.py`"
-msgstr "`custom_pipeline.py`、`render_layout.py`、`cache_layout.py`"
+msgid "`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`"
+msgstr "`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`"
 
 msgid "后台保存与编码"
 msgstr "پس منظر کی بچت اور کوڈنگ"
 
-msgid "`export_controller.py`、`image_encoding.py`"
-msgstr "`export_controller.py`、`image_encoding.py`"
+msgid "`src/export_controller.py`、`src/image_encoding.py`"
+msgstr "`src/export_controller.py`、`src/image_encoding.py`"
 
 msgid "配置、右侧设置栏、状态栏和索引表"
 msgstr "ترتیب، ترتیبات سائڈبار، حالت بار اور انڈیکس ٹیبل"
 
-msgid "`configuration.py`、`settings_panel.py`、`status_bar.py`、`index_table.py`"
-msgstr "`configuration.py`、`settings_panel.py`、`status_bar.py`、`index_table.py`"
+msgid "`desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py`"
+msgstr "`desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py`"
 
 msgid "修改 GUI"
 msgstr "GUI تبدیل کریں"
 
-msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/gui/main_gui.fbp`，修改控件和事件绑定。"
-msgstr "متعلقہ کھولیں `.fbp` فائل، جیسے `src/mulimgviewer/gui/main_gui.fbp`، wxFormBuilder میں. وہاں کنٹرولز اور واقعہ منسلک ترمیم کریں."
+msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/main_gui.fbp`，修改控件和事件绑定。"
+msgstr "متعلقہ کھولیں `.fbp` فائل، جیسے `src/mulimgviewer/desktop/main_gui.fbp`، wxFormBuilder میں. وہاں کنٹرولز اور واقعہ منسلک ترمیم کریں."
 
 msgid "运行 `python tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator \"可执行文件的完整路径\"`。用 `--check` 检查生成文件与定义是否匹配。"
 msgstr "بھاگنا `python tools/generate_gui.py` انٹرفیس کو دوبارہ پیدا کرنے کے لئے. اگر جنریٹر PATH کے باہر ہے تو، منسلک کریں `--generator \"full path to executable\"`. استعمال `--check` پیدا کردہ فائلوں کو تعریفوں کے ساتھ موازنہ کرنے کے لئے."

@@ -15,8 +15,8 @@ msgstr "言語コードを使用する `src/mulimgviewer/src/languages.py`. 打�
 msgid "修改界面译文"
 msgstr "デスクトップメッセージ編集"
 
-msgid "以英文界面文字为键更新译表。中、西文分别在 `translations_zh.py`、`translations_es.py`，其他语言位于 `src/mulimgviewer/src/locales/<code>.json`。"
-msgstr "キーとして英語インターフェーステキストを使用します. 中国語とスペイン語の使用 `translations_zh.py` 及び `translations_es.py`. 他のカタログは `src/mulimgviewer/src/locales/<code>.json`."
+msgid "以英文界面文字为键更新译表。其余 14 种界面语言统一使用 `src/mulimgviewer/src/locales/<code>.json`，英文直接使用界面原文。"
+msgstr "英語のインターフェース文言を翻訳キーにします。他の14言語では `src/mulimgviewer/src/locales/<code>.json` を使用し、英語ではインターフェースの原文を使用します。"
 
 msgid "保留格式占位符、快捷键、算法名和文件名。菜单名称使用目标语言自己的文字。新增语言时，在语言清单中登记代码、名称和手册地址。"
 msgstr "フォーマットフィールド,ショートカット,アルゴリズム名とファイル名を保存する. メニューで母語名を使用する. 言語を追加する際にはコード,ネイティブ名とマニュアルURLを登録します."

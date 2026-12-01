@@ -30,10 +30,10 @@ msgid "从功能找到入口"
 msgstr "Find the implementation"
 
 #: ../../dev/dev.md:7
-msgid "下表中的实现文件位于 `src/mulimgviewer/src/`，界面定义位于同级的 `gui/`。"
+msgid "下表中的实现文件位于 `src/mulimgviewer/`，界面定义位于同级的 `desktop/`。"
 msgstr ""
-"The implementation files below are in `src/mulimgviewer/src/`. The GUI definitions are in the "
-"adjacent `gui/` directory."
+"The implementation files below are in `src/mulimgviewer/`. The GUI definitions are in the "
+"adjacent `desktop/` directory."
 
 #: ../../dev/dev.md
 msgid "要修改的行为"
@@ -48,57 +48,57 @@ msgid "主窗口、打开来源、按钮和绘图交互"
 msgstr "Main window, opening sources, buttons, and drawing interactions"
 
 #: ../../dev/dev.md
-msgid "`main.py`；图像来源与索引数据见 `data.py`"
-msgstr "`main.py`. For image sources and index data, see `data.py`."
+msgid "`desktop/main.py`；图像来源与索引数据见 `src/data.py`"
+msgstr "`desktop/main.py`. For image sources and index data, see `src/data.py`."
 
 #: ../../dev/dev.md
 msgid "拆帧、长视频寻帧、视频缓存调度"
 msgstr "Frame extraction, long-video seeking, and video cache scheduling"
 
 #: ../../dev/dev.md
-msgid "`video_source.py`、`video_decoder.py`、`video_manager.py`"
-msgstr "`video_source.py`, `video_decoder.py`, `video_manager.py`"
+msgid "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
+msgstr "`src/video_source.py`, `src/video_decoder.py`, `src/video_manager.py`"
 
 #: ../../dev/dev.md
 msgid "图像异步显示、播放节奏、任务预算"
 msgstr "Asynchronous image display, playback timing, and task budgets"
 
 #: ../../dev/dev.md
-msgid "`image_pipeline.py`、`playback_controls.py`、`playback_policy.py`、`pipeline_executor.py`"
-msgstr "`image_pipeline.py`, `playback_controls.py`, `playback_policy.py`, `pipeline_executor.py`"
+msgid "`src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
+msgstr "`src/image_pipeline.py`, `desktop/playback_controls.py`, `src/playback_policy.py`, `src/pipeline_executor.py`"
 
 #: ../../dev/dev.md
 msgid "算法执行、布局、缓存路径"
 msgstr "Algorithm execution, layout, and cache paths"
 
 #: ../../dev/dev.md
-msgid "`custom_pipeline.py`、`render_layout.py`、`cache_layout.py`"
-msgstr "`custom_pipeline.py`, `render_layout.py`, `cache_layout.py`"
+msgid "`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`"
+msgstr "`src/custom_pipeline.py`, `src/render_layout.py`, `src/cache_layout.py`"
 
 #: ../../dev/dev.md
 msgid "后台保存与编码"
 msgstr "Background saving and encoding"
 
 #: ../../dev/dev.md
-msgid "`export_controller.py`、`image_encoding.py`"
-msgstr "`export_controller.py`, `image_encoding.py`"
+msgid "`src/export_controller.py`、`src/image_encoding.py`"
+msgstr "`src/export_controller.py`, `src/image_encoding.py`"
 
 #: ../../dev/dev.md
 msgid "配置、右侧设置栏、状态栏和索引表"
 msgstr "Configuration, settings sidebar, status bar, and index table"
 
 #: ../../dev/dev.md
-msgid "`configuration.py`、`settings_panel.py`、`status_bar.py`、`index_table.py`"
-msgstr "`configuration.py`, `settings_panel.py`, `status_bar.py`, `index_table.py`"
+msgid "`desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py`"
+msgstr "`desktop/configuration.py`, `desktop/settings_panel.py`, `desktop/status_bar.py`, `desktop/index_table.py`"
 
 #: ../../dev/dev.md:18
 msgid "修改 GUI"
 msgstr "Change the GUI"
 
 #: ../../dev/dev.md:20
-msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/gui/main_gui.fbp`，修改控件和事件绑定。"
+msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/main_gui.fbp`，修改控件和事件绑定。"
 msgstr ""
-"Open the relevant `.fbp` file, such as `src/mulimgviewer/gui/main_gui.fbp`, in wxFormBuilder. "
+"Open the relevant `.fbp` file, such as `src/mulimgviewer/desktop/main_gui.fbp`, in wxFormBuilder. "
 "Edit the controls and event bindings there."
 
 #: ../../dev/dev.md:21
@@ -523,20 +523,20 @@ msgstr "Register a stable code, native menu name and guide path in `src/mulimgvi
 msgid "在清单指定的位置编写快速指南，运行 `python tools/release.py --prepare` 同步多语言文档入口。用 `python -m sphinx -W -b html -D language=ja docs docs/_build/html/ja` 可单独检查日语，替换语言代码即可检查其他语言。README 链接到同一入口。"
 msgstr "Write the quick start at the registered path and run `python tools/release.py --prepare` to sync the documentation directory. Preview Japanese with `python -m sphinx -W -b html -D language=ja docs docs/_build/html/ja`, substituting another language code as needed. Both READMEs link to the same directory."
 
-msgid "`video_source.py`、`video_decoder.py`、`video_manager.py`"
-msgstr "`video_source.py`、`video_decoder.py`、`video_manager.py`"
+msgid "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
+msgstr "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
 
-msgid "`image_pipeline.py`、`playback_controls.py`、`playback_policy.py`、`pipeline_executor.py`"
-msgstr "`image_pipeline.py`、`playback_controls.py`、`playback_policy.py`、`pipeline_executor.py`"
+msgid "`src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
+msgstr "`src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
 
-msgid "`custom_pipeline.py`、`render_layout.py`、`cache_layout.py`"
-msgstr "`custom_pipeline.py`、`render_layout.py`、`cache_layout.py`"
+msgid "`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`"
+msgstr "`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`"
 
-msgid "`export_controller.py`、`image_encoding.py`"
-msgstr "`export_controller.py`、`image_encoding.py`"
+msgid "`src/export_controller.py`、`src/image_encoding.py`"
+msgstr "`src/export_controller.py`、`src/image_encoding.py`"
 
-msgid "`configuration.py`、`settings_panel.py`、`status_bar.py`、`index_table.py`"
-msgstr "`configuration.py`、`settings_panel.py`、`status_bar.py`、`index_table.py`"
+msgid "`desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py`"
+msgstr "`desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py`"
 
 msgid "`report.html`"
 msgstr "`report.html`"
@@ -555,3 +555,7 @@ msgstr "`test_*.log`"
 
 msgid "[多语言维护教程](localization.md)包括界面译表、完整手册、回归检查和 Read the Docs 发布流程。"
 msgstr "The [translation guide](localization.md) covers desktop catalogs, complete manuals, regression checks and publication on Read the Docs."
+
+#: ../dev/dev.md:26
+msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
+msgstr "The browser reads the packaged `browser/form.json`. Run `python tools/generate_gui.py --browser-only` to update this form without wxFormBuilder. Add `--check` to verify that the form matches the FBP definitions."

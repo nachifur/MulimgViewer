@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
 from mulimgviewer.src.video_source import page_count,page_segments,raw_dependencies
-from mulimgviewer.src.index_table import IndexCatalog
+from mulimgviewer.src.index_model import IndexCatalog
 
 
 class AutoLayoutAdviceTests(unittest.TestCase):
@@ -131,7 +131,7 @@ class TimelineTests(unittest.TestCase):
                     self.assertTrue(model.row(1,0)[4])
 
     def test_visual_order_interleaves_nested_rows_and_virtual_paths(self):
-        from mulimgviewer.src.index_table import visual_cells
+        from mulimgviewer.src.index_model import visual_cells
         order=list(visual_cells((1,2),(2,2)))
         self.assertEqual([slot for y,x,slot in order],[0,1,4,5,2,3,6,7])
         model=self.model()
@@ -265,7 +265,7 @@ class IndexWindowTests(unittest.TestCase):
         cls.app=wx.App.Get() or wx.App(False)
 
     def setUp(self):
-        from mulimgviewer.src.index_table import IndexTable
+        from mulimgviewer.desktop.index_table import IndexTable
         self.temp=tempfile.TemporaryDirectory()
         self.jumps=[]
         self.catalog=TimelineTests().model()
@@ -306,8 +306,53 @@ class IndexWindowTests(unittest.TestCase):
         self.assertEqual(self.window.index_table.GetItemCount(),13)
         self.assertIn('1-33',self.window.index_table.GetItemText(6,2))
 
+    def test_editing_index_query_cancels_previous_scan_and_disables_match_navigation(self):
+        from threading import Event
+        from time import monotonic, sleep
+        from unittest.mock import patch
+
+        window = self.window
+        started, stopped = Event(), Event()
+
+        def scan(_text, _view, cancel):
+            started.set()
+            deadline = monotonic() + 3
+            while not cancel() and monotonic() < deadline:
+                sleep(.01)
+            if cancel():
+                stopped.set()
+            return [0], False
+
+        with patch.object(window.catalog, 'search', side_effect=scan):
+            window.m_search_txt.ChangeValue('old query')
+            window.search_txt(None)
+            self.assertTrue(started.wait(2))
+            window.m_search_txt.SetValue('new query')
+            self.pump(stopped.is_set)
+            self.assertEqual(window.id_list, [])
+            self.assertFalse(window.b_next_txt.IsEnabled())
+            window.m_search_txt.SetValue('')
+            self.assertEqual(window.match_label.GetLabel(), 'Search cleared')
+
+    def test_index_copy_keeps_matches_and_reports_an_unavailable_clipboard(self):
+        from unittest.mock import Mock, patch
+        from mulimgviewer.src.index_model import INDEX_COPY_ERROR
+
+        window = self.window
+        clipboard = Mock()
+        clipboard.Open.return_value = True
+        clipboard.SetData.return_value = True
+        window.match_label.SetLabel('Match 1/2')
+        with patch.object(self.wx, 'TheClipboard', clipboard):
+            window._copy_path('test.mp4')
+            self.assertEqual(window.match_label.GetLabel(), 'Match 1/2')
+            clipboard.Close.assert_called_once()
+            clipboard.Open.return_value = False
+            window._copy_path('test.mp4')
+            self.assertEqual(window.match_label.GetLabel(), INDEX_COPY_ERROR)
+
     def test_chinese_index_preserves_view_and_search_on_switch(self):
-        from mulimgviewer.src import localization
+        from mulimgviewer.desktop import localization
         self.addCleanup(localization.set_language, 'en')
         self.window.m_search_txt.ChangeValue('two.mp4')
         localization.set_language('zh_CN')
@@ -337,6 +382,10 @@ class IndexWindowTests(unittest.TestCase):
         self.window._probe_visible(None)
         self.pump(lambda:self.window._cache_states.get(str(path)) is True)
         self.assertIn('Cached',self.window.path_details.GetValue())
+        from mulimgviewer.src.viewer_session import ViewerSession
+        browser_row = ViewerSession.index_entry(self.catalog, 2, 0)
+        self.assertEqual(browser_row['details'], self.window.path_details.GetValue())
+        self.assertEqual(browser_row['cells'][-1], self.window._display_row(0)[-1])
         path.unlink()
         self.window._probe_visible(None)
         self.pump(lambda:self.window._cache_states.get(str(path)) is False)
@@ -392,9 +441,9 @@ class IndexWindowTests(unittest.TestCase):
         self.assertEqual(details.GetInsertionPoint(),14)
 
     def test_bidirectional_buttons_locate_visual_row_and_return_exact_rank(self):
-        locations=[dict(page=6,rank=15)]
+        locations=[dict(page=6,row=303)]
         jumps=[]
-        self.window.on_locate=lambda:locations[-1]
+        self.window.on_locate=lambda _catalog:locations[-1]
         self.window.on_jump_item=lambda page,rank,context:jumps.append((page,rank))
         self.window.locate_main_image(None)
         self.assertEqual(self.window.view,2)
@@ -402,7 +451,7 @@ class IndexWindowTests(unittest.TestCase):
         self.assertEqual(self.window._selected_entry['video'],1)
         self.window.jump_selected(None)
         self.assertEqual(jumps,[(6,15)])
-        locations.append(dict(page=7,rank=0))
+        locations.append(dict(page=7,row=336))
         self.window.locate_main_image(None)
         self.assertEqual(self.window.index_table.GetFirstSelected(),336)
 
@@ -490,6 +539,29 @@ class IndexWindowTests(unittest.TestCase):
         self.assertEqual(self.window.index_table.GetSize().height,table+20)
         self.assertEqual(self.window.path_details.GetValue(),text)
         self.assertGreaterEqual(splitter.GetMinimumPaneSize(),80)
+
+    def test_export_dialog_keeps_a_workbook_created_after_choosing_a_new_path(self):
+        from unittest.mock import patch
+
+        target = Path(self.temp.name) / 'late-workbook.xlsx'
+        export = self.window._export
+
+        def create_before_worker(path, **options):
+            path.write_bytes(b'created by another client')
+            export(path, **options)
+
+        with patch.object(self.wx, 'FileDialog') as dialog_type, \
+                patch.object(self.window, '_export', side_effect=create_before_worker) as submitted, \
+                patch('mulimgviewer.desktop.index_table.confirm_file_replacement', return_value=False) as confirm:
+            dialog = dialog_type.return_value.__enter__.return_value
+            dialog.ShowModal.return_value = self.wx.ID_OK
+            dialog.GetPath.return_value = str(target)
+            self.window.export_index(None)
+            self.pump(lambda: self.window.export_button.IsEnabled())
+        submitted.assert_called_once_with(target, overwrite=False)
+        self.assertEqual(target.read_bytes(), b'created by another client')
+        confirm.assert_called_once_with(self.window, target)
+        self.assertEqual(self.window.match_label.GetLabel(), '')
 
     def test_export_streams_rows_to_excel(self):
         import zipfile

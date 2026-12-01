@@ -1,0 +1,66 @@
+{
+  "choice_input_mode": [
+    0,
+    3
+  ],
+  "power_mode": [
+    1,
+    4
+  ],
+  "cache_save_format": [
+    0,
+    2
+  ],
+  "cache_jpg_quality": [
+    0,
+    100
+  ],
+  "choice_normalized_size": [
+    0,
+    2
+  ],
+  "image_interp": [
+    0,
+    2
+  ],
+  "box_position": [
+    0,
+    4
+  ],
+  "Magnifier_format": [
+    0,
+    2
+  ],
+  "title_position": [
+    0,
+    2
+  ],
+  "choice_output": [
+    0,
+    6
+  ],
+  "save_format": [
+    0,
+    2
+  ],
+  "save_quality": [
+    0,
+    100
+  ],
+  "png_compression": [
+    0,
+    2
+  ],
+  "pdf_compression": [
+    0,
+    1
+  ],
+  "background_slider": [
+    0,
+    255
+  ],
+  "foreground_slider": [
+    0,
+    255
+  ]
+}

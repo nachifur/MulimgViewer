@@ -16,7 +16,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 import wx
 from PIL import Image
-from mulimgviewer.src.main import MulimgViewer
+from mulimgviewer.desktop.main import MulimgViewer
 from mulimgviewer.src.utils_img import ImgManager
 from mulimgviewer.src.resources import ResourceBudget
 from mulimgviewer.src.video_source import resolve_video_tools
@@ -24,6 +24,11 @@ from mulimgviewer.src.render_layout import gap_pair
 
 
 class HiddenViewer(MulimgViewer):
+    def commit_test_playback_settings(self):
+        result = self.session.commit_playback_settings(
+            self._settings_values(), interval_edited=getattr(self, '_interval_user_edited', False))
+        self._present_playback_settings(result)
+
     @staticmethod
     def check_version():
         """Keep network update checks out of the isolated GUI fixture."""
@@ -61,12 +66,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.addCleanup(os.chdir, self.previous)
         os.chdir(self.temp.name)
+        configuration = patch('mulimgviewer.desktop.configuration.get_resource_path',
+                              return_value=str(Path(self.temp.name) / 'configs'))
+        configuration.start()
+        self.addCleanup(configuration.stop)
         shutil.copyfile(self.sample_video, 'sample.mp4')
-        self.frame = HiddenViewer(None, lambda *a, **k: None, lambda *a, **k: None)
+        self.frame = HiddenViewer(None, cache_root=Path('cache_frames'))
         self.addCleanup(self.app.Yield, True)
         self.addCleanup(self.frame.Destroy)
         self.frame.Hide()
-        cfg = self.frame.shared_config
+        cfg = self.frame.session.cfg
         cfg.video_mode = True
         cfg.cache_num = 2
         cfg.cache_multiplier = 3
@@ -77,38 +86,47 @@ class VideoGuiAsyncTests(unittest.TestCase):
         cfg.video_num_list = [80, 80]
         for path in cfg.video_path:
             Path(path).mkdir(parents=True, exist_ok=True)
-        self.frame.ImgManager.init(cfg.video_path, type=1, video_mode=True,
+        self.frame.session.manager.init(cfg.video_path, type=1, video_mode=True,
                                    video_fps_list=cfg.video_fps_list,
                                    video_num_list=cfg.video_num_list, skip=0)
         self.frame.row_col.ChangeValue('1,2')
         self.frame.cache_save_format.SetSelection(1)  # Pixel-exact regressions use lossless caches.
-        self.frame.show_img_init()
-        self.frame.ImgManager.set_action_count(20)
-        self.frame.video_manager._mark_batch_processed = lambda: None
+        self.install_test_layout()
+        self.frame.session.manager.set_action_count(20)
+        self.frame.session.video_pipeline._mark_batch_processed = lambda: None
+
+    def install_test_layout(self, frame=None, *, keep_algorithms=False):
+        """Prepare an injected fixture with the shared layout APIs."""
+        frame = self.frame if frame is None else frame
+        _, changed = frame.session.apply_view_settings(
+            frame._settings_values(), frame.magnifier.Value, keep_algorithms=keep_algorithms)
+        frame._present_layout(changed)
+
+    def _apply_test_algorithm_settings(self):
+        self.frame.session.invalidate_render_cache()
+        self.install_test_layout()
+        self.frame.show_img()
+
+    @staticmethod
+    def _preview_test_layout(frame):
+        try:
+            params = frame.session.prepare_layout(frame._settings_values(), frame.magnifier.Value)
+        except (ValueError, TypeError):
+            return False
+        size = frame.session.resolved_grid_setting(frame.row_col.Value, preview=params)
+        if size is not None:
+            frame.row_col.ChangeValue(size)
+        return params
 
     def tearDown(self):
-        from mulimgviewer.src.export_controller import cancel_save
-        cancel_save(self.frame)
-        pool=getattr(self.frame,'_export_pool',None)
-        if pool is not None:pool.shutdown(wait=True,cancel_futures=True)
         self.frame._is_closing = True
         self.frame.play_timer.Stop()
         self.frame._cancel_pending_frame_wait()
-        self.frame.image_pipeline.close()
-        pipeline = self.frame.image_pipeline
-        for pool in (pipeline.coordinator, pipeline.pool, pipeline.display, *pipeline.retired_pools):
-            if pool:
-                pool.shutdown(wait=True)
-        self.frame.resource_monitor.close()
-        self.frame.resource_monitor.thread.join(timeout=2)
-        self.frame.memory_reclaimer.close()
-        self.frame.memory_reclaimer.executor.shutdown(wait=True)
-        vm = self.frame.video_manager
-        vm._cache_executor.shutdown(wait=True)
-        vm.shutdown()
-        for pool in (vm.executor, vm.stitch_executor, vm._maintenance_executor, vm._display_executor):
-            pool.shutdown(wait=True)
-        pipeline.processing.cleanup_future.result(timeout=60)
+        session = self.frame.session
+        if not session.closed.is_set():
+            session.close(wait=True)
+        session.resource_monitor.thread.join(timeout=2)
+        session.memory_reclaimer.executor.shutdown(wait=True)
 
     def pump_until(self, predicate, timeout=10):
         deadline = time.monotonic() + timeout
@@ -121,11 +139,166 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def video_page_ready(self):
         """Wait for the current page after asynchronous cache invalidation."""
-        return self.frame.video_manager.is_display_current(getattr(self.frame,'_video_display_key',None))
+        return self.frame.session.video_pipeline.is_display_current(self.frame.session.displayed_video_key)
+
+    def test_independent_browser_and_desktop_video_sessions_agree_after_index_jump(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        shutil.copyfile('sample.mp4', 'second.mp4')
+        sources = [str(Path(name).resolve()) for name in ('sample.mp4', 'second.mp4')]
+        frame = self.frame
+        frame.title_show.SetValue(False)
+        self.assertTrue(frame._open_input(sources, 2, video=True))
+        self.pump_until(self.video_page_ready)
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+        browser.handle(dict(action='open', paths=sources, settings=frame.session.options))
+        target_page = 4
+        index = browser.index_catalog().visual_page_start(target_page) + 1
+        browser.handle(dict(action='index-jump', view=2, index=index, context=browser.index_context()))
+        self.assertTrue(frame._jump_to_index_item(target_page, 1, frame.session.index_context()))
+        self.pump_until(self.video_page_ready)
+        self.assertEqual(frame.session.index_location(), {
+            **browser.index_location(), 'context': frame.session.index_context(),
+        })
+        for index in range(3):
+            self.assertEqual(browser.status_fields()[index][0], frame.main_status_bar.GetStatusText(index))
+        empty = str(Path('not-created'))
+        self.assertEqual(browser.handle({'action': 'prepare-save', 'directory': empty}),
+                         {'decision': frame.session.export_button_action(empty)})
+        self.assertEqual(frame.session.export_button_action(empty), 'choose-directory')
+        self.assertEqual(frame.session.export_button_action('.'), 'start')
+        with Image.open(browser.frame) as web, Image.open(frame.session.displayed_video_key[1]) as native:
+            self.assertEqual(web.size, native.size)
+            self.assertEqual(web.convert('RGB').tobytes(), native.convert('RGB').tobytes())
+
+        from zipfile import ZipFile
+
+        native_xlsx = Path('native-index.xlsx').resolve()
+        browser_xlsx = Path('browser-index.xlsx').resolve()
+        window = self._open_hidden_index()
+        window._export(native_xlsx, view=0)
+        browser.export_index_workbook(browser_xlsx, view=0, context=browser.index_context())
+        self.pump_until(lambda: window.export_button.IsEnabled() and native_xlsx.is_file())
+        with ZipFile(native_xlsx) as native, ZipFile(browser_xlsx) as web:
+            # The Info sheet contains each workbook's creation timestamp.
+            self.assertEqual(native.read('xl/worksheets/sheet2.xml'), web.read('xl/worksheets/sheet2.xml'))
+        window.Close()
+
+        frame.magnifier.SetValue(True)
+        frame.show_scale.ChangeValue('0.1,0.1')
+        event = Mock()
+        event.GetWheelRotation.return_value = 120
+        event.ControlDown.return_value = True
+        with patch.object(frame.session, '_prepare_video_refresh') as scan_native, \
+                patch.object(browser, '_prepare_video_refresh') as scan_web:
+            frame.img_wheel(event)
+            zoomed = browser.handle(dict(action='zoom-display', settings={'show_scale': '0.1,0.1'},
+                                         magnifier=True, direction=1))
+        scan_native.assert_not_called()
+        scan_web.assert_not_called()
+        self.assertEqual(frame.show_scale.GetValue(), zoomed['values']['show_scale'])
+        self.assertGreater(float(frame.show_scale.GetValue().split(',')[0]), 0.1)
+
+    def test_canvas_acceleration_ignores_key_repeat_and_extra_modifiers(self):
+        frame = self.frame
+        key = Mock()
+        key.GetKeyCode.return_value = ord('S')
+        key.GetModifiers.return_value = wx.MOD_SHIFT
+        key.IsAutoRepeat.return_value = False
+        frame._handle_viewer_key(key)
+        self.assertTrue(frame.accelerated_canvas)
+        key.IsAutoRepeat.return_value = True
+        frame._handle_viewer_key(key)
+        self.assertTrue(frame.accelerated_canvas)
+        key.IsAutoRepeat.return_value = False
+        key.GetModifiers.return_value = wx.MOD_SHIFT | wx.MOD_CONTROL
+        frame._handle_viewer_key(key)
+        self.assertTrue(frame.accelerated_canvas)
+        key.GetModifiers.return_value = wx.MOD_SHIFT
+        frame._handle_viewer_key(key)
+        self.assertFalse(frame.accelerated_canvas)
+
+    def test_canvas_wheel_uses_current_modifiers_instead_of_the_previous_key_state(self):
+        frame = self.frame
+        frame.magnifier.SetValue(True)
+        event = Mock()
+        event.GetWheelRotation.return_value = 120
+        event.GetWheelAxis.return_value = wx.MOUSE_WHEEL_VERTICAL
+        event.ControlDown.return_value = True
+        event.CmdDown.return_value = False
+        event.ShiftDown.return_value = False
+        with patch.object(frame, 'refresh') as zoom, patch.object(frame, 'up_img') as up, \
+                patch.object(frame, 'left_img') as left:
+            frame.img_wheel(event)
+            zoom.assert_called_once_with(event, zoom_direction=1)
+            event.ControlDown.return_value = False
+            frame.img_wheel(event)
+            up.assert_called_once_with(event)
+            event.ShiftDown.return_value = True
+            frame.img_wheel(event)
+            left.assert_called_once_with(event)
+            self.assertEqual(zoom.call_count, 1)
+
+    def test_magnifier_preview_capture_releases_on_escape_and_outside_mouseup(self):
+        frame = self.frame
+        self.warm_current_window()
+        frame.magnifier.SetValue(True)
+        press = Mock()
+        press.GetPosition.return_value = (10, 10)
+        release = Mock()
+        release.GetPosition.return_value = (-15, 40)
+        escape = Mock()
+        escape.GetKeyCode.return_value = wx.WXK_ESCAPE
+        escape.GetModifiers.return_value = wx.MOD_NONE
+        canvas, overlay = Mock(), Mock()
+        canvas.IsBeingDeleted.return_value = False
+        canvas.IsShownOnScreen.return_value = True
+        canvas.HasCapture.return_value = True
+        canvas.ScreenToClient.return_value = wx.Point(0, 0)
+        canvas.GetClientRect.return_value = wx.Rect(0, 0, 100, 100)
+        canvas.FromDIP.return_value = 2
+        canvas.display_scale = 1.0
+        dc, layer = Mock(), Mock()
+        with patch.object(frame, 'img_last', canvas), patch.object(wx.Window, 'GetCapture', return_value=None), \
+                patch.object(wx, 'Overlay', return_value=overlay), patch.object(wx, 'ClientDC', return_value=dc), \
+                patch.object(wx, 'DCOverlay', return_value=layer), \
+                patch.object(frame.session, 'commit_canvas_drag', return_value=False) as commit:
+            frame.img_left_click(press)
+            canvas.CaptureMouse.assert_called_once()
+            frame._paint_canvas_outline(30, 45)
+            layer.Clear.assert_called_once()
+            dc.DrawRectangle.assert_called_once_with(10, 10, 20, 35)
+            frame._handle_viewer_key(escape)
+            self.assertIsNone(frame._drag_capture)
+            canvas.ReleaseMouse.assert_called_once()
+            overlay.Reset.assert_called_once()
+            commit.assert_not_called()
+
+            frame.img_left_click(press)
+            frame.img_left_release(release)
+            self.assertEqual(commit.call_args.args, (10, 10, -15, 40))
+            self.assertEqual(canvas.ReleaseMouse.call_count, 2)
+            self.assertFalse(frame.start_flag)
+
+    def test_video_worker_delivers_pixels_without_a_window_readiness_handler(self):
+        frame = self.frame
+        session = frame.session
+        frame.show_img()
+        self.pump_until(self.video_page_ready)
+        old_revision = session.revision
+        # Completion of an uncached request must go through the session presenter.
+        with patch.object(frame, 'show_img', side_effect=AssertionError('Unexpected window readiness callback')):
+            session.request_frame_async(45)
+            session.render(layout_ready=True, submitted=True)
+            self.pump_until(lambda: session.presented_batch == 45)
+        self.assertGreater(session.revision, old_revision)
+        self.assertFalse(session.waiting_for_page)
+        self.assertTrue(self.video_page_ready())
 
     def test_video_readiness_requires_a_painted_page(self):
-        vm=self.frame.video_manager
-        with patch.object(self.frame,'_video_display_key',None,create=True), \
+        vm=self.frame.session.video_pipeline
+        with patch.object(self.frame.session,'displayed_video_key',None), \
                 patch.object(vm,'_window_token',None):
             self.assertFalse(self.video_page_ready())
 
@@ -146,7 +319,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertTrue(completed, 'Timed playback did not complete')
 
     def warm_current_window(self):
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         vm.update_cache()
         # This fixture starts on page 20 with neighbors on both sides.
         # Refresh can repaint the same page with a new layout generation;
@@ -158,9 +331,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_large_window_opens_after_first_bitmap_is_installed(self):
         frame = self.frame
-        cfg, vm = frame.shared_config, frame.video_manager
+        cfg, vm = frame.session.cfg, frame.session.video_pipeline
         cfg.cache_num, cfg.cache_multiplier = 8, 10
-        with patch.object(frame, '_request_video_display') as display:
+        with patch.object(frame.session, '_request_video_pixels', return_value=False) as display:
             vm.update_cache()
             self.pump_until(lambda: display.called)
             self.assertEqual(vm._stitch_window, (20, 20))
@@ -169,9 +342,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.pump_until(lambda: self.video_page_ready() and vm._stitch_window == (0, 79))
 
     def test_custom_playback_prioritizes_forward_stock_before_unseen_past_pages(self):
-        self.frame.show_all_func.SetValue(True);self.frame.show_img_init()
-        vm=self.frame.video_manager;cfg=self.frame.shared_config
-        vm._render_snapshot=(self.frame.ImgManager.video_stitch_snapshot(),[],False)
+        self.frame.show_all_func.SetValue(True);self.install_test_layout()
+        vm=self.frame.session.video_pipeline;cfg=self.frame.session.cfg
+        vm._render_snapshot=(self.frame.session.manager.video_stitch_snapshot(),[],False)
         cfg.is_playing=True;cfg.play_direction=1;cfg.batch_idx=20
         vm._window_token='priority';vm._stitch_window=(14,26)
         with patch.object(vm,'_compute_buffer_depth',return_value=0),patch.object(vm,'_run_window_stitch_async',return_value=Future()) as submit:
@@ -188,11 +361,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_custom_streaming_start_and_reverse_produce_real_frames(self):
         self.frame.show_all_func.SetValue(True)
-        cfg=self.frame.shared_config;cfg.is_playing=True
-        with patch.object(self.frame,'_schedule_next_video_tick'):
+        cfg=self.frame.session.cfg;cfg.is_playing=True
+        with patch.object(self.frame,'_schedule_playback_tick'):
             self.frame.refresh(None);self.frame._seek_display_page(21)
-            self.pump_until(lambda:getattr(self.frame,'_status_display_batch',None)==20)
-            vm=self.frame.video_manager
+            self.pump_until(lambda:self.frame.session.presented_batch==20)
+            vm=self.frame.session.video_pipeline
             self.assertTrue(vm.perf_monitor.extract_run_history)
             self.assertGreater(vm._produced_pages,0)
             self.assertTrue(all(batch>=20 for batch in vm._playback_pacer.pending))
@@ -206,11 +379,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_original_streaming_refills_reverse_stock_after_pause(self):
         self.frame.show_all_func.SetValue(False)
-        cfg=self.frame.shared_config;cfg.is_playing=True
-        with patch.object(self.frame,'_schedule_next_video_tick'):
+        cfg=self.frame.session.cfg;cfg.is_playing=True
+        with patch.object(self.frame,'_schedule_playback_tick'):
             self.frame.refresh(None);self.frame._seek_display_page(21)
-            self.pump_until(lambda:getattr(self.frame,'_status_display_batch',None)==20)
-            vm=self.frame.video_manager
+            self.pump_until(lambda:self.frame.session.presented_batch==20)
+            vm=self.frame.session.video_pipeline
             self.assertTrue(vm.perf_monitor.extract_run_history)
             self.assertGreater(vm._produced_pages,0)
             self.assertTrue(all(batch>=20 for batch in vm._playback_pacer.pending))
@@ -223,22 +396,22 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(sum(vm._cached_batch_path(batch,validate=False) is not None for batch in range(20-radius,21+radius)),2*radius+1)
 
     def test_original_mosaic_does_not_serialize_borrowed_stitch_lanes(self):
-        vm=self.frame.video_manager
-        self.frame.shared_config.thread=4
+        vm=self.frame.session.video_pipeline
+        self.frame.session.cfg.thread=4
         vm._apply_thread_plan(3,1)
         self.warm_current_window()
         self.assertEqual(vm._stitch_threads,1)
-        self.assertEqual(self.frame.image_pipeline.processing.budget.limit,vm._pipeline_workers.total_budget)
-        self.assertGreater(self.frame.image_pipeline.processing.budget.limit,1)
+        self.assertEqual(self.frame.session.image_pipeline.processing.budget.limit,vm._pipeline_workers.total_budget)
+        self.assertGreater(self.frame.session.image_pipeline.processing.budget.limit,1)
 
     def test_repeated_layout_refreshes_do_not_accumulate_mosaic_versions(self):
         self.warm_current_window()
-        vm=self.frame.video_manager
+        vm=self.frame.session.video_pipeline
         for gap in (3,5,7):
             self.frame.gap.ChangeValue(f'{gap},{gap},0,0,0,0,0,0')
-            self.frame.show_img_init();self.frame.show_img()
+            self.install_test_layout();self.frame.show_img()
             self.warm_current_window()
-            cache=self.frame.image_pipeline.processing
+            cache=self.frame.session.image_pipeline.processing
             expected=vm._stitch_window[1]-vm._stitch_window[0]+1
             cache.request_prune()
             # Retiring entries is immediate; physical deletion is asynchronous.
@@ -246,20 +419,29 @@ class VideoGuiAsyncTests(unittest.TestCase):
             with cache.lock:self.assertLessEqual(len(cache.entries),expected)
             self.assertLessEqual(len(list(cache.directory.glob('result_mosaic_*'))),expected)
 
+    def begin_window_close(self):
+        completed = []
+        close = self.frame.session.close
+
+        def close_session(**kwargs):
+            completed.append(close(**kwargs))
+
+        with patch.object(self.frame.session, 'close', side_effect=close_session), \
+                patch.object(self.frame, 'Destroy'), patch('wx.Exit'), \
+                patch.object(self.frame, '_save_session_configuration'), \
+                patch.object(self.frame, '_save_window_state'):
+            self.frame.close(None)
+        return completed[0]
+
     def test_normal_viewer_close_waits_then_cleans_entire_cache_tree(self):
         self.warm_current_window()
-        root=self.frame.video_manager.cache_dir
+        root=self.frame.session.video_pipeline.cache_dir
         self.assertTrue((root/'.work').exists())
-        with patch.object(self.frame,'Destroy'),patch('wx.Exit'), \
-                patch.object(self.frame,'_save_session_configuration'),patch.object(self.frame,'_save_window_state'):
-            self.frame.close(None)
-        self.frame._cache_cleanup_future.result(timeout=10)
+        self.begin_window_close().result(timeout=10)
         self.assertFalse(root.exists())
-        # The normal close already shut it down; fixture teardown is idempotent.
-        self.frame.video_manager.shutdown=lambda:None
 
     def test_pixel_accelerator_scales_with_memory_and_shrinks_immediately(self):
-        vm=self.frame.video_manager;cfg=self.frame.shared_config
+        vm=self.frame.session.video_pipeline;cfg=self.frame.session.cfg
         limits=[]
         for memory in (2*1024**3,6*1024**3,9*1024**3):
             cfg.memory_budget=memory
@@ -281,18 +463,18 @@ class VideoGuiAsyncTests(unittest.TestCase):
         frame.title_show.SetValue(True)
         frame.show_magnifer.SetValue(True)
         frame.show_original.SetValue(True)
-        frame.xy_magnifier=[[4,4,24,20,1,1,False]]
-        frame.color_list=[wx.Colour(255,0,0)]
-        frame.show_img_init()
-        frame.ImgManager.set_action_count(20)
+        frame.session.boxes=[[4,4,24,20,1,1,False]]
+        frame.session.box_colours=[tuple(wx.Colour(255,0,0))]
+        self.install_test_layout(frame)
+        frame.session.manager.set_action_count(20)
         self.warm_current_window()
-        vm=frame.video_manager
-        self.assertTrue(frame.ImgManager.crop_points)
-        self.assertGreater(frame.ImgManager.title_max_size[1],0)
-        self.assertEqual(frame.ImgManager.title_max_size,vm._batch_render_states[20]['title_max_size'])
-        snapshot=frame.ImgManager.video_stitch_snapshot()
-        self.assertEqual(snapshot.title_max_size,frame.ImgManager.title_max_size)
-        self.assertIsNot(snapshot.title_max_size,frame.ImgManager.title_max_size)
+        vm=frame.session.video_pipeline
+        self.assertTrue(frame.session.manager.crop_points)
+        self.assertGreater(frame.session.manager.title_max_size[1],0)
+        self.assertEqual(frame.session.manager.title_max_size,vm._batch_render_states[20]['title_max_size'])
+        snapshot=frame.session.manager.video_stitch_snapshot()
+        self.assertEqual(snapshot.title_max_size,frame.session.manager.title_max_size)
+        self.assertIsNot(snapshot.title_max_size,frame.session.manager.title_max_size)
         snapshot.crop_points_process([[4,4,24,20,1,1,False]])
         expected=snapshot.crop_points[0][:4]
         offset=snapshot.title_max_size[1]+gap_pair(snapshot.layout_params[3], 'unit')[1]
@@ -320,12 +502,12 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     frame.show_custom_func.SetValue(custom)
                     frame.show_all_func.SetValue(False)
                     frame.colourPicker_gap.SetColour(wx.Colour(255,255,255))
-                    frame.xy_magnifier=[[4,4,24,14,1,1,False]]
-                    frame.color_list=[wx.Colour(255,0,0)]
+                    frame.session.boxes=[[4,4,24,14,1,1,False]]
+                    frame.session.box_colours=[tuple(wx.Colour(255,0,0))]
                     frame.refresh(None)
                     if video:self.pump_until(self.video_page_ready)
-                    else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None and
-                        frame.image_pipeline.displayed_key[:2]==(frame.image_pipeline.generation,frame.shared_config.batch_idx))
+                    else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None and
+                        frame.session.image_pipeline.displayed_key[:2]==(frame.session.image_pipeline.generation,frame.session.cfg.batch_idx))
                     image=frame.show_bmp_in_panel
                     # A 20-wide crop below an 80-wide original starts at x=30.
                     self.assertEqual(image.getpixel((0,53))[:3],(255,255,255))
@@ -343,16 +525,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         frame.show_original.SetValue(True);frame.show_magnifer.SetValue(True)
         frame.show_box.SetValue(False);frame.show_box_in_crop.SetValue(False)
         frame.show_custom_func.SetValue(False);frame.show_all_func.SetValue(False)
-        frame.xy_magnifier=[[4,4,24,14,1,1,False]]
-        frame.color_list=[wx.Colour(255,0,0)]
+        frame.session.boxes=[[4,4,24,14,1,1,False]]
+        frame.session.box_colours=[tuple(wx.Colour(255,0,0))]
         source=Path('geometry.png')
         Image.new('RGB',(80,48),(20,80,160)).save(source)
-        params=frame.set_img_layout()
+        params=self._preview_test_layout(frame)
         for position in range(5):
             for mode in (0,1):
                 results=[]
                 for video in (False,True):
-                    manager=frame.ImgManager.video_stitch_snapshot()
+                    manager=frame.session.manager.video_stitch_snapshot()
                     manager.layout_params=copy.deepcopy(params)
                     manager.layout_params[21]=position;manager.video_mode=video
                     manager._video_lazy_frames=True
@@ -373,22 +555,22 @@ class VideoGuiAsyncTests(unittest.TestCase):
             frame.show_magnifer.SetValue(True)
             frame.title_show.SetValue(False)
             frame.show_custom_func.SetValue(False);frame.show_all_func.SetValue(False)
-            frame.xy_magnifier=[]
+            frame.session.boxes=[]
             frame.refresh(None)
             if video:self.pump_until(self.video_page_ready)
-            else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None and
-                frame.image_pipeline.displayed_key[:2]==(frame.image_pipeline.generation,frame.shared_config.batch_idx))
+            else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None and
+                frame.session.image_pipeline.displayed_key[:2]==(frame.session.image_pipeline.generation,frame.session.cfg.batch_idx))
             image=frame.show_bmp_in_panel
             self.assertEqual(image.size,(160,48))
             self.assertEqual(image.getextrema(),((20,20),(30,30),(40,40),(255,255)))
-            self.assertEqual(len(frame.ImgManager.xy_grids_id_list),0)
-            frame.xy_magnifier=[[4,4,24,14,1,1,False]]
-            frame.color_list=[wx.Colour(255,0,0)]
+            self.assertEqual(len(frame.session.manager.xy_grids_id_list),0)
+            frame.session.boxes=[[4,4,24,14,1,1,False]]
+            frame.session.box_colours=[tuple(wx.Colour(255,0,0))]
             frame.refresh(None)
             if video:self.pump_until(self.video_page_ready)
-            else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None and
-                frame.image_pipeline.displayed_key[:2]==(frame.image_pipeline.generation,frame.shared_config.batch_idx))
-            self.assertGreater(len(frame.ImgManager.xy_grids_id_list),0)
+            else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None and
+                frame.session.image_pipeline.displayed_key[:2]==(frame.session.image_pipeline.generation,frame.session.cfg.batch_idx))
+            self.assertGreater(len(frame.session.manager.xy_grids_id_list),0)
 
     def test_titles_render_without_original_or_magnifier_in_image_and_video_modes(self):
         frame=self.frame
@@ -405,21 +587,21 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     frame.colourPicker_gap.SetColour(wx.Colour(255,255,255))
                     frame.font_color.SetColour(wx.Colour(0,0,0))
                     frame.show_custom_func.SetValue(False);frame.show_all_func.SetValue(False)
-                    frame.xy_magnifier=[]
+                    frame.session.boxes=[]
                     frame.refresh(None)
                     if video:self.pump_until(self.video_page_ready)
-                    else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None and
-                        frame.image_pipeline.displayed_key[:2]==(frame.image_pipeline.generation,frame.shared_config.batch_idx))
+                    else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None and
+                        frame.session.image_pipeline.displayed_key[:2]==(frame.session.image_pipeline.generation,frame.session.cfg.batch_idx))
                     image=frame.show_bmp_in_panel
                     self.assertGreater(min(image.size),0)
-                    self.assertGreater(frame.ImgManager.title_max_size[1],0)
-                    self.assertGreater(len(frame.ImgManager.xy_grids_id_list),0)
+                    self.assertGreater(frame.session.manager.title_max_size[1],0)
+                    self.assertGreater(len(frame.session.manager.xy_grids_id_list),0)
                     extrema=image.convert('RGB').getextrema()
                     self.assertTrue(any(low<high for low,high in extrema),'Title text must be visible on the background')
-                    export=frame.ImgManager.video_stitch_snapshot()
+                    export=frame.session.manager.video_stitch_snapshot()
                     export._video_lazy_frames=True
                     with patch.object(export,'img_preprocessing',side_effect=AssertionError('Title-only pages must not decode source pixels')):
-                        self.assertEqual(export.stitch_images(1,[],flist=list(frame.ImgManager.flist)),0)
+                        self.assertEqual(export.stitch_images(1,[],flist=list(frame.session.manager.flist)),0)
                     self.assertGreater(min(export.img.size),0)
 
     def test_gui_processes_events_while_real_compositor_waits(self):
@@ -434,23 +616,23 @@ class VideoGuiAsyncTests(unittest.TestCase):
             return original(manager, *args, **kwargs)
         try:
             with patch.object(ImgManager, 'stitch_images', delayed):
-                self.frame.video_manager.update_cache()
+                self.frame.session.video_pipeline.update_cache()
                 self.assertTrue(entered.wait(3))
                 wx.CallAfter(lambda: heartbeat.append('GUI event handled'))
                 self.pump_until(lambda: bool(heartbeat))
                 self.assertFalse(release.is_set())
                 release.set()
-                self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 20)
+                self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 20)
             self.assertIsNotNone(self.frame.img_last.GetBitmap())
-            self.assertEqual(self.frame.shared_config.batch_idx, 20)
+            self.assertEqual(self.frame.session.cfg.batch_idx, 20)
         finally:
             release.set()
 
     def test_old_png_request_cannot_paint_after_jump(self):
-        self.frame.video_manager.update_cache()
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 20)
+        self.frame.session.video_pipeline.update_cache()
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 20)
         entered, release = threading.Event(), threading.Event()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         original = vm._prepare_video_image
         displayed = []
         paint = self.frame.display_bitmap
@@ -462,29 +644,29 @@ class VideoGuiAsyncTests(unittest.TestCase):
             return original(*args, **kwargs)
         def record(*args, **kwargs):
             self.assertTrue(wx.IsMainThread(), 'Painting ran outside the GUI thread')
-            displayed.append(self.frame.shared_config.batch_idx)
+            displayed.append(self.frame.session.cfg.batch_idx)
             return paint(*args, **kwargs)
         try:
-            self.frame._video_display_key = None
+            self.frame.session.displayed_video_key = None
             with patch.object(vm, '_prepare_video_image', delayed), patch.object(self.frame, 'display_bitmap', record):
                 self.frame.show_img()
                 self.assertTrue(entered.wait(3))
-                self.frame.shared_config.batch_idx = 24
+                self.frame.session.cfg.batch_idx = 24
                 vm.update_cache()
                 self.frame.show_img()
                 self.app.Yield(True)
                 self.assertFalse(displayed)
                 release.set()
-                self.pump_until(lambda: (getattr(self.frame, '_video_display_key', None) or (None,))[0] == 24)
+                self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 24)
             self.assertEqual(displayed, [24])
         finally:
             release.set()
 
     def test_cached_frame_displays_while_prefetch_stitch_waits(self):
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         vm.update_cache()
         self.pump_until(lambda: vm._cached_batch_path(24) is not None
-                        and getattr(self.frame, '_video_display_key', (None,))[0] == 20)
+                        and (self.frame.session.displayed_video_key or (None,))[0] == 20)
         # Drain the initial window before blocking newly requested outer batches.
         self.pump_until(lambda: not vm._pending_extract and not vm._window_stitches)
         entered, release = threading.Event(), threading.Event()
@@ -496,11 +678,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
             return original(manager, *args, **kwargs)
         try:
             with patch.object(ImgManager, 'stitch_images', delayed):
-                self.frame.shared_config.batch_idx = 24
+                self.frame.session.cfg.batch_idx = 24
                 vm.update_cache()
                 self.assertTrue(entered.wait(3))
                 self.frame.show_img()
-                self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 24)
+                self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 24)
                 self.assertFalse(release.is_set())
         finally:
             release.set()
@@ -510,15 +692,15 @@ class VideoGuiAsyncTests(unittest.TestCase):
         frame=self.frame;frame.cache_save_format.SetSelection(0)
         frame.cache_quality_follow_save.SetValue(False)
         frame.cache_jpg_quality.SetValue(25);frame.save_quality.SetValue(95)
-        frame.show_img_init();self.warm_current_window()
-        cfg=frame.shared_config;vm=frame.video_manager
+        self.install_test_layout(frame);self.warm_current_window()
+        cfg=frame.session.cfg;vm=frame.session.video_pipeline
         path=Path(cfg.video_path[0])/vm._filename_converter(20,0)
         with Image.open(path) as image:low=sum(image.quantization[0])
         self.assertEqual(cfg.save_quality,25)
-        self.assertEqual(frame.ImgManager.cache_jpeg_quality,25)
-        self.assertEqual(frame.ImgManager.layout_params[42],95)
+        self.assertEqual(frame.session.manager.cache_jpeg_quality,25)
+        self.assertEqual(frame.session.manager.layout_params[42],95)
         frame.cache_quality_follow_save.SetValue(True)
-        frame.show_img_init();self.warm_current_window()
+        self.install_test_layout(frame);self.warm_current_window()
         with Image.open(path) as image:
             self.assertEqual(get_sampling(image),0)
             self.assertLess(sum(image.quantization[0]),low)
@@ -527,31 +709,31 @@ class VideoGuiAsyncTests(unittest.TestCase):
     def test_jpeg_quality_applies_on_refresh_and_is_captured_in_snapshot(self):
         frame=self.frame
         frame.save_quality.SetValue(73)
-        self.assertEqual(frame.shared_config.save_quality,100)
-        frame.show_img_init()
-        self.assertEqual(frame.shared_config.save_quality,73)
-        self.assertEqual(frame.ImgManager.layout_params[42],73)
-        snapshot=frame.ImgManager.video_stitch_snapshot()
+        self.assertEqual(frame.session.cfg.save_quality,100)
+        self.install_test_layout(frame)
+        self.assertEqual(frame.session.cfg.save_quality,73)
+        self.assertEqual(frame.session.manager.layout_params[42],73)
+        snapshot=frame.session.manager.video_stitch_snapshot()
         frame.save_quality.SetValue(25)
         self.assertEqual(snapshot.layout_params[42],73)
-        self.assertEqual(frame.shared_config.save_quality,73)
+        self.assertEqual(frame.session.cfg.save_quality,73)
 
     def test_jpeg_quality_refresh_rebuilds_raw_video_frames(self):
         from PIL.JpegImagePlugin import get_sampling
         frame=self.frame;frame.cache_save_format.SetSelection(0)
         tables=[]
         for quality in (25,95):
-            frame.save_quality.SetValue(quality);frame.show_img_init()
+            frame.save_quality.SetValue(quality);self.install_test_layout(frame)
             self.warm_current_window()
-            cfg=frame.shared_config
-            path=Path(cfg.video_path[0])/frame.video_manager._filename_converter(20,0)
+            cfg=frame.session.cfg
+            path=Path(cfg.video_path[0])/frame.session.video_pipeline._filename_converter(20,0)
             with Image.open(path) as image:
                 self.assertEqual(get_sampling(image),0)
                 tables.append(sum(image.quantization[0]))
         self.assertGreater(tables[0],tables[1])
 
     def test_render_snapshot_does_not_share_mutable_layout(self):
-        manager = self.frame.ImgManager
+        manager = self.frame.session.manager
         snapshot = manager.video_stitch_snapshot()
         original_rows = manager.layout_params[0][0]
         snapshot.layout_params[0][0] += 10
@@ -560,74 +742,115 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertIs(manager.ImgF.manager, manager)
 
     def test_interval_field_accepts_one_millisecond_and_rejects_nonfinite(self):
-        self.assertIs(self.frame.interval, self.frame.m_textCtrl28)
         for text, expected in [('0.001', 0.001), ('0.0001', 0.001),
                                ('0.0015', 0.002), ('nan', 1.0), ('inf', 1.0)]:
             with self.subTest(text=text):
                 self.frame.interval.ChangeValue(text)
-                self.frame._commit_video_settings()
-                self.assertEqual(self.frame.shared_config.interval, expected)
+                self.frame.commit_test_playback_settings()
+                self.assertEqual(self.frame.session.cfg.interval, expected)
                 self.assertEqual(float(self.frame.interval.GetValue()), expected)
 
+    def test_image_timer_uses_supply_and_keeps_the_manual_interval(self):
+        frame = self.frame
+        frame.session.cfg.video_mode = False
+        frame.interval.ChangeValue('0.001')
+        frame.commit_test_playback_settings()
+        self.assertEqual(frame.session.cfg.interval, .001)
+        frame.session.cfg.is_playing = True
+        frame.session.waiting_for_page = False
+        frame.session._playback_started_at = 10.
+        with patch.object(frame.session.image_pipeline.supply_pacer, 'supply_period', return_value=.125), \
+                patch('mulimgviewer.src.viewer_session.monotonic', return_value=10.025), \
+                patch.object(frame, 'play_timer') as timer:
+            frame._sync_page_presentation()
+            self.assertEqual(frame.interval.GetValue(), '0.125')
+            frame._commit_interval_control()
+            self.assertEqual(frame.session.playback_controls().manual_interval, '0.001')
+        timer.Start.assert_called_once_with(100, oneShot=True)
+        frame.pause_tasks(None)
+        self.assertEqual(frame.interval.GetValue(), '0.001')
+
+    def test_minimized_desktop_retains_play_intent_without_advancing_pages(self):
+        frame = self.frame
+        frame.session.cfg.is_playing = True
+        try:
+            with patch.object(frame, 'IsIconized', return_value=True), \
+                    patch.object(frame, 'play_timer') as timer, patch.object(frame.session, 'tick') as tick:
+                event = Mock()
+                event.IsIconized.return_value = True
+                frame.on_playback_visibility_changed(event)
+                frame.on_play_timer(None)
+                frame._schedule_playback_tick()
+                timer.Stop.assert_called_once()
+                timer.Start.assert_not_called()
+                tick.assert_not_called()
+            with patch.object(wx, 'CallAfter') as dispatch:
+                event.IsIconized.return_value = False
+                frame.on_playback_visibility_changed(event)
+                dispatch.assert_called_once_with(frame._schedule_playback_tick)
+            self.assertTrue(frame.session.playing)
+        finally:
+            frame.session.cfg.is_playing = False
+
     def test_timer_subtracts_processing_time_and_uses_single_shot(self):
-        self.frame.shared_config.is_playing = True
-        self.frame.shared_config.interval = 0.02
-        self.frame._play_timer_suspended = False
-        self.frame._video_tick_started_at = 42.0
+        self.frame.session.cfg.is_playing = True
+        self.frame.session.cfg.interval = 0.02
+        self.frame.session.waiting_for_page = False
+        self.frame.session._playback_started_at = 42.0
         with patch.object(self.frame, 'play_timer') as timer:
-            with patch('mulimgviewer.src.main.time.perf_counter', return_value=42.012):
-                self.frame._schedule_next_video_tick()
+            with patch('mulimgviewer.src.viewer_session.monotonic', return_value=42.012):
+                self.frame._schedule_playback_tick()
             timer.Start.assert_called_once_with(8, oneShot=True)
             timer.reset_mock()
-            with patch('mulimgviewer.src.main.time.perf_counter', return_value=42.03), patch.object(wx, 'CallAfter') as dispatch:
-                self.frame._schedule_next_video_tick()
+            with patch('mulimgviewer.src.viewer_session.monotonic', return_value=42.03), patch.object(wx, 'CallAfter') as dispatch:
+                self.frame._schedule_playback_tick()
             timer.Start.assert_called_once_with(1, oneShot=True)
             # A native timer yields to paint/input instead of chaining CallAfter.
             dispatch.assert_not_called()
 
     def test_recommendation_does_not_restart_suspended_playback(self):
-        self.frame.shared_config.is_playing = True
-        self.frame._play_timer_suspended = True
+        self.frame.session.cfg.is_playing = True
+        self.frame.session.waiting_for_page = True
         with patch.object(self.frame, 'play_timer') as timer:
-            self.frame.video_manager._apply_interval_recommendation(0.005)
+            self.frame.session.video_pipeline._apply_interval_recommendation(0.005)
         timer.Start.assert_not_called()
-        self.assertEqual(self.frame.shared_config.interval, 0.005)
+        self.assertEqual(self.frame.session.cfg.interval, 0.005)
         self.assertEqual(self.frame.interval.GetValue(), '0.005')
 
     def test_auto_writeback_is_not_recommitted_as_manual_interval(self):
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         self.frame.interval.ChangeValue('0.1')
-        self.frame._commit_video_settings()
-        self.assertEqual(self.frame.shared_config.manual_interval, 0.1)
-        self.frame.shared_config.interval_recommend = 0.3
+        self.frame.commit_test_playback_settings()
+        self.assertEqual(self.frame.session.cfg.manual_interval, 0.1)
+        self.frame.session.cfg.interval_recommend = 0.3
         vm._apply_interval_recommendation(0.3)
-        self.frame._commit_video_settings()  # Refresh or Play must not adopt auto text.
-        self.assertEqual(self.frame.shared_config.manual_interval, 0.1)
-        self.assertEqual(self.frame.shared_config.interval, 0.3)
-        self.frame.shared_config.interval_recommend = 0.05
+        self.frame.commit_test_playback_settings()  # Refresh or Play must not adopt auto text.
+        self.assertEqual(self.frame.session.cfg.manual_interval, 0.1)
+        self.assertEqual(self.frame.session.cfg.interval, 0.3)
+        self.frame.session.cfg.interval_recommend = 0.05
         vm._apply_interval_recommendation(0.05)
-        self.assertEqual(self.frame.shared_config.interval, 0.1)
+        self.assertEqual(self.frame.session.cfg.interval, 0.1)
         self.assertEqual(float(self.frame.interval.GetValue()), 0.1)
 
     def test_power_mode_rebuilds_real_pools_to_match_budget(self):
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         for mode, budget in ((4, 6), (1, 2)):
             self.frame.power_mode.SetSelection(mode - 1)
-            with patch('mulimgviewer.src.main.resource_budget', return_value=ResourceBudget(mode, budget, None)):
-                self.frame._commit_video_settings()
+            with patch('mulimgviewer.src.viewer_session.resource_budget', return_value=ResourceBudget(mode, budget, None)):
+                self.frame.commit_test_playback_settings()
             self.assertEqual(vm.executor._max_workers + vm.stitch_executor._max_workers, budget)
             self.assertFalse(hasattr(self.frame, 'row_col11'))
 
     def test_maximum_resets_old_trial_and_uses_joint_budget_without_refresh(self):
         self.warm_current_window()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         self.frame.cache_multiplier.ChangeValue('3')
         vm.perf_monitor.stage_costs = Mock(return_value=(.72, .24, .5))
         for mode, budget in ((3, 12), (4, 16)):
             old = vm._thread_allocator
             old.trial = dict(source=(1, 1), target=(3, 1), samples=0, baseline=.01)
             self.frame.power_mode.SetSelection(mode - 1)
-            with patch('mulimgviewer.src.main.resource_budget',
+            with patch('mulimgviewer.src.viewer_session.resource_budget',
                        return_value=ResourceBudget(mode, budget, 2 * 1024 ** 3)):
                 self.frame.on_power_mode_changed(None)
             self.pump_until(lambda budget=budget: vm._pending_thread_plan is None and
@@ -638,55 +861,55 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_mode_memory_reference_does_not_shrink_after_own_cache_warms(self):
         self.frame.power_mode.SetSelection(2)
-        with patch('mulimgviewer.src.main.available_memory_bytes', return_value=8 * 1024 ** 3):
-            self.frame._apply_resource_policy()
-        performance = self.frame.shared_config.memory_budget
+        with patch('mulimgviewer.src.viewer_session.available_memory_bytes', return_value=8 * 1024 ** 3):
+            self.frame.on_power_mode_changed(None)
+        performance = self.frame.session.cfg.memory_budget
         self.frame.power_mode.SetSelection(3)
-        with patch('mulimgviewer.src.main.available_memory_bytes', return_value=1024 ** 3):
-            self.frame._apply_resource_policy()
+        with patch('mulimgviewer.src.viewer_session.available_memory_bytes', return_value=1024 ** 3):
+            self.frame.on_power_mode_changed(None)
         self.assertEqual(performance, 4 * 1024 ** 3)
-        self.assertEqual(self.frame.shared_config.memory_budget, 6 * 1024 ** 3)
+        self.assertEqual(self.frame.session.cfg.memory_budget, 6 * 1024 ** 3)
 
     def _set_test_power(self, mode, budget, memory):
         self.frame.power_mode.SetSelection(mode - 1)
-        with patch('mulimgviewer.src.main.resource_budget', return_value=ResourceBudget(mode, budget, memory)):
+        with patch('mulimgviewer.src.viewer_session.resource_budget', return_value=ResourceBudget(mode, budget, memory)):
             self.frame.on_power_mode_changed(None)
 
     def test_paused_over_budget_releases_idle_accelerators_and_can_resume_from_disk(self):
         self.warm_current_window()
         frame = self.frame
-        vm = frame.video_manager
-        config = frame.shared_config
+        vm = frame.session.video_pipeline
+        config = frame.session.cfg
         bitmap = frame.show_bmp_in_panel
         pages = list(config.cache_img)
-        frame.resource_monitor.close()
-        frame.resource_monitor.thread.join(timeout=3)
+        frame.session.resource_monitor.close()
+        frame.session.resource_monitor.thread.join(timeout=3)
         config.memory_budget = 512 * 1024**2
         vm._configure_video_memory()
         rss = config.memory_budget + 256 * 1024**2
         self.assertTrue(vm._pixel_cache.put('idle-test', Image.new('RGB', (32, 32))))
-        with patch.object(frame.resource_monitor, 'read_snapshot', return_value={'memory_now': rss}):
-            frame._check_idle_memory_pressure()
-            with frame.memory_reclaimer.lock:
-                frame.memory_reclaimer.idle_since -= 11.
-            frame._check_idle_memory_pressure()
-            frame.memory_reclaimer.future.result(timeout=5)
+        with patch.object(frame.session.resource_monitor, 'read_snapshot', return_value={'memory_now': rss}):
+            frame.session._check_idle_memory_pressure()
+            with frame.session.memory_reclaimer.lock:
+                frame.session.memory_reclaimer.idle_since -= 11.
+            frame.session._check_idle_memory_pressure()
+            frame.session.memory_reclaimer.future.result(timeout=5)
         self.native_release.assert_called_with(trim_working_set=True)
         self.assertEqual(vm._decoder_bank.idle_bytes, 0)
         self.assertIsNone(vm._pixel_cache.get('idle-test'))
         self.assertIs(frame.show_bmp_in_panel, bitmap)
         self.assertTrue(all(Path(path).is_file() for path in pages if path))
         frame._seek_display_page(22)
-        self.pump_until(lambda: getattr(frame, '_status_display_batch', None) == 21)
+        self.pump_until(lambda: frame.session.presented_batch == 21)
 
     def test_video_downgrade_reclaims_off_gui_and_preserves_cache_and_current_pixels(self):
         self.warm_current_window()
         self.frame.cache_multiplier.ChangeValue('3')
         self._set_test_power(4, 12, 2 * 1024 ** 3)
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         self.pump_until(lambda: vm._pending_thread_plan is None and not vm.cache_update_pending()
                         and not vm._pending_extract and not vm._window_stitches)
-        before = list(self.frame.shared_config.cache_img)
+        before = list(self.frame.session.cfg.cache_img)
         image = self.frame.show_bmp_in_panel
         old_pools = (vm.executor, vm.stitch_executor)
         entered, release = threading.Event(), threading.Event()
@@ -705,16 +928,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.pump_until(lambda: bool(heartbeat))
             self.assertEqual(vm._extract_threads + vm._stitch_threads, 2)
             self.assertTrue(all(not thread.is_alive() for pool in old_pools for thread in pool._threads))
-            self.assertEqual(self.frame.shared_config.cache_img, before)
+            self.assertEqual(self.frame.session.cfg.cache_img, before)
             self.assertTrue(all(Path(path).exists() for path in before if path))
             self.assertIs(self.frame.show_bmp_in_panel, image)
             self.assertIsNone(vm._display_future)
         finally:
             release.set()
-        self.frame.memory_reclaimer.future.result(timeout=3)
+        self.frame.session.memory_reclaimer.future.result(timeout=3)
 
     def test_resolved_video_tools_decode_without_inherited_path(self):
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         # Discover this installation first. CI may use Chocolatey or a system
         # package rather than Conda; explicit absolute overrides model an IDE
         # with no inherited PATH on every supported installation layout.
@@ -722,7 +945,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         with patch.dict(os.environ, PATH='',FFMPEG_BINARY=tools['ffmpeg'],FFPROBE_BINARY=tools['ffprobe']):
             vm._video_tools, vm._video_tools_env = resolve_video_tools()
             self.assertTrue(Path(vm._video_command('ffmpeg')).is_absolute())
-            fps, total = vm._get_meta(self.frame.shared_config.real_video_path[0])
+            fps, total = vm._get_meta(self.frame.session.cfg.real_video_path[0])
             self.assertAlmostEqual(fps, 10.)
             self.assertEqual(total, 80)
             self.warm_current_window()
@@ -731,7 +954,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
     def test_image_downgrade_reclaims_after_shrink_and_preserves_thirteen_pages(self):
         self._use_image_input()
         self._set_test_power(4, 12, 2 * 1024 ** 3)
-        pipeline = self.frame.image_pipeline
+        pipeline = self.frame.session.image_pipeline
         self.pump_until(lambda: len(pipeline.cache) == 13 and not pipeline.running
                         and pipeline.displayed_key is not None)
         self.assertIsNone(pipeline.display_future)
@@ -740,7 +963,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.native_release.reset_mock()
         self._set_test_power(1, 2, 128 * 1024 ** 2)
         self.pump_until(lambda: pipeline.workers == 2 and self.native_release.called)
-        self.frame.memory_reclaimer.future.result(timeout=3)
+        self.frame.session.memory_reclaimer.future.result(timeout=3)
         self.assertTrue(all(not thread.is_alive() for thread in old_pool._threads))
         self.assertEqual({batch: entry[0] for batch, entry in pipeline.cache.items()}, before)
         self.assertTrue(all(Path(path).exists() for path in before.values()))
@@ -750,23 +973,37 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.warm_current_window()
         self.frame.cache_multiplier.ChangeValue('3')
         self._set_test_power(4, 12, 2 * 1024 ** 3)
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         self.pump_until(lambda: vm._pending_thread_plan is None and not vm.cache_update_pending())
         self.native_release.reset_mock()
-        self.frame.shared_config.is_playing = True
+        self.frame.session.cfg.is_playing = True
         try:
             self._set_test_power(1, 2, 128 * 1024 ** 2)
             self.pump_until(lambda: self.native_release.called)
-            self.frame.memory_reclaimer.future.result(timeout=3)
+            self.frame.session.memory_reclaimer.future.result(timeout=3)
             self.native_release.assert_called_once_with(False)
         finally:
-            self.frame.shared_config.is_playing = False
+            self.frame.session.cfg.is_playing = False
             self.frame.play_timer.Stop()
 
+    def test_cached_video_page_drops_display_submission_after_pipeline_shutdown(self):
+        session = self.frame.session
+        pipeline = session.video_pipeline
+        pipeline.update_cache()
+        self.pump_until(lambda: pipeline.published_page(20) is not None)
+        page = pipeline.published_page(20)
+        pipeline.shutdown(wait=True)
+        session.displayed_video_key = None
+        self.assertIsNone(pipeline.published_page(20))
+        with patch.object(pipeline._display_executor, 'submit', wraps=pipeline._display_executor.submit) as submit:
+            self.assertFalse(session._request_video_pixels(page))
+        submit.assert_not_called()
+        self.assertFalse(pipeline._display_delivery_pending)
+
     def test_extreme_playback_presents_adjacent_frames_and_records_real_fps(self):
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         vm.update_cache()
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 20
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 20
                         and not vm._pending_extract and not vm._window_stitches)
         del vm._mark_batch_processed  # Enable the production feedback controller.
         self.frame.interval.ChangeValue('0.001')
@@ -774,8 +1011,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
         displayed = []
         paint = self.frame.display_bitmap
         def record(*args, **kwargs):
-            if self.frame.shared_config.is_playing:
-                displayed.append(self.frame.shared_config.batch_idx)
+            if self.frame.session.cfg.is_playing:
+                displayed.append(self.frame.session.cfg.batch_idx)
             return paint(*args, **kwargs)
         try:
             with patch.object(self.frame, 'display_bitmap', record):
@@ -783,33 +1020,33 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.run_timer_until(lambda: len(displayed) >= 8)
             self.assertEqual(displayed, list(range(21, 21 + len(displayed))))
             self.assertGreater(vm.perf_monitor.get_fps(), 0)
-            self.assertEqual(float(self.frame.interval.GetValue()), self.frame.shared_config.interval)
-            self.assertGreaterEqual(self.frame.shared_config.interval, 0.001)
+            self.assertEqual(float(self.frame.interval.GetValue()), self.frame.session.cfg.interval)
+            self.assertGreaterEqual(self.frame.session.cfg.interval, 0.001)
         finally:
-            self.frame.shared_config.is_playing = False
+            self.frame.session.cfg.is_playing = False
             self.frame.play_timer.Stop()
 
     def test_gui_hit_and_performance_checks_do_not_stat_files(self):
         self.warm_current_window()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         gui_stats = []
         original = os.path.getsize
         def check(path):
             if wx.IsMainThread():
                 gui_stats.append(str(path))
             return original(path)
-        self.frame._video_display_key = None
+        self.frame.session.displayed_video_key = None
         with patch.object(os.path, 'getsize', check):
             vm.update_cache()
             vm._compute_buffer_depth()
             self.frame.show_img()
-            self.pump_until(lambda: (getattr(self.frame, '_video_display_key', None) or (None,))[0] == 20)
+            self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 20)
         self.assertEqual(gui_stats, [])
 
     def test_cached_frame_displays_during_blocked_disk_cleanup(self):
         self.warm_current_window()
         entered, release = threading.Event(), threading.Event()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         original = Path.unlink
         def slow_unlink(path, *args, **kwargs):
             if path.name == 'page_000015.png':
@@ -819,11 +1056,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
             return original(path, *args, **kwargs)
         try:
             with patch.object(Path, 'unlink', slow_unlink):
-                self.frame.shared_config.batch_idx = 24
+                self.frame.session.cfg.batch_idx = 24
                 vm.update_cache()
                 self.assertTrue(entered.wait(3))
                 self.frame.show_img()
-                self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 24)
+                self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 24)
                 self.assertFalse(release.is_set())
         finally:
             release.set()
@@ -831,7 +1068,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
     def test_layout_invalidation_does_not_wait_for_blocked_disk_scan(self):
         self.warm_current_window()
         entered, release, expired = threading.Event(), threading.Event(), threading.Event()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         original = vm._trim_video_window
         def slow_scan():
             self.assertFalse(wx.IsMainThread())
@@ -842,7 +1079,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             # Block the actual maintenance entry point. Raw readiness no longer
             # rescans every JPEG with getsize before each stitch.
             with patch.object(vm, '_trim_video_window', slow_scan):
-                self.frame.shared_config.batch_idx = 24
+                self.frame.session.cfg.batch_idx = 24
                 vm.update_cache()
                 self.assertTrue(entered.wait(3))
                 vm._invalidate_stitch_cache()
@@ -857,7 +1094,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_rapid_next_during_frame_publication_displays_latest_page_without_decode_failure(self):
         self.warm_current_window()
-        vm=self.frame.video_manager
+        vm=self.frame.session.video_pipeline
         if not vm._decoder_bank.available:self.skipTest('PyAV required')
         entered,release=threading.Event(),threading.Event()
         gate=threading.Lock();claimed=[];statuses=[]
@@ -877,14 +1114,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     self.frame.next_img(None)
                     self.app.Yield(True)
                 self.pump_until(entered.is_set)
-                while self.frame.shared_config.batch_idx<60:
+                while self.frame.session.cfg.batch_idx<60:
                     self.frame.next_img(None)
                     self.app.Yield(True)
-                self.assertEqual(self.frame.shared_config.batch_idx,60)
+                self.assertEqual(self.frame.session.cfg.batch_idx,60)
                 heartbeat=[];wx.CallAfter(lambda:heartbeat.append(True))
                 self.pump_until(lambda:bool(heartbeat))
                 release.set()
-                self.pump_until(lambda:self.video_page_ready() and self.frame._status_display_batch==60,timeout=20)
+                self.pump_until(lambda:self.video_page_ready() and self.frame.session.presented_batch==60,timeout=20)
             self.assertFalse([text for text in statuses if 'failed' in text.lower()],statuses)
             self.assertEqual(vm._decoder_bank.disabled,disabled)
         finally:release.set()
@@ -892,7 +1129,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
     def test_many_requests_coalesce_to_the_latest_batch(self):
         self.warm_current_window()
         entered, release = threading.Event(), threading.Event()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         original = vm._update_cache_worker
         handled = []
         def blocked(serial, config, generation):
@@ -906,10 +1143,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 vm.update_cache()
                 self.assertTrue(entered.wait(3))
                 for batch in range(21, 61):
-                    self.frame.shared_config.batch_idx = batch
+                    self.frame.session.cfg.batch_idx = batch
                     vm.update_cache()
                 release.set()
-                self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 60)
+                self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 60)
             self.assertEqual(handled, [20, 60])
         finally:
             release.set()
@@ -927,7 +1164,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         class ReadOnlyNames(list):
             def __deepcopy__(self, memo):
                 raise AssertionError('Whole-video filenames were copied')
-        manager = self.frame.ImgManager
+        manager = self.frame.session.manager
         manager.name_list = ReadOnlyNames([['frame.jpeg'] * 100000])
         snapshot = manager.video_stitch_snapshot()
         self.assertIs(snapshot.name_list, manager.name_list)
@@ -935,17 +1172,17 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_deleted_cached_png_recovers_asynchronously(self):
         self.warm_current_window()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         path = Path(vm._cached_batch_path(24, validate=False))
         path.unlink()
-        self.frame.shared_config.batch_idx = 24
+        self.frame.session.cfg.batch_idx = 24
         self.frame.show_img()
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 24)
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 24)
         self.assertTrue(path.is_file())
 
     def test_busy_pools_rebalance_in_background_without_blocking_gui(self):
         entered, release = threading.Event(), threading.Event()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         original = vm._save_frame
         def delayed(*args, **kwargs):
             entered.set()
@@ -970,20 +1207,20 @@ class VideoGuiAsyncTests(unittest.TestCase):
             # Pool publication occurs on a worker; its wx tooltip delivery is
             # a separate queued event and can follow the state change.
             self.pump_until(lambda: self.frame.power_mode.GetToolTip() is not None
-                and self.frame.video_manager._extract_threads==1)
-            self.assertEqual(self.frame.video_manager._extract_threads,1)
+                and self.frame.session.video_pipeline._extract_threads==1)
+            self.assertEqual(self.frame.session.video_pipeline._extract_threads,1)
             self.assertIn('Active: Decode:',self.frame.power_mode.GetToolTip().GetTip())
         finally:
             release.set()
 
     def test_live_rebalance_keeps_running_stitches_and_updates_queued_work(self):
         self.warm_current_window()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         preserved = Path(vm._cached_batch_path(20, validate=False))
         original_bytes = preserved.read_bytes()
         for batch in range(22, 27):
             Path(vm._cached_batch_path(batch, validate=False)).unlink()
-            self.frame.shared_config.cache_img[batch] = None
+            self.frame.session.cfg.cache_img[batch] = None
         entered, release = threading.Event(), threading.Event()
         calls = []
         original = vm._publish_stitched_page
@@ -1018,14 +1255,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_play_after_uncached_seek_waits_for_requested_page_before_advancing(self):
         self.warm_current_window()
-        cfg = self.frame.shared_config
+        cfg = self.frame.session.cfg
         try:
-            with patch.object(self.frame.video_manager,'update_cache'), patch.object(
-                    self.frame,'_schedule_next_video_tick') as schedule:
+            with patch.object(self.frame.session.video_pipeline,'update_cache'), patch.object(
+                    self.frame,'_schedule_playback_tick') as schedule:
                 self.frame.slider_value_change(None,value=51)
                 self.assertEqual(cfg.batch_idx,50)
                 self.frame.toggle_play(None)
-                self.assertTrue(self.frame._play_timer_suspended)
+                self.assertTrue(self.frame.session.waiting_for_page)
                 schedule.assert_not_called()
                 self.frame.on_play_timer(None)
                 self.assertEqual(cfg.batch_idx,50)
@@ -1035,23 +1272,23 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame._cancel_pending_frame_wait()
 
     def test_power_tooltip_shows_cached_measurements_and_real_playback_fps(self):
-        self.frame.resource_monitor.read_snapshot = Mock(return_value=dict(
+        self.frame.session.resource_monitor.read_snapshot = Mock(return_value=dict(
             cpu=32.5, memory=1.5 * 1024 ** 3, fps=24., available=True))
-        self.frame.shared_config.is_playing = True
+        self.frame.session.cfg.is_playing = True
         try:
-            self.frame._show_resource_tooltip()
+            self.frame._refresh_power_tooltip()
             text = self.frame.power_mode.GetToolTip().GetTip()
             self.assertIn('Average (10s): CPU 32.5%', text)
             self.assertIn('RAM 1.50 GiB', text)
             self.assertIn('24.0 FPS', text)
             self.assertIn('Decode:', text)
         finally:
-            self.frame.shared_config.is_playing = False
+            self.frame.session.cfg.is_playing = False
 
     def test_image_power_tooltip_shows_final_cache_supply_on_fourth_line(self):
-        cfg = self.frame.shared_config
+        cfg = self.frame.session.cfg
         old_mode, old_playing = cfg.video_mode, cfg.is_playing
-        pacer = self.frame.image_pipeline.supply_pacer
+        pacer = self.frame.session.image_pipeline.supply_pacer
         try:
             cfg.video_mode = False
             cfg.is_playing = True
@@ -1074,7 +1311,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         from mulimgviewer.src.custom_pipeline import WorkBudget
         control=ExportControl(threading.Event());budget=WorkBudget();budget.configure(2,1024)
         control.set_budget(budget)
-        self.frame._export_control=control;self.frame._export_active=True
+        self.frame.session.export_control=control;self.frame.session.save_future=Future()
         try:
             with control.working(),control.working(),budget.acquire(1):
                 self.frame._refresh_power_tooltip()
@@ -1083,10 +1320,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.assertTrue(lines[1].endswith('| Save: 2'))  # Nested coordinator work counts once.
             self.assertEqual(control.active_count(),0)
             with control.working():
-                self.frame._export_active=False
+                self.frame.session.save_future.set_result(None)
                 self.frame._refresh_power_tooltip()
                 self.assertTrue(self.frame.power_mode.GetToolTip().GetTip().splitlines()[1].endswith('| Save: 0'))
-        finally:self.frame._export_active=False
+        finally:self.frame.session.save_future=None
 
     def test_paused_save_work_is_excluded_from_active_count(self):
         from mulimgviewer.src.export_controller import ExportControl
@@ -1123,12 +1360,12 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertEqual(budget.active,0);self.assertEqual(budget.bytes,0)
 
     def test_power_tooltip_is_concise_and_shows_actual_stage_usage(self):
-        cfg=self.frame.shared_config
+        cfg=self.frame.session.cfg
         cfg.manual_interval=1.;cfg.interval=1.
-        group=self.frame.video_manager._pipeline_workers
+        group=self.frame.session.video_pipeline._pipeline_workers
         with patch.object(group,'total_budget',3), patch.object(
                 group,'activity_snapshot',side_effect=AssertionError('No history scan on GUI')), patch.object(
-                self.frame.image_pipeline.processing,'snapshot',side_effect=AssertionError('No cache scan on GUI')):
+                self.frame.session.image_pipeline.processing,'snapshot',side_effect=AssertionError('No cache scan on GUI')):
             self.frame._refresh_power_tooltip()
         text=self.frame.power_mode.GetToolTip().GetTip()
         self.assertEqual(len(text.splitlines()),4)
@@ -1148,7 +1385,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             def saving(image,path,*args,**kwargs):
                 name=Path(path).name if isinstance(path,(str,Path)) else ''
                 if name.startswith(('__image_','__tmp_batch_')):
-                    budget=self.frame.image_pipeline.processing.budget
+                    budget=self.frame.session.image_pipeline.processing.budget
                     with budget.condition:samples.append(budget.active_by_stage[2])
                 return save(image,path,*args,**kwargs)
             return saving
@@ -1162,7 +1399,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.frame.refresh(None)
                 if video:
                     self.pump_until(self.video_page_ready)
-                else:self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+                else:self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
             self.assertTrue(samples)
             self.assertTrue(all(count>0 for count in samples))
 
@@ -1174,39 +1411,42 @@ class VideoGuiAsyncTests(unittest.TestCase):
         for mode in (0,3):
             self.frame.power_mode.SetSelection(mode)
             self.frame.on_power_mode_changed(None)
-            group=self.frame.video_manager._pipeline_workers
-            budget=self.frame.image_pipeline.processing.budget
+            group=self.frame.session.video_pipeline._pipeline_workers
+            budget=self.frame.session.image_pipeline.processing.budget
             self.assertIs(budget.reservation.__self__,group)
             self.assertIs(budget.capacity.__self__,group)
 
     def test_invalid_cache_inputs_preserve_last_valid_values_and_show_inline_error(self):
         self.frame.cache_frames.ChangeValue('3')
         self.frame.cache_multiplier.ChangeValue('2')
-        self.frame._commit_video_settings()
+        self.frame.row_col13.ChangeValue('7')
+        self.frame.on_cache_num_change(None)
+        self.assertEqual(self.frame.session.playback_controls().skip_frames, 0)
+        self.assertEqual(self.frame.row_col13.GetValue(), '7')
         for text in ('0.5', '1.5', '0', '-1', 'NaN', 'inf', 'abc'):
             self.frame.cache_frames.ChangeValue(text)
-            self.frame._commit_video_settings()
-            self.assertEqual(self.frame.shared_config.cache_num, 3)
+            self.frame.on_cache_num_change(None)
+            self.assertEqual(self.frame.session.cfg.cache_num, 3)
             self.assertEqual(self.frame.cache_frames.GetValue(), text)
             self.assertIn('integer >= 1', self.frame.cache_frames.GetToolTip().GetTip())
-            self.assertTrue(self.frame._performance_input_errors)
+            self.assertIn('Cache frames', self.frame.main_status_bar.GetStatusText(2))
         self.frame.cache_frames.ChangeValue('1')
-        self.frame._commit_video_settings()
-        self.assertEqual(self.frame.shared_config.cache_num, 1)
-        self.assertFalse(self.frame._performance_input_errors)
+        self.frame.on_cache_num_change(None)
+        self.assertEqual(self.frame.session.cfg.cache_num, 1)
+        self.assertNotIn('Invalid parameter', self.frame.main_status_bar.GetStatusText(2))
         self.assertEqual(self.frame.cache_frames.GetBackgroundColour(), self.frame.cache_frames._cache_input_background)
         self.frame.cache_multiplier.ChangeValue('0.5')
-        self.frame._commit_video_settings()
-        self.assertEqual(self.frame.shared_config.cache_multiplier, 2)
-        self.assertTrue(self.frame._performance_input_errors)
+        self.frame.on_cache_num_change(None)
+        self.assertEqual(self.frame.session.cfg.cache_multiplier, 2)
+        self.assertIn('Cache multiplier', self.frame.main_status_bar.GetStatusText(2))
 
     def test_cache_radius_one_plays_with_bounded_raw_readiness_and_three_pngs(self):
         self.frame.cache_frames.ChangeValue('1')
         self.frame.cache_multiplier.ChangeValue('1')
-        self.frame._commit_video_settings()
-        vm = self.frame.video_manager
+        self.frame.commit_test_playback_settings()
+        vm = self.frame.session.video_pipeline
         vm.update_cache()
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 20
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 20
                         and not vm.cache_update_pending() and not vm._pending_extract and not vm._window_stitches)
         self.assertEqual(vm._stitch_window, (19, 21))
         self.assertEqual(vm._raw_buffer_inventory(1), (0, 0, 1))
@@ -1215,16 +1455,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.interval.ChangeValue('.05')
         self.frame.toggle_play(None)
         try:
-            self.run_timer_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] >= 23)
+            self.run_timer_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] >= 23)
         finally:
-            self.frame.shared_config.is_playing = False
+            self.frame.session.cfg.is_playing = False
             self.frame.play_timer.Stop()
         self.pump_until(lambda: not vm.cache_update_pending() and not vm._pending_extract and not vm._window_stitches)
         self.assertLessEqual(len(vm._raw_ready_batches), 6)
 
     def test_layout_change_cancels_a_pending_thread_plan(self):
         self.warm_current_window()
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         # Do not let the coordinator consume the queued request until invalidated.
         entered, release = threading.Event(), threading.Event()
         def block():
@@ -1244,11 +1484,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
             release.set()
 
     def test_accurate_layout_budget_replans_before_first_page_is_produced(self):
-        cfg=self.frame.shared_config
+        cfg=self.frame.session.cfg
         cfg.thread=12
         cfg.memory_budget=2*1024**3
-        self.frame.video_manager._configure_video_memory()
-        vm=self.frame.video_manager
+        self.frame.session.video_pipeline._configure_video_memory()
+        vm=self.frame.session.video_pipeline
         vm._apply_thread_plan(1,1)
         self.assertEqual(vm._extract_threads+vm._stitch_threads,2)
         entered,release=threading.Event(),threading.Event()
@@ -1263,15 +1503,15 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.assertTrue(entered.wait(3))
                 self.assertGreater(vm._extract_threads+vm._stitch_threads,2)
                 self.assertEqual(vm._pipeline_workers.total_budget,12)
-                self.assertFalse(getattr(self.frame,'_video_display_key',None))
+                self.assertFalse(self.frame.session.displayed_video_key)
                 release.set()
-                self.pump_until(lambda:getattr(self.frame,'_video_display_key',(None,))[0]==20)
+                self.pump_until(lambda:(self.frame.session.displayed_video_key or (None,))[0]==20)
         finally:
             release.set()
 
     def test_24_sources_and_100_tile_layout_use_generic_allocation(self):
-        vm = self.frame.video_manager
-        cfg = self.frame.shared_config
+        vm = self.frame.session.video_pipeline
+        cfg = self.frame.session.cfg
         sample = str(Path('sample.mp4').resolve())
         for budget in (4, 12):
             with self.subTest(budget=budget):
@@ -1284,18 +1524,18 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 cfg.video_fps_list = [10.0] * 24
                 for directory in cfg.video_path:
                     Path(directory).mkdir(parents=True, exist_ok=True)
-                self.frame.ImgManager.init(cfg.video_path, type=1, video_mode=True,
+                self.frame.session.manager.init(cfg.video_path, type=1, video_mode=True,
                                            video_fps_list=cfg.video_fps_list,
                                            video_num_list=cfg.video_num_list, skip=0)
                 self.frame.row_col.ChangeValue('10,10')
-                self.frame.show_img_init()
+                self.install_test_layout()
                 k = max(1, cfg.count_per_action)
                 target = max(0, min(2, (80 + k - 1) // k - 1))
                 cfg.batch_idx = target
-                self.frame.ImgManager.set_action_count(target)
+                self.frame.session.manager.set_action_count(target)
                 vm.update_cache()
-                self.pump_until(lambda target=target: (getattr(self.frame, '_video_display_key', None) or (None,))[0] == target
-                                and (getattr(self.frame, '_video_display_key', None) or (None, None, None))[2] == vm._window_token
+                self.pump_until(lambda target=target: (self.frame.session.displayed_video_key or (None,))[0] == target
+                                and (self.frame.session.displayed_video_key or (None, None, None))[2] == vm._window_token
                                 and not vm.cache_update_pending() and not vm._pending_extract
                                 and not vm._window_stitches, timeout=30)
                 indices, _ = vm._playback_video_indices()
@@ -1314,18 +1554,18 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.pump_until(lambda: vm._pending_thread_plan is None)
 
     def test_budget_display_updates_even_when_pool_sizes_stay_the_same(self):
-        vm = self.frame.video_manager
-        self.frame.shared_config.thread = 12
+        vm = self.frame.session.video_pipeline
+        self.frame.session.cfg.thread = 12
         vm._apply_thread_plan(3, 1)
-        self.assertEqual(self.frame.shared_config.thread_allocation['budget'], 12)
+        self.assertEqual(self.frame.session.cfg.thread_allocation['budget'], 12)
         original = vm.executor
-        self.frame.shared_config.thread = 4
+        self.frame.session.cfg.thread = 4
         vm.update_thread_count()
         self.assertIs(vm.executor, original)
-        self.assertEqual(self.frame.shared_config.thread_allocation, dict(budget=4, extract=3, stitch=1))
+        self.assertEqual(self.frame.session.cfg.thread_allocation, dict(budget=4, extract=3, stitch=1))
 
     def test_same_stage_plan_still_refreshes_global_cpu_and_memory_limits(self):
-        vm, cfg = self.frame.video_manager, self.frame.shared_config
+        vm, cfg = self.frame.session.video_pipeline, self.frame.session.cfg
         cfg.memory_budget = None
         cfg.thread = 4
         vm._apply_thread_plan(3, 1)
@@ -1340,7 +1580,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_explicit_resume_restarts_admission_measurement_without_rebuilding_pool(self):
         self._set_test_power(4,4,2*1024**3)
-        vm = self.frame.video_manager
+        vm = self.frame.session.video_pipeline
         vm._admission_limit()
         tuner = vm._admission_optimizer
         tuner.limit, tuner.best = 2,4
@@ -1349,14 +1589,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
         pool=vm._pipeline_workers.pool
         self.assertEqual(vm._pipeline_workers.total_budget,2)
         self.frame.toggle_play(None)
-        self.assertTrue(self.frame.shared_config.is_playing)
+        self.assertTrue(self.frame.session.cfg.is_playing)
         self.assertIs(vm._pipeline_workers.pool,pool)
         self.assertEqual(vm._pipeline_workers.total_budget,4)
         self.assertIsNone(tuner.start)
         self.assertIsNone(tuner.best_period)
 
     def test_stage_plan_change_discards_incomparable_total_concurrency_trial(self):
-        vm,cfg=self.frame.video_manager,self.frame.shared_config
+        vm,cfg=self.frame.session.video_pipeline,self.frame.session.cfg
         cfg.power_mode,cfg.thread,cfg.memory_budget=4,12,None
         vm._apply_thread_plan(9,3)
         tuner=vm._admission_optimizer
@@ -1374,20 +1614,20 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertEqual(tuner.frames,0)
 
     def _use_image_input(self):
-        self.frame.shared_config.video_mode = False
+        self.frame.session.cfg.video_mode = False
         folders = [Path('images/a'), Path('images/b')]
         for folder in folders:
             folder.mkdir(parents=True)
             for index in range(80):
                 Image.new('RGB', (80, 48), (index, 20, 30)).save(folder / f'{index:03}.png')
-        self.frame.ImgManager.init([str(p) for p in folders], type=1, video_mode=False)
+        self.frame.session.manager.init([str(p) for p in folders], type=1, video_mode=False)
         self.frame.row_col.ChangeValue('1,2')
         self.frame.cache_frames.ChangeValue('2')
         self.frame.cache_multiplier.ChangeValue('3')
-        self.frame._commit_video_settings()
-        self.frame.show_img_init()
-        self.frame.shared_config.batch_idx = 20
-        self.frame.ImgManager.set_action_count(20)
+        self.frame.commit_test_playback_settings()
+        self.install_test_layout()
+        self.frame.session.cfg.batch_idx = 20
+        self.frame.session.manager.set_action_count(20)
 
     def test_custom_image_results_are_disk_cached_without_prefetch_exports(self):
         from mulimgviewer.src.custom_func import main as utils_img
@@ -1402,17 +1642,17 @@ class VideoGuiAsyncTests(unittest.TestCase):
         with patch.object(utils_img,'main',process):
             self.frame.show_custom_func.SetValue(True)
             self.frame.on_show_custom_func_changed(None)
-            self.frame._custom_settings_changed()  # Explicit application for this pipeline test.
-            pipeline=self.frame.image_pipeline
+            self._apply_test_algorithm_settings()  # Explicit application for this pipeline test.
+            pipeline=self.frame.session.image_pipeline
             self.pump_until(lambda:pipeline.displayed_key is not None and len(pipeline.cache)==13 and not pipeline.running)
             self.assertTrue(threads)
             self.assertFalse(any(threads))
             count=len(threads)
             generation=pipeline.generation
             for batch in (21,20):
-                self.frame.shared_config.batch_idx=batch
-                self.frame.ImgManager.set_action_count(batch)
-                self.frame.show_img_init();self.frame.show_img()
+                self.frame.session.cfg.batch_idx=batch
+                self.frame.session.manager.set_action_count(batch)
+                self.install_test_layout();self.frame.show_img()
                 self.pump_until(lambda batch=batch:pipeline.displayed_key is not None and pipeline.displayed_key[1]==batch)
             self.assertEqual(len(threads),count)
             self.assertEqual(pipeline.generation,generation)
@@ -1435,9 +1675,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
         with patch.object(utils_img,'main',process):
             self.frame.show_all_func.SetValue(True)
             self.frame.on_show_all_func_changed(None)
-            self.frame._custom_settings_changed()  # Explicit application for this pipeline test.
-            self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-            manager=self.frame.ImgManager
+            self._apply_test_algorithm_settings()  # Explicit application for this pipeline test.
+            self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+            manager=self.frame.session.manager
             self.assertTrue(manager._show_all_func_enabled)
             self.assertEqual(manager._original_row_col,[1,2])
             self.assertEqual(manager._show_all_func_layout,(rows,2))
@@ -1463,12 +1703,60 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertGreaterEqual(width,6*1280)
         self.assertGreaterEqual(height,4*720)
         self.assertLess(height,4*1000,'Unused image-unit cells must not become full-height images')
-        self.assertEqual(list(self.frame.ImgManager.layout_params[4]),[1,1])
-        self.assertGreater(width*height*16,self.frame.shared_config.memory_budget)
-        self.assertTrue(Path(self.frame.shared_config.cache_img[self.frame.shared_config.batch_idx]).is_file())
+        self.assertEqual(list(self.frame.session.manager.layout_params[4]),[1,1])
+        self.assertGreater(width*height*16,self.frame.session.cfg.memory_budget)
+        self.assertTrue(Path(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]).is_file())
+
+    def test_toolbar_reclaims_wrapped_rows_when_frame_widens(self):
+        frame = self.frame
+        panel = frame.playback_toolbar_panel
+        heights = []
+        for width in (2000, 800, 2000, 800, 2000):
+            frame.SetClientSize((width, 650))
+            frame.Layout()
+            self.app.Yield(True)
+            items = [item for item in panel.GetSizer().GetChildren() if item.IsShown()]
+            bottom = max(item.GetPosition().y + item.GetSize().height for item in items)
+            heights.append(panel.GetClientSize().height)
+            self.assertEqual(heights[-1], bottom)
+        self.assertGreater(heights[1], heights[0])
+        self.assertEqual(heights[:3], heights[2:])
+
+    def test_system_scale_changes_canvas_extent_and_preserves_pixel_picking(self):
+        self._use_image_input()
+        self.frame.auto_layout_check.SetValue(False)
+        self.frame.Layout()
+        toolbar_item = self.frame.playback_toolbar_panel.GetSizer().GetItem(self.frame.button_open_all)
+        settings_item = self.frame.power_mode.GetContainingSizer().GetItem(self.frame.power_mode)
+        settings_border = settings_item.GetBorder()
+        original_border = toolbar_item.GetBorder()
+        self.assertGreater(original_border, 0)
+        image = Image.new('RGBA', (160,96))
+        with patch.object(self.frame,'GetDPIScaleFactor',return_value=2.0), \
+             patch.object(self.frame,'GetContentScaleFactor',return_value=1.0):
+            self.frame.show_bmp_in_panel = image
+            self.frame.display_bitmap(False,image)
+            self.frame.follow_system_scale.SetValue(True)
+            self.assertEqual(tuple(self.frame.img_last.GetSize()), image.size)
+            self.frame.refresh(None)
+            canvas = self.frame.img_last
+            self.assertEqual(tuple(canvas.GetSize()), (320,192))
+            self.assertEqual(toolbar_item.GetBorder(), original_border * 2)
+            self.assertEqual(settings_item.GetBorder(), settings_border * 2)
+            points = []
+            canvas.bind_image_mouse(wx.EVT_LEFT_DOWN, lambda event: points.append(tuple(event.GetPosition())))
+            event = wx.MouseEvent(wx.EVT_LEFT_DOWN.typeId)
+            event.SetPosition((80,60))
+            canvas.GetEventHandler().ProcessEvent(event)
+            self.assertEqual(points, [(40,30)])
+            self.frame.follow_system_scale.SetValue(False)
+            self.frame.refresh(None)
+            self.assertEqual(tuple(self.frame.img_last.GetSize()), image.size)
+            self.assertEqual(toolbar_item.GetBorder(), original_border)
+            self.assertEqual(settings_item.GetBorder(), settings_border)
 
     def test_native_bitmap_access_failure_falls_back_to_tiles_without_losing_geometry(self):
-        from mulimgviewer.src.canvas import TiledImageCanvas
+        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
         image=Image.new('RGBA',(160,96),(20,40,60,128))
         with patch.object(wx.Bitmap,'FromBufferRGBA',side_effect=RuntimeError('Failed to gain raw access to bitmap data.')):
             self.frame.display_bitmap(False,image,prepared_rgba=image.tobytes())
@@ -1485,13 +1773,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertIs(self.frame._img_bindings_target,self.frame.img_last)
 
     def test_large_display_skips_full_native_bitmap_and_bounds_native_tile_cache(self):
-        from mulimgviewer.src.canvas import TiledImageCanvas
+        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
         from mulimgviewer.src.canvas import rgba_display
         source=Image.new('RGBA',(9000,80),(20,40,60,255))
         image,data=rgba_display(source)
         source.close()
         self.assertIsNone(data,'Wide canvases must not retain a full RGBA byte copy')
-        with patch.object(self.frame.ImgManager.ImgF,'PIL2wx',side_effect=AssertionError('No full native bitmap')):
+        with patch('mulimgviewer.desktop.main._canvas_bitmap',side_effect=AssertionError('No full native bitmap')):
             self.frame.display_bitmap(False,image,prepared_rgba=data)
         canvas=self.frame.img_last
         self.assertIsInstance(canvas,TiledImageCanvas)
@@ -1502,7 +1790,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertLessEqual(len(canvas.tiles),2)
 
     def test_tiled_canvas_scroll_paints_only_visible_full_resolution_tiles(self):
-        from mulimgviewer.src.canvas import TiledImageCanvas
+        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
         window=wx.Frame(None,size=(320,180))
         viewport=wx.ScrolledWindow(window)
         viewport.SetScrollRate(1,1)
@@ -1521,7 +1809,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
 
     def test_viewport_canvas_paints_beyond_native_window_limit_and_preserves_mouse_coordinates(self):
-        from mulimgviewer.src.canvas import TiledImageCanvas
+        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
         window=wx.Frame(None,size=(320,180))
         viewport=wx.ScrolledWindow(window);viewport.SetScrollRate(1,1)
         source=Image.new('RGBA',(49232,80),(20,40,60,255))
@@ -1545,7 +1833,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             window.Destroy();self.app.Yield(True);source.close()
 
     def test_main_switches_between_viewport_and_regular_image_without_clipping(self):
-        from mulimgviewer.src.canvas import TiledImageCanvas
+        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
         with Image.new('RGBA',(49232,80),'red') as image:
             self.frame.display_bitmap(False,image)
             canvas=self.frame.img_last
@@ -1564,17 +1852,21 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.assertIs(self.frame.img_last.GetParent(),self.frame.img_panel)
 
     def test_stale_or_cancelled_display_does_not_latch_future_requests(self):
-        vm=self.frame.video_manager;cfg=self.frame.shared_config
+        vm=self.frame.session.video_pipeline;cfg=self.frame.session.cfg
         first,second=Future(),Future()
-        with patch.object(vm._display_executor,'submit',side_effect=[first,second]) as submit:
-            self.frame._request_video_display(20,'cached-page')
+        from mulimgviewer.src.viewer_backend import PublishedPage
+        def published(batch):
+            return PublishedPage(batch, vm._window_token, 'cached-page' if batch == 20 else 'painted', {})
+        with patch.object(vm, 'published_page', side_effect=published), patch.object(
+                vm._display_executor, 'submit', side_effect=[first, second]) as submit:
+            self.frame.session.request_current_pixels(submitted=True)
             cfg.batch_idx=21
             image=Image.new('RGBA',(80,48),'blue')
             first.set_result(((image,image,None),.001))
             self.pump_until(lambda:vm._display_future is None)
             self.assertFalse(vm._display_delivery_pending)
             cfg.batch_idx=20
-            self.frame._request_video_display(20,'cached-page')
+            self.frame.session.request_current_pixels(submitted=True)
             self.assertEqual(submit.call_count,2)
             second.cancel()
             self.pump_until(lambda:vm._display_future is None)
@@ -1582,14 +1874,18 @@ class VideoGuiAsyncTests(unittest.TestCase):
             image.close()
 
     def test_return_to_painted_page_supersedes_pending_load_without_cancelling_newer_request(self):
-        vm=self.frame.video_manager;cfg=self.frame.shared_config;token=vm._window_token
-        self.frame._video_display_key=(21,'painted',token)
+        vm=self.frame.session.video_pipeline;cfg=self.frame.session.cfg;token=vm._window_token
+        self.frame.session.displayed_video_key=(21,'painted',token)
         first,second=Future(),Future();first.set_running_or_notify_cancel()
-        with patch.object(vm._display_executor,'submit',side_effect=[first,second]) as submit:
-            self.frame._request_video_display(20,'cached-page')
-            cfg.batch_idx=21;self.frame._request_video_display(21,'painted')
+        from mulimgviewer.src.viewer_backend import PublishedPage
+        def published(batch):
+            return PublishedPage(batch, vm._window_token, 'cached-page' if batch == 20 else 'painted', {})
+        with patch.object(vm, 'published_page', side_effect=published), patch.object(
+                vm._display_executor, 'submit', side_effect=[first, second]) as submit:
+            self.frame.session.request_current_pixels(submitted=True)
+            cfg.batch_idx=21;self.frame.session.request_current_pixels(submitted=True)
             self.assertFalse(vm._display_delivery_pending)
-            cfg.batch_idx=20;self.frame._request_video_display(20,'cached-page')
+            cfg.batch_idx=20;self.frame.session.request_current_pixels(submitted=True)
             self.assertEqual(submit.call_count,2)
             image=Image.new('RGBA',(80,48),'blue')
             first.set_result(((image,image,None),.001))
@@ -1605,8 +1901,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.show_all_func.SetValue(False)
             self.frame.refresh(None)
             if video:self.pump_until(self.video_page_ready)
-            else:self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-            frame=self.frame;manager=frame.ImgManager
+            else:self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+            frame=self.frame;manager=frame.session.manager
             self.assertEqual(len(manager._status_source_images),len(manager.flist))
             size,mode=manager._status_source_images[0]
             self.assertGreater(min(size),0)
@@ -1622,7 +1918,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             event.Skip.assert_called_once()
 
     def test_two_row_canvas_hides_original_and_keeps_hidden_algorithms_idle(self):
-        from mulimgviewer.src.index_table import IndexCatalog
+        from mulimgviewer.src.index_model import IndexCatalog
         from mulimgviewer.src.custom_func.contract import processing_indices
         for video in (True,False):
             if not video:self._use_image_input()
@@ -1635,20 +1931,20 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 if video:
                     self.pump_until(self.video_page_ready)
                 else:
-                    self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None
-                        and self.frame.image_pipeline.displayed_key[:2]==(self.frame.image_pipeline.generation,self.frame.shared_config.batch_idx))
-                manager=self.frame.ImgManager
+                    self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None
+                        and self.frame.session.image_pipeline.displayed_key[:2]==(self.frame.session.image_pipeline.generation,self.frame.session.cfg.batch_idx))
+                manager=self.frame.session.manager
                 self.assertEqual(manager._show_all_func_layout,(2,1))
                 self.assertEqual(len(manager.xy_grid),4)
                 registry=manager._custom_algorithm_registry
                 selected=processing_indices(registry,manager.layout_params)
                 self.assertEqual(len(selected),1 if show_original else 2)
-                model=IndexCatalog(manager,self.frame.shared_config)
+                model=IndexCatalog(manager,self.frame.session.cfg)
                 entries=[model.visual_entry(i) for i in range(model.visual_page_start(20),model.visual_page_start(21))]
                 names={entry['algorithm'] for entry in entries}
                 self.assertEqual('Original' in names,show_original)
                 self.assertEqual(names,({'Original'} if show_original else set())|{registry[i][0] for i in selected})
-                cache=self.frame.image_pipeline.processing
+                cache=self.frame.session.image_pipeline.processing
                 self.assertTrue(list((cache.visible.root/'original'/'stitched'/'frames').glob('*.png')))
 
     def test_shrinking_algorithm_canvas_retires_hidden_processing_and_mosaic_caches(self):
@@ -1660,14 +1956,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.show_original_panel.SetValue(True)
             self.frame.show_all_func_layout.ChangeValue('6,1')
             self.frame.refresh(None)
-            vm=self.frame.video_manager;pipeline=self.frame.image_pipeline
+            vm=self.frame.session.video_pipeline;pipeline=self.frame.session.image_pipeline
             def quiet(pipeline=pipeline,video=video,vm=vm):
                 if video:
                     return (self.video_page_ready()
                         and not vm.cache_update_pending() and not vm._pending_extract and not vm._window_stitches)
                 return pipeline.displayed_key is not None and not pipeline.running
             self.pump_until(quiet)
-            registry=self.frame.ImgManager._custom_algorithm_registry
+            registry=self.frame.session.manager._custom_algorithm_registry
             names=[entry[0] for entry in registry if entry[0]!='Original']
             root=pipeline.processing.visible.root
             for name in names:
@@ -1687,12 +1983,12 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual({path.name for path in root.iterdir() if path.is_dir()},active)
             self.assertTrue(all(registry[index][0] in names[:2] for index in calls))
             self.assertTrue(all(entry.get('algorithm') in active for entry in pipeline.processing.entries.values()))
-            self.assertEqual(self.frame.ImgManager._show_all_func_layout,(2,1))
+            self.assertEqual(self.frame.session.manager._show_all_func_layout,(2,1))
 
     def test_custom_controls_are_generated_names_and_input_is_not_saved(self):
-        from mulimgviewer.src.configuration import settings_controls
+        from mulimgviewer.desktop.configuration import settings_controls
         from mulimgviewer.src.custom_func.main import get_available_algorithms
-        self.assertIs(self.frame.custom_algorithm_input,self.frame.addfunc)
+        self.assertTrue(hasattr(self.frame,'addfunc'))
         self.assertTrue(hasattr(self.frame,'delfunc'))
         self.assertNotIn('addfunc',settings_controls(self.frame))
         self.assertEqual(list(self.frame.customfunc_choice.GetStrings()),get_available_algorithms())
@@ -1701,37 +1997,37 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.warm_current_window()
         for video in (True,False):
             if not video:self._use_image_input()
-            before=tuple(self.frame.ImgManager.layout_params)
+            before=tuple(self.frame.session.manager.layout_params)
             self.frame.show_all_func.SetValue(True)
             event=wx.CommandEvent(wx.EVT_CHECKBOX.typeId,self.frame.show_all_func.GetId())
             self.frame.show_all_func.GetEventHandler().ProcessEvent(event)
-            self.assertTrue(self.frame._custom_settings_dirty)
-            self.assertEqual(tuple(self.frame.ImgManager.layout_params),before)
-            # Other cache updates/reinitializations must not leak pending settings.
-            self.frame.show_img_init()
-            self.assertFalse(self.frame.ImgManager.layout_params[38])
+            self.assertIn('Refresh to apply', self.frame.session.settings_notice)
+            self.assertEqual(tuple(self.frame.session.manager.layout_params),before)
+            # Rebuilding a page uses the active settings until Refresh.
+            self.frame.session.rebuild_current_page()
+            self.assertFalse(self.frame.session.manager.layout_params[38])
             self.frame.refresh(None)
-            self.assertFalse(self.frame._custom_settings_dirty)
-            self.assertTrue(self.frame.ImgManager.layout_params[38])
+            self.assertIsNone(self.frame.session.settings_notice)
+            self.assertTrue(self.frame.session.manager.layout_params[38])
             if video:
                 self.pump_until(lambda:self.video_page_ready()
-                    and self.frame.ImgManager._show_all_func_enabled)
+                    and self.frame.session.manager._show_all_func_enabled)
             else:
-                self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+                self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
             self.frame.show_all_func.SetValue(False)
             self.frame.on_show_all_func_changed(None)
             self.frame.refresh(None)
 
     def test_index_rejects_stale_algorithm_layout_and_labels_each_pane(self):
-        from mulimgviewer.src.index_table import IndexCatalog
+        from mulimgviewer.src.index_model import IndexCatalog
         self._use_image_input()
-        before=self.frame._index_context()
+        before=self.frame.session.index_context()
         self.frame.show_all_func.SetValue(True)
         self.frame.refresh(None)
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-        self.assertNotEqual(before,self.frame._index_context())
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+        self.assertNotEqual(before,self.frame.session.index_context())
         self.assertFalse(self.frame._jump_to_index_item(20,0,before))
-        model=IndexCatalog(self.frame.ImgManager,self.frame.shared_config)
+        model=IndexCatalog(self.frame.session.manager,self.frame.session.cfg)
         start,end=model.visual_page_start(20),model.visual_page_start(21)
         entries=[model.visual_entry(i) for i in range(start,end)]
         self.assertEqual({entry['algorithm'] for entry in entries},{'Original'}|set(self.frame.customfunc_choice.GetStrings()))
@@ -1743,8 +2039,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.output_scale.ChangeValue('1,1')
         self.frame.refresh(None)
         self.pump_until(self.video_page_ready)
-        self.assertEqual(self.frame.shared_config.cache_save_format,0)
-        old_token=self.frame.video_manager._window_token
+        self.assertEqual(self.frame.session.cfg.cache_save_format,0)
+        old_token=self.frame.session.video_pipeline._window_token
         self.frame.save_format.SetSelection(2)  # Export must resolve this clicked snapshot, even before Refresh.
         output=Path('auto_lossless_export').absolute();output.mkdir()
         self.frame.out_path_str=str(output);self.frame.choice_output.SetSelection(0)
@@ -1760,23 +2056,23 @@ class VideoGuiAsyncTests(unittest.TestCase):
             return original(decoder,path,first,last,video,config=config)
         with patch.object(ExportDecoder,'_save_frame',save_frame):
             self.frame.save_img(None)
-            self.pump_until(lambda:not self.frame._export_active)
+            self.pump_until(lambda:not self.frame.session.export_state()['active'])
         self.assertTrue(encodings);self.assertTrue(all(value==1 for value in encodings))
         self.assertTrue(copied);self.assertFalse(any(copied))
-        self.assertIn('success',self.frame.main_status_bar.GetStatusText(3))
+        self.pump_until(lambda: 'success' in self.frame.main_status_bar.GetStatusText(3))
         pdfs=list(output.rglob('*.pdf'));self.assertTrue(pdfs)
         for path in pdfs:self.assertNotIn(b'/DCTDecode',path.read_bytes())
-        self.assertEqual(self.frame.video_manager._window_token,old_token)
-        self.assertEqual(self.frame.shared_config.cache_save_format,0)
+        self.assertEqual(self.frame.session.video_pipeline._window_token,old_token)
+        self.assertEqual(self.frame.session.cfg.cache_save_format,0)
         self.frame.refresh(None)
         self.pump_until(self.video_page_ready)
-        self.assertNotEqual(self.frame.video_manager._window_token,old_token)
-        self.assertEqual(self.frame.shared_config.cache_save_format,1)
-        with Image.open(self.frame.shared_config.cache_img[self.frame.shared_config.batch_idx]) as image:
+        self.assertNotEqual(self.frame.session.video_pipeline._window_token,old_token)
+        self.assertEqual(self.frame.session.cfg.cache_save_format,1)
+        with Image.open(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]) as image:
             self.assertEqual(image.format,'PNG')
         self.frame.output_scale.ChangeValue('1,0.5');self.frame.refresh(None)
         self.pump_until(self.video_page_ready)
-        self.assertEqual(self.frame.shared_config.cache_save_format,0)
+        self.assertEqual(self.frame.session.cfg.cache_save_format,0)
 
     def test_jpg_policy_encodes_image_and_video_algorithm_and_composed_caches(self):
         self.frame.cache_save_format.SetSelection(0)
@@ -1789,14 +2085,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.frame.refresh(None)
                 if video:
                     self.pump_until(self.video_page_ready)
-                    composed=Path(self.frame.shared_config.cache_img[self.frame.shared_config.batch_idx])
+                    composed=Path(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx])
                 else:
-                    pipeline=self.frame.image_pipeline
+                    pipeline=self.frame.session.image_pipeline
                     self.pump_until(lambda pipeline=pipeline:pipeline.displayed_key is not None
-                        and pipeline.displayed_key[:2]==(pipeline.generation,self.frame.shared_config.batch_idx))
-                    composed=Path(pipeline.cache[self.frame.shared_config.batch_idx][0])
-                stage=self.frame.image_pipeline.processing
-                manager=self.frame.ImgManager;batch=self.frame.shared_config.batch_idx
+                        and pipeline.displayed_key[:2]==(pipeline.generation,self.frame.session.cfg.batch_idx))
+                    composed=Path(pipeline.cache[self.frame.session.cfg.batch_idx][0])
+                stage=self.frame.session.image_pipeline.processing
+                manager=self.frame.session.manager;batch=self.frame.session.cfg.batch_idx
                 try:
                     index=next(i for i,entry in enumerate(manager._custom_algorithm_registry) if entry[0]=='Image Enhancement')
                 except StopIteration as error:
@@ -1816,44 +2112,44 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.cache_save_format.SetSelection(1)
         self.frame.refresh(None)
         self.pump_until(lambda:self.video_page_ready()
-            and self.frame.ImgManager.flist and all(Path(p).suffix=='.png' for p in self.frame.ImgManager.flist))
-        self.assertEqual(self.frame.shared_config.cache_save_format,1)
-        with Image.open(self.frame.shared_config.cache_img[self.frame.shared_config.batch_idx]) as image:
+            and self.frame.session.manager.flist and all(Path(p).suffix=='.png' for p in self.frame.session.manager.flist))
+        self.assertEqual(self.frame.session.cfg.cache_save_format,1)
+        with Image.open(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]) as image:
             self.assertEqual(image.format,'PNG')
-        for p in self.frame.ImgManager.flist:
+        for p in self.frame.session.manager.flist:
             with Image.open(p) as image:self.assertEqual(image.format,'PNG')
         output=Path('lossless_pdf').absolute();output.mkdir();self.frame.out_path_str=str(output)
         self.frame.choice_output.SetSelection(6);self.frame.save_format.SetSelection(2)
-        self.frame.xy_magnifier=[[2,2,12,10,1,1,False]]
+        self.frame.session.boxes=[[2,2,12,10,1,1,False]]
         self.frame.refresh(None)
         self.pump_until(self.video_page_ready)
         self.frame.save_img(None)
-        self.pump_until(lambda:not self.frame._export_active)
+        self.pump_until(lambda:not self.frame.session.export_state()['active'])
         self.assertIn('success',self.frame.main_status_bar.GetStatusText(3))
         pdfs=list(output.rglob('*.pdf'));self.assertTrue(pdfs)
         for p in pdfs:self.assertNotIn(b'/DCTDecode',p.read_bytes(),str(p))
         self.frame.cache_save_format.SetSelection(0);self.frame.refresh(None)
         self.pump_until(lambda:self.video_page_ready()
-            and self.frame.ImgManager.flist and all(Path(p).suffix=='.jpeg' for p in self.frame.ImgManager.flist))
-        composed=Path(self.frame.shared_config.cache_img[self.frame.shared_config.batch_idx])
+            and self.frame.session.manager.flist and all(Path(p).suffix=='.jpeg' for p in self.frame.session.manager.flist))
+        composed=Path(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx])
         self.assertEqual(composed.suffix,'.jpeg')
         with Image.open(composed) as image:self.assertEqual(image.format,'JPEG')
 
     def test_alpha_sliders_refresh_preview_export_snapshot_and_configuration(self):
-        from mulimgviewer.src.configuration import settings_controls,control_value,apply_value
+        from mulimgviewer.desktop.configuration import settings_controls,control_value,apply_value
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-        old_token=self.frame._image_layout_token
-        self.frame.foreground_slider.SetValue(96);self.frame.foreground_alpha(None)
-        self.frame.background_slider.SetValue(48);self.frame.background_alpha(None)
-        self.assertEqual(self.frame.ImgManager.img_alpha,255)
-        self.assertEqual(self.frame._image_layout_token,old_token)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+        old_token=self.frame.session.image_context
+        self.frame.foreground_slider.SetValue(96)
+        self.frame.background_slider.SetValue(48)
+        self.assertEqual(self.frame.session.manager.img_alpha,255)
+        self.assertEqual(self.frame.session.image_context,old_token)
         self.frame.refresh(None)
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-        self.assertNotEqual(self.frame._image_layout_token,old_token)
-        self.assertEqual(self.frame.ImgManager.img_alpha,96)
-        self.assertEqual(self.frame.ImgManager.gap_color[3],48)
-        path=self.frame.image_pipeline.cache[20][0]
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+        self.assertNotEqual(self.frame.session.image_context,old_token)
+        self.assertEqual(self.frame.session.manager.img_alpha,96)
+        self.assertEqual(self.frame.session.manager.gap_color[3],48)
+        path=self.frame.session.image_pipeline.cache[20][0]
         with Image.open(path) as image:
             alphas=set(image.convert('RGBA').getchannel('A').getdata())
             self.assertIn(96,alphas);self.assertIn(48,alphas)
@@ -1870,13 +2166,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.save_format.SetSelection(1);self.frame.choice_output.SetSelection(0)
         self.frame.save_img(None)
         self.frame.foreground_slider.SetValue(255);self.frame.refresh(None)
-        self.pump_until(lambda:not self.frame._export_active)
+        self.pump_until(lambda:not self.frame.session.export_state()['active'])
         self.assertIn('success',self.frame.main_status_bar.GetStatusText(3))
         with Image.open(output/'image/composed/page_000021.png') as image:
             self.assertIn(96,set(image.convert('RGBA').getchannel('A').getdata()))
 
     def test_video_alpha_refresh_changes_cached_mosaic_pixels(self):
-        self.warm_current_window();vm=self.frame.video_manager
+        self.warm_current_window();vm=self.frame.session.video_pipeline
         old=vm._window_token
         self.frame.foreground_slider.SetValue(96);self.frame.background_slider.SetValue(48)
         self.frame.refresh(None)
@@ -1886,30 +2182,30 @@ class VideoGuiAsyncTests(unittest.TestCase):
         with Image.open(path) as image:
             alphas=set(image.convert('RGBA').getchannel('A').getdata())
             self.assertIn(96,alphas);self.assertIn(48,alphas)
-        self.assertEqual(self.frame.ImgManager.img_alpha,96)
+        self.assertEqual(self.frame.session.manager.img_alpha,96)
 
     def test_format_refresh_removes_previous_raw_encoding_after_readers_finish(self):
-        self.warm_current_window();vm=self.frame.video_manager
+        self.warm_current_window();vm=self.frame.session.video_pipeline
         for value,old_extension,new_extension in ((1,'.jpeg','.png'),(0,'.png','.jpeg')):
             self.frame.cache_save_format.SetSelection(value)
             self.frame.refresh(None)
             self.pump_until(lambda new_extension=new_extension:self.video_page_ready()
-                and self.frame.ImgManager.flist and all(Path(p).suffix==new_extension for p in self.frame.ImgManager.flist))
+                and self.frame.session.manager.flist and all(Path(p).suffix==new_extension for p in self.frame.session.manager.flist))
             self.pump_until(lambda:not vm.cache_update_pending() and not vm._pending_extract and not vm._window_stitches)
-            self.pump_until(lambda old_extension=old_extension:all(not list(Path(folder).glob('*'+old_extension)) for folder in self.frame.shared_config.video_path))
-            self.assertTrue(all(list(Path(folder).glob('*'+new_extension)) for folder in self.frame.shared_config.video_path))
+            self.pump_until(lambda old_extension=old_extension:all(not list(Path(folder).glob('*'+old_extension)) for folder in self.frame.session.cfg.video_path))
+            self.assertTrue(all(list(Path(folder).glob('*'+new_extension)) for folder in self.frame.session.cfg.video_path))
 
     def test_save_format_new_gui_order_and_actual_extensions(self):
         self.assertEqual(list(self.frame.save_format.GetStrings()),['jpg','png','pdf'])
         self.assertEqual(self.frame.save_format.GetSelection(),0)
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         for selection,suffix in ((0,'.jpg'),(1,'.png'),(2,'.pdf')):
             output=Path(f'format_{selection}').absolute();output.mkdir()
             self.frame.out_path_str=str(output)
             self.frame.save_format.SetSelection(selection);self.frame.choice_output.SetSelection(0)
             self.frame.save_img(None)
-            self.pump_until(lambda:not self.frame._export_active)
+            self.pump_until(lambda:not self.frame.session.export_state()['active'])
             self.assertIn('success',self.frame.main_status_bar.GetStatusText(3))
             path=output/'image/composed'/('page_000021'+suffix)
             self.assertTrue(path.is_file(),self.frame.main_status_bar.GetStatusText(3))
@@ -1917,7 +2213,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_auto_window_fit_is_manual_refresh_only_and_uses_new_image_size(self):
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         self.frame.SetSize((1400,900));self.app.Yield(True)
         old_size=tuple(self.frame.img_size)
         self.frame.auto_layout_check.SetValue(True)
@@ -1934,17 +2230,20 @@ class VideoGuiAsyncTests(unittest.TestCase):
             size=self.frame.GetSize()
             self.assertLessEqual(size.width,area.width);self.assertLessEqual(size.height,area.height)
             self.assertLess(size.width,1400)
-            self.assertIsNone(self.frame._auto_fit_pending)
+            self.assertEqual(self.frame._last_fit_ticket, self.frame.session.window_fit_ticket(20))
             self.frame._seek_display_page(22)
-            self.pump_until(lambda:getattr(self.frame,'_status_display_batch',None)==21)
+            self.pump_until(lambda:self.frame.session.presented_batch==21)
             self.assertEqual(len([c for c in layout.call_args_list if c.kwargs.get('fit_image')]),1)
             # Cached same-page Refresh still fits, even without a new bitmap.
             self.frame.refresh(None)
             self.pump_until(lambda:len([c for c in layout.call_args_list if c.kwargs.get('fit_image')])==2)
-            self.frame.auto_layout_check.SetValue(False)
+            # An unchecked draft must not cancel the fit already committed by Refresh.
             self.frame.refresh(None)
-            self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-            self.assertEqual(len([c for c in layout.call_args_list if c.kwargs.get('fit_image')]),2)
+            self.frame.auto_layout_check.SetValue(False)
+            self.pump_until(lambda:len([c for c in layout.call_args_list if c.kwargs.get('fit_image')])==3)
+            self.frame.refresh(None)
+            self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+            self.assertEqual(len([c for c in layout.call_args_list if c.kwargs.get('fit_image')]),3)
 
     def test_video_auto_window_fit_waits_for_refreshed_frame(self):
         self.warm_current_window()
@@ -1955,7 +2254,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             fits=[c.kwargs['fit_image'] for c in layout.call_args_list if c.kwargs.get('fit_image')]
             self.assertEqual(fits,[tuple(self.frame.img_size)])
             self.frame._seek_display_page(22)
-            self.pump_until(lambda:getattr(self.frame,'_status_display_batch',None)==21)
+            self.pump_until(lambda:self.frame.session.presented_batch==21)
             self.assertEqual(len([c for c in layout.call_args_list if c.kwargs.get('fit_image')]),1)
 
     def test_explicit_auto_layout_call_retains_original_checkbox_behavior(self):
@@ -1991,67 +2290,73 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     self.assertEqual(self.frame.GetSize(),accepted_size)
 
     def test_auto_window_fit_clamps_to_monitor_work_area(self):
-        self.frame.auto_layout_check.SetValue(True)
-        self.frame.auto_layout(fit_image=(100000,100000))
-        screen=wx.Display.GetFromWindow(self.frame)
-        area=wx.Display(0 if screen==wx.NOT_FOUND else screen).GetClientArea()
-        actual=self.frame.GetRect()
-        self.assertEqual(actual.GetSize(),area.GetSize())
-        self.assertGreaterEqual(actual.x,area.x);self.assertGreaterEqual(actual.y,area.y)
-        self.assertLessEqual(actual.GetRight(),area.GetRight());self.assertLessEqual(actual.GetBottom(),area.GetBottom())
+        frame = self.frame
+        frame.auto_layout_check.SetValue(True)
+        frame.SetSize((600, 440))
+        screen = wx.Display.GetFromWindow(frame)
+        area = wx.Display(0 if screen == wx.NOT_FOUND else screen).GetClientArea()
+        with patch.object(frame, 'SetSize', wraps=frame.SetSize) as resize:
+            frame.auto_layout(fit_image=(100000, 100000))
+        resize.assert_called_once_with(area)
+        actual = frame.GetRect()
+        self.assertGreater(actual.width, 0)
+        self.assertGreater(actual.height, 0)
+        self.assertGreaterEqual(actual.x, area.x)
+        self.assertGreaterEqual(actual.y, area.y)
+        self.assertLessEqual(actual.GetRight(), area.GetRight())
+        self.assertLessEqual(actual.GetBottom(), area.GetBottom())
 
     def test_superseded_auto_window_fit_does_not_resize_new_context(self):
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         self.frame.auto_layout_check.SetValue(True)
-        self.frame._auto_fit_serial=1
-        self.frame._auto_fit_pending=(1,self.frame._auto_fit_context())
-        self.frame._consume_auto_window_fit((900,500))
-        self.frame._auto_fit_serial=2
         with patch.object(self.frame,'auto_layout',wraps=self.frame.auto_layout) as layout:
+            self.frame.refresh(None)
+            self.frame.auto_layout_check.SetValue(False)
+            self.frame.refresh(None)
             self.app.Yield(True)
             self.assertFalse([c for c in layout.call_args_list if c.kwargs.get('fit_image')])
 
     def test_esc_pauses_save_and_save_button_resumes_without_blocking_gui(self):
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         output=Path('paused_export').absolute();output.mkdir();self.frame.out_path_str=str(output)
         entered=threading.Event();release=threading.Event();completed=[]
         def save(job,**kwargs):
             entered.set();release.wait(5)
-            job._export_checkpoint();completed.append(True)
-            job.SetStatusText_(['Save','-1','Save success!','-1'])
+            job.control.checkpoint();completed.append(True)
+            return 'Save: success'
         def press():
             event=wx.CommandEvent(wx.EVT_MENU.typeId,self.frame.menu_pause_tasks.GetId())
             self.frame.GetEventHandler().ProcessEvent(event)
         self.assertEqual(self.frame.parse_hotkey(self.frame.hotkeys['pause_tasks']),(wx.ACCEL_NORMAL,wx.WXK_ESCAPE))
         try:
-            with patch('mulimgviewer.src.export_controller.save_viewer',side_effect=save):
+            with patch('mulimgviewer.src.export_controller.write_snapshot',side_effect=save):
                 self.frame.save_img(None);self.assertTrue(entered.wait(1))
                 # The frame hook still works when text editing disables accelerators.
                 self.frame.SetAcceleratorTable(wx.NullAcceleratorTable)
                 from types import SimpleNamespace
-                key=SimpleNamespace(ControlDown=lambda:False,AltDown=lambda:False,ShiftDown=lambda:False,
+                key=SimpleNamespace(ControlDown=lambda:False,CmdDown=lambda:False,AltDown=lambda:False,ShiftDown=lambda:False,
                     GetKeyCode=lambda:wx.WXK_ESCAPE,Skip=lambda:self.fail('Save pause key was not consumed'))
-                self.frame._save_pause_key(key);release.set()
-                self.pump_until(lambda:self.frame._export_status=='Save: paused')
-                self.frame._save_pause_key(key)  # Repeated Esc must keep the task paused.
+                self.frame._handle_viewer_key(key);release.set()
+                self.pump_until(lambda:self.frame.session.save_status=='Save: paused')
+                self.frame._handle_viewer_key(key)  # Repeated Esc must keep the task paused.
                 press()  # The menu action has the same one-way pause semantics.
-                self.assertTrue(self.frame._export_control.paused)
-                self.assertFalse(self.frame._export_cancel_event.is_set())
+                self.assertTrue(self.frame.session.export_control.paused)
+                self.assertFalse(self.frame.session.export_control.cancel.is_set())
                 self.assertNotIn('F8',self.frame.hotkeys.values())
                 heartbeat=[];wx.CallAfter(lambda:heartbeat.append(True));self.pump_until(lambda:heartbeat)
-                self.assertFalse(completed);self.assertTrue(self.frame._export_active)
+                self.assertFalse(completed);self.assertTrue(self.frame.session.export_state()['active'])
                 self.assertTrue(self.frame.save_butoon.IsEnabled())
                 self.frame.save_img(None)  # Save resumes the paused task, rather than creating another.
-                self.pump_until(lambda:not self.frame._export_active)
+                self.pump_until(lambda:not self.frame.session.export_state()['active'])
                 self.assertEqual(completed,[True])
-                self.assertEqual(self.frame._export_status,'Save: success')
+                self.assertEqual(self.frame.session.save_status,'Save: success')
         finally:release.set()
 
     def _check_play_direction_follows_navigation_buttons(self):
         frame = self.frame
-        config = frame.shared_config
+        config = frame.session.cfg
         frame.interval.ChangeValue('1')
 
         def click(button):
@@ -2062,7 +2367,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         def current_page_ready():
             if config.video_mode:
                 return self.video_page_ready()
-            key = frame.image_pipeline.displayed_key
+            key = frame.session.image_pipeline.displayed_key
             return key is not None and key[1] == config.batch_idx
 
         for button, direction in ((frame.left_arrow_button, -1), (frame.right_arrow_button, 1)):
@@ -2075,7 +2380,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 try:
                     self.assertTrue(config.is_playing)
                     self.assertEqual(config.play_direction, direction)
-                    frame.on_play_timer(None)
+                    with patch('mulimgviewer.src.viewer_session.monotonic',
+                               return_value=frame.session._playback_started_at + 60):
+                        frame.on_play_timer(None)
                     self.assertEqual(config.batch_idx, page + 2 * direction)
                 finally:
                     if config.is_playing:
@@ -2089,24 +2396,43 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self._use_image_input()
         self._check_play_direction_follows_navigation_buttons()
 
+    def test_configured_pause_preserves_navigation_keys_in_an_editor(self):
+        frame = self.frame
+        frame.apply_hotkeys({**frame.hotkeys, 'pause_tasks': 'DELETE', 'delete_box': 'F7'})
+        self.assertEqual(frame.hotkeys['pause_tasks'], 'DELETE')
+        frame.session.playing = True
+        key = Mock()
+        key.GetKeyCode.return_value = wx.WXK_DELETE
+        for accessor in (key.ControlDown, key.CmdDown, key.AltDown, key.ShiftDown):
+            accessor.return_value = False
+        with patch.object(wx.Window, 'FindFocus', return_value=frame.interval):
+            frame._sync_accelerator_focus()
+            frame._handle_viewer_key(key)
+        key.Skip.assert_called_once_with()
+        self.assertTrue(frame.session.playing)
+        with patch.object(wx.Window, 'FindFocus', return_value=frame.scrolledWindow_img):
+            frame._sync_accelerator_focus()
+            frame._handle_viewer_key(key)
+        self.assertFalse(frame.session.playing)
+
     def test_esc_pauses_video_and_play_button_resumes_from_current_page(self):
         from types import SimpleNamespace
         self.warm_current_window()
         self.frame.interval.ChangeValue('1')
         self.frame.toggle_play(None)
-        self.assertTrue(self.frame.shared_config.is_playing)
-        page=self.frame.shared_config.batch_idx
-        key=SimpleNamespace(ControlDown=lambda:False,AltDown=lambda:False,ShiftDown=lambda:False,
+        self.assertTrue(self.frame.session.cfg.is_playing)
+        page=self.frame.session.cfg.batch_idx
+        key=SimpleNamespace(ControlDown=lambda:False,CmdDown=lambda:False,AltDown=lambda:False,ShiftDown=lambda:False,
             GetKeyCode=lambda:wx.WXK_ESCAPE,Skip=lambda:self.fail('Playback pause key was not consumed'))
-        self.frame._save_pause_key(key)
-        self.assertFalse(self.frame.shared_config.is_playing)
+        self.frame._handle_viewer_key(key)
+        self.assertFalse(self.frame.session.cfg.is_playing)
         self.assertFalse(self.frame.play_timer.IsRunning())
         self.frame.pause_tasks(None)
-        self.assertFalse(self.frame.shared_config.is_playing)
-        self.assertEqual(self.frame.shared_config.batch_idx,page)
+        self.assertFalse(self.frame.session.cfg.is_playing)
+        self.assertEqual(self.frame.session.cfg.batch_idx,page)
         self.frame.toggle_play(None)
-        self.assertTrue(self.frame.shared_config.is_playing)
-        self.assertEqual(self.frame.shared_config.batch_idx,page)
+        self.assertTrue(self.frame.session.cfg.is_playing)
+        self.assertEqual(self.frame.session.cfg.batch_idx,page)
         self.frame.toggle_play(None)
 
     def test_escape_pauses_simultaneous_save_and_playback_with_independent_resume(self):
@@ -2115,52 +2441,61 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.interval.ChangeValue('1');self.frame.toggle_play(None)
         entered=threading.Event();release=threading.Event()
         def save(job,**kwargs):
-            entered.set();release.wait(5);job._export_checkpoint()
-            job.SetStatusText_(['Save','-1','Save success!','-1'])
+            entered.set();release.wait(5);job.control.checkpoint()
+            return 'Save: success'
         try:
-            with patch('mulimgviewer.src.export_controller.save_viewer',side_effect=save):
+            with patch('mulimgviewer.src.export_controller.write_snapshot',side_effect=save):
                 self.frame.save_img(None);self.assertTrue(entered.wait(1))
                 self.frame.pause_tasks(None);release.set()
-                self.pump_until(lambda:self.frame._export_status=='Save: paused')
-                self.assertFalse(self.frame.shared_config.is_playing)
-                self.assertTrue(self.frame._export_control.paused)
+                self.pump_until(lambda:self.frame.session.save_status=='Save: paused')
+                self.assertFalse(self.frame.session.cfg.is_playing)
+                self.assertTrue(self.frame.session.export_control.paused)
                 self.frame.toggle_play(None)
-                self.assertTrue(self.frame.shared_config.is_playing)
-                self.assertTrue(self.frame._export_control.paused)
+                self.assertTrue(self.frame.session.cfg.is_playing)
+                self.assertTrue(self.frame.session.export_control.paused)
                 self.frame.pause_tasks(None)
                 self.frame.save_img(None)
-                self.pump_until(lambda:not self.frame._export_active)
-                self.assertEqual(self.frame._export_status,'Save: success')
-                self.assertFalse(self.frame.shared_config.is_playing)
+                self.pump_until(lambda:not self.frame.session.export_state()['active'])
+                self.assertEqual(self.frame.session.save_status,'Save: success')
+                self.assertFalse(self.frame.session.cfg.is_playing)
         finally:release.set()
 
+    def test_toolbar_play_button_submits_playback_without_stepping(self):
+        frame = self.frame
+        event = wx.CommandEvent(wx.EVT_BUTTON.typeId, frame.play.GetId())
+        event.SetEventObject(frame.play)
+        with patch.object(frame.session, 'toggle_play_requested') as requested, \
+                patch.object(frame.session, 'advance') as advance:
+            self.assertTrue(frame.play.GetEventHandler().ProcessEvent(event))
+        requested.assert_called_once_with()
+        advance.assert_not_called()
+
     def test_cancelling_paused_export_wakes_waiters(self):
-        from mulimgviewer.src.export_controller import toggle_save_pause
         output=Path('paused_cancel').absolute();output.mkdir();self.frame.out_path_str=str(output)
         entered=threading.Event();release=threading.Event()
         def save(job,**kwargs):
-            entered.set();release.wait(5);job._export_checkpoint()
+            entered.set();release.wait(5);job.control.checkpoint()
         try:
-            with patch('mulimgviewer.src.export_controller.save_viewer',side_effect=save):
+            with patch('mulimgviewer.src.export_controller.write_snapshot',side_effect=save):
                 self.frame.save_img(None);self.assertTrue(entered.wait(1))
-                toggle_save_pause(self.frame);release.set()
-                self.pump_until(lambda:self.frame._export_status=='Save: paused')
+                self.frame.pause_tasks(None);release.set()
+                self.pump_until(lambda:self.frame.session.save_status=='Save: paused')
                 self.frame.cancel_save_task(None)  # Explicit cancellation remains available from its menu.
-                self.pump_until(lambda:not self.frame._export_active)
-                self.assertEqual(self.frame._export_status,'Save: cancelled')
-                self.assertFalse(self.frame._export_pool._shutdown)
+                self.pump_until(lambda:not self.frame.session.export_state()['active'])
+                self.assertEqual(self.frame.session.save_status,'Save: cancelled')
+                self.assertFalse(self.frame.session.save_pool._shutdown)
                 self.assertTrue(self.frame.save_butoon.IsEnabled())
         finally:release.set()
 
     def test_cancelled_bulk_save_resumes_unfinished_pages_but_changed_parameters_restart(self):
         # This case asserts the exact one-worker bookmark; parallel admission is
         # covered separately and may finish later pages before cancellation.
-        self.frame.shared_config.thread=1
+        self.frame.session.cfg.thread=1
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None
-            and not self.frame.image_pipeline.running)
-        self.frame.ImgManager.max_action_num=3
-        self.frame.shared_config.thread=1
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None
+            and not self.frame.session.image_pipeline.running)
+        self.frame.session.manager.max_action_num=3
+        self.frame.session.cfg.thread=1
         output=Path('resumable_export').absolute();output.mkdir();self.frame.out_path_str=str(output)
         self.frame.auto_save_all.SetValue(True);self.frame.choice_output.SetSelection(0)
         self.frame.save_format.SetSelection(1)
@@ -2170,16 +2505,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
             pages=[]
             def export(manager,*args,**kwargs):
                 result=original(manager,*args,**kwargs);pages.append(manager.action_count)
-                if cancel and len(pages)==1:self.frame._export_cancel_event.set()
+                if cancel and len(pages)==1:self.frame.session.export_control.cancel.set()
                 return result
             with patch.object(controller,'export_page',side_effect=export):
                 self.frame.save_img(None)
-                self.pump_until(lambda:not self.frame._export_active and self.frame._export_future.done())
+                self.pump_until(lambda:not self.frame.session.export_state()['active'] and self.frame.session.save_future.done())
             return pages
         self.assertEqual(run(True),[0])
-        self.assertEqual(self.frame._export_resume_state['completed'],1)
+        self.assertEqual(self.frame.session.export_resume['completed'],1)
         self.assertEqual(run(False),[1,2])
-        self.assertEqual(self.frame._export_status,'Save: success')
+        self.assertEqual(self.frame.session.save_status,'Save: success')
         self.assertEqual(run(True),[0])  # A completed job starts fresh on the next Save.
         self.frame.save_format.SetSelection(0)
         self.assertEqual(run(False),[0,1,2])  # Changed format invalidates the old bookmark.
@@ -2190,7 +2525,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_background_save_keeps_gui_responsive_and_freezes_settings(self):
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         output=Path('async_output').absolute();output.mkdir();self.frame.out_path_str=str(output)
         self.frame.png_compression.SetSelection(0);self.frame.pdf_compression.SetSelection(1)
         self.frame.save_quality.SetValue(63)
@@ -2198,13 +2533,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
         def save(job,**kwargs):
             captured.append(job)
             entered.set();release.wait(5)
-            job._export_progress(.5)
-            job.SetStatusText_(['Save','-1','Save success!','-1'])
+            job.progress(.5)
+            return 'Save: success'
         try:
-            with patch('mulimgviewer.src.export_controller.save_viewer',side_effect=save):
+            with patch('mulimgviewer.src.export_controller.write_snapshot',side_effect=save):
                 self.frame.save_img(None)
                 self.assertTrue(entered.wait(1))
-                future=self.frame._export_future
+                future=self.frame.session.save_future
                 self.assertFalse(self.frame.save_butoon.IsEnabled())
                 heartbeat=[];wx.CallAfter(lambda:heartbeat.append(True))
                 self.pump_until(lambda:heartbeat)
@@ -2212,35 +2547,71 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.frame.png_compression.SetSelection(2);self.frame.pdf_compression.SetSelection(0)
                 self.frame.save_quality.SetValue(12)
                 self.frame.save_img(None)
-                self.assertIs(self.frame._export_future,future)
-                self.assertEqual(captured[0].ImgManager.layout_params[5],[1.,1.])
-                self.assertEqual(captured[0].ImgManager.png_compression_level,1)
-                self.assertEqual(captured[0].ImgManager.pdf_compression,1)
-                self.assertEqual(captured[0].ImgManager.layout_params[42],63)
-                self.assertTrue(captured[0].ImgManager.flist)
+                self.assertIs(self.frame.session.save_future,future)
+                self.assertEqual(captured[0].manager.layout_params[5],[1.,1.])
+                self.assertEqual(captured[0].manager.png_compression_level,1)
+                self.assertEqual(captured[0].manager.pdf_compression,1)
+                self.assertEqual(captured[0].manager.layout_params[42],63)
+                self.assertTrue(captured[0].manager.flist)
                 self.frame.SetStatusText_(['-1','-1','-1','Output: changed'])
                 self.assertIn('Saving',self.frame.main_status_bar.GetStatusText(3))
                 release.set()
-                self.pump_until(lambda:not self.frame._export_active)
+                self.pump_until(lambda:self.frame.main_status_bar.GetStatusText(3)=='Save: success')
                 self.assertEqual(self.frame.main_status_bar.GetStatusText(3),'Save: success')
                 self.assertTrue(self.frame.save_butoon.IsEnabled())
         finally:release.set()
 
+    def test_native_save_button_freezes_page_before_folder_selection(self):
+        self._use_image_input()
+        frame = self.frame
+        frame.row_col.ChangeValue('1,1')
+        frame.refresh(None)
+        self.pump_until(frame.session.current_page_displayed)
+        first_page = frame.session.presented_batch
+        destination = Path('save-after-dialog').absolute()
+        destination.mkdir()
+        frame.out_path_str = ''
+        frame.save_format.SetSelection(1)
+
+        attempts = []
+
+        def choose_folder():
+            self.assertEqual(frame.out_path_str, '')
+            attempts.append(True)
+            if len(attempts) == 1:
+                return str(destination / 'deleted-folder')
+            frame.next_img(None)
+            self.pump_until(frame.session.current_page_displayed)
+            self.assertNotEqual(frame.session.presented_batch, first_page)
+            frame.save_format.SetSelection(0)
+            return str(destination)
+
+        with patch.object(frame, '_choose_output_directory', side_effect=choose_folder), \
+                patch.object(wx, 'MessageBox') as message, \
+                patch('mulimgviewer.src.export_controller.write_snapshot', return_value='Save: success') as write:
+            frame.save_img(None)
+            self.pump_until(lambda: frame.main_status_bar.GetStatusText(3) == 'Save: success')
+            job = write.call_args.args[0]
+        message.assert_called_once()
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(frame.out_path_str, str(destination))
+        self.assertEqual(job.painted, first_page)
+        self.assertEqual(job.manager.layout_params[35], 1)
+
     def test_background_save_cancels_without_success_when_closing(self):
         from concurrent.futures import CancelledError
-        from mulimgviewer.src.export_controller import cancel_save
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         output=Path('cancel_output').absolute();output.mkdir();self.frame.out_path_str=str(output)
         entered=threading.Event()
         def save(job,**kwargs):
             entered.set()
-            while not job._export_cancelled():time.sleep(.005)
+            while not job.control.cancel.is_set():time.sleep(.005)
             raise CancelledError()
-        with patch('mulimgviewer.src.export_controller.save_viewer',side_effect=save):
+        with patch('mulimgviewer.src.export_controller.write_snapshot',side_effect=save):
             self.frame.save_img(None);self.assertTrue(entered.wait(1))
-            cancel_save(self.frame)
-            self.pump_until(lambda:not self.frame._export_active)
+            self.frame.session.cancel_export()
+            self.pump_until(lambda:self.frame.main_status_bar.GetStatusText(3)=='Save: cancelled')
             self.assertEqual(self.frame.main_status_bar.GetStatusText(3),'Save: cancelled')
             self.assertFalse(list(output.rglob('*.png')))
 
@@ -2252,29 +2623,27 @@ class VideoGuiAsyncTests(unittest.TestCase):
         def save(job,**kwargs):
             entered.set();release.wait(5);raise CancelledError()
         try:
-            with patch('mulimgviewer.src.export_controller.save_viewer',side_effect=save):
+            with patch('mulimgviewer.src.export_controller.write_snapshot',side_effect=save):
                 self.frame.save_img(None);self.assertTrue(entered.wait(1))
-                root=self.frame.video_manager.cache_dir
-                with patch.object(self.frame,'Destroy'),patch('wx.Exit'),patch.object(self.frame,'_save_session_configuration'),patch.object(self.frame,'_save_window_state'):
-                    self.frame.close(None)
-                self.assertTrue(self.frame._export_cancel_event.is_set())
-                self.assertFalse(self.frame._cache_cleanup_future.done())
+                root=self.frame.session.video_pipeline.cache_dir
+                cleanup = self.begin_window_close()
+                self.assertTrue(self.frame.session.export_control.cancel.is_set())
+                self.assertFalse(cleanup.done())
                 self.assertTrue(root.exists())
                 heartbeat=[];wx.CallAfter(lambda:heartbeat.append(True))
                 self.pump_until(lambda:heartbeat)
                 release.set()
-                self.frame._cache_cleanup_future.result(timeout=10)
+                cleanup.result(timeout=10)
                 self.assertFalse(root.exists())
-                self.frame.video_manager.shutdown=lambda:None
         finally:release.set()
 
     def test_font_color_is_applied_to_preview_export_and_configuration(self):
-        from mulimgviewer.src.configuration import control_value
+        from mulimgviewer.desktop.configuration import control_value
         self._use_image_input()
         self.frame.font_color.SetColour(wx.Colour(230,30,70))
-        self.frame.show_img_init();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-        manager=self.frame.ImgManager
+        self.install_test_layout();self.frame.show_img()
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+        manager=self.frame.session.manager
         self.assertEqual(manager.layout_params[17][13][:3],[230,30,70])
         work=manager.video_stitch_snapshot()
         work.stitch_images(1,[],flist=manager.flist)
@@ -2287,16 +2656,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self._use_image_input()
         self.frame.show_scale.ChangeValue('.5,.5')
         self.frame.output_scale.ChangeValue('1,1')
-        self.frame.show_img_init();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-        manager=self.frame.ImgManager
+        self.install_test_layout();self.frame.show_img()
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+        manager=self.frame.session.manager
         params=copy.deepcopy(manager.layout_params);pixels=manager.img
         self.frame.show_custom_func.SetValue(True)
         self.frame.on_show_custom_func_changed(None)
         root=Path('export_private').absolute();root.mkdir()
         self.frame.out_path_str=str(root);self.frame.choice_output.SetSelection(0);self.frame.save_format.SetSelection(1)
         self.frame.save_img(None)
-        self.pump_until(lambda:not getattr(self.frame,'_export_active',False))
+        self.pump_until(lambda:not self.frame.session.export_state()['active'])
         self.assertEqual(manager.layout_params,params)
         self.assertIs(manager.img,pixels)
         self.assertFalse((root/'image/algorithms/Gaussian Blur').exists())
@@ -2309,8 +2678,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.customfunc_choice.SetStringSelection('Gaussian Blur')
         self.frame.show_custom_func.SetValue(True)
         self.frame.on_show_custom_func_changed(None)
-        self.frame._custom_settings_changed()  # Explicit application for this pipeline test.
-        pipeline=self.frame.image_pipeline
+        self._apply_test_algorithm_settings()  # Explicit application for this pipeline test.
+        pipeline=self.frame.session.image_pipeline
         self.pump_until(lambda:pipeline.displayed_key is not None and not pipeline.running)
         root=pipeline.processing.visible.root
         self.assertTrue((root/'Gaussian Blur'/'stitched'/'frames'/'page_000021.png').is_file())
@@ -2326,20 +2695,20 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.show_all_func_layout.ChangeValue(f'{canvas_rows},1')
             self.frame.show_original_panel.SetValue(True)
             self.frame.customfunc_choice.SetStringSelection('Gaussian Blur')
+            previous_gap = self.frame.session.manager.gap_color
             self.frame.colourPicker_gap.SetColour(wx.Colour(35,65,95,255))
-            self.frame.colour_change(None)
+            self.assertEqual(self.frame.session.manager.gap_color, previous_gap)
             for mode,panes in (('original',1),('all',canvas_rows),('single',canvas_rows)):
                 color={'original':(35,65,95,255),'all':(45,75,105,255),'single':(55,85,115,255)}[mode]
                 self.frame.colourPicker_gap.SetColour(wx.Colour(*color))
-                self.frame.colour_change(None)
                 self.frame.show_custom_func.SetValue(mode=='single')
                 self.frame.show_all_func.SetValue(mode=='all')
                 self.frame.refresh(None)
                 if video:
                     self.pump_until(self.video_page_ready)
                 else:
-                    self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-                manager=self.frame.ImgManager
+                    self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+                manager=self.frame.session.manager
                 image=manager.img
                 bitmap=self.frame.img_last.GetBitmap()
                 self.assertEqual((bitmap.GetWidth(),bitmap.GetHeight()),image.size)
@@ -2357,7 +2726,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.assertEqual(self.frame._last_display_logical_size,image.size)
 
     def test_single_algorithm_grid_leaves_unused_panes_blank_in_images_and_video(self):
-        from mulimgviewer.src.index_table import IndexCatalog
+        from mulimgviewer.src.index_model import IndexCatalog
         for video in (True,False):
             if not video:self._use_image_input()
             self.frame.show_original_panel.SetValue(True)
@@ -2371,10 +2740,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.frame.refresh(None)
                 if video:
                     self.pump_until(lambda:self.video_page_ready()
-                        and getattr(self.frame.ImgManager,'_show_all_func_layout',None)==(2,2))
+                        and getattr(self.frame.session.manager,'_show_all_func_layout',None)==(2,2))
                 else:
-                    self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-                manager=self.frame.ImgManager
+                    self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+                manager=self.frame.session.manager
                 self.assertFalse(manager.layout_params[38])
                 self.assertEqual(manager._show_all_func_layout,(2,2))
                 self.assertEqual(len(manager._blank_img_ids),4)
@@ -2397,7 +2766,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     pane=image.crop((col*image.width//2,row*image.height//2,
                         (col+1)*image.width//2,(row+1)*image.height//2))
                     self.assertEqual(pane.getextrema(),tuple((c,c) for c in manager.gap_color))
-                model=IndexCatalog(manager,self.frame.shared_config)
+                model=IndexCatalog(manager,self.frame.session.cfg)
                 entries=[model.visual_entry(i) for i in range(model.visual_page_start(20),model.visual_page_start(21))]
                 self.assertEqual({item['algorithm'] for item in entries},{'Original','Gaussian Blur'})
 
@@ -2405,20 +2774,20 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self._use_image_input()
         self.frame.show_all_func.SetValue(True)
         self.frame.on_show_all_func_changed(None)
-        self.frame._custom_settings_changed()  # Explicit application for this pipeline test.
-        pipeline=self.frame.image_pipeline;cache=pipeline.processing
+        self._apply_test_algorithm_settings()  # Explicit application for this pipeline test.
+        pipeline=self.frame.session.image_pipeline;cache=pipeline.processing
         self.pump_until(lambda:pipeline.displayed_key is not None and len(pipeline.cache)==13 and not pipeline.running)
         for name in ('original','Gaussian Blur','Image Darkening','Image Enhancement'):
             self.assertTrue((cache.visible.root/name/'stitched'/'frames'/'page_000021.png').is_file())
         count=cache.mosaic_stage.completed;processed=cache.misses
         self.frame.func_layout_vertical.SetValue(not self.frame.func_layout_vertical.GetValue())
-        self.frame._custom_settings_changed()
+        self._apply_test_algorithm_settings()
         self.pump_until(lambda:pipeline.displayed_key is not None and len(pipeline.cache)==13 and not pipeline.running)
         self.assertEqual(cache.mosaic_stage.completed,count)
         self.assertEqual(cache.misses,processed)
         self.frame.show_custom_func.SetValue(True)
         self.frame.on_show_custom_func_changed(None)
-        self.frame._custom_settings_changed()  # Explicit application for this pipeline test.
+        self._apply_test_algorithm_settings()  # Explicit application for this pipeline test.
         self.pump_until(lambda:pipeline.displayed_key is not None and not pipeline.running)
         chosen=self.frame.customfunc_choice.GetStringSelection()
         expected='original' if chosen=='Original' else chosen
@@ -2429,14 +2798,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self._use_image_input()
         listing=Path('inputs.txt');listing.write_text('images/a/000.png\nimages/b/001.png\n',encoding='utf-8')
         self.frame.show_all_func.SetValue(True)
-        self.assertTrue(self.frame._open_image_file_list(str(listing)))
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.assertTrue(self.frame._open_input([listing], 3, video=False))
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         output=Path('export').absolute();output.mkdir()
         self.frame.out_path_str=str(output)
         self.frame.choice_output.SetSelection(2)
         self.frame.save_format.SetSelection(1)
         self.frame.save_img(None)
-        self.pump_until(lambda:not getattr(self.frame,'_export_active',False))
+        self.pump_until(lambda:not self.frame.session.export_state()['active'])
         root=output/'image'
         self.assertTrue((root/'composed'/'page_000001.png').is_file())
         for name in ('original','Gaussian Blur','Image Darkening','Image Enhancement'):
@@ -2449,7 +2818,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.out_path_str=str(output)
         self.frame.choice_output.SetSelection(2);self.frame.save_format.SetSelection(1)
         self.frame.save_img(None)
-        self.pump_until(lambda:not getattr(self.frame,'_export_active',False))
+        self.pump_until(lambda:not self.frame.session.export_state()['active'])
         root=output/'video'
         self.assertTrue((root/'composed'/'page_000021.png').is_file(),self.frame.main_status_bar.GetStatusText(3))
         self.assertTrue((root/'algorithms'/'original'/'stitch_images'/'page_000021.png').is_file())
@@ -2492,16 +2861,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.refresh(None)
         self.pump_until(self.video_page_ready)
         self.assertTrue(self.frame.move_file.Value)
-        self.assertFalse(self.frame.ImgManager.layout_params[11])
-        cached=list(self.frame.ImgManager.flist)
-        originals=list(self.frame.shared_config.real_video_path)
-        self.frame.ImgManager.max_action_num=2
+        self.assertFalse(self.frame.session.manager.layout_params[11])
+        cached=list(self.frame.session.manager.flist)
+        originals=list(self.frame.session.cfg.real_video_path)
+        self.frame.session.manager.max_action_num=2
         root=Path('video_move_ignored').absolute();root.mkdir();self.frame.out_path_str=str(root)
         self.frame.auto_save_all.SetValue(True);self.frame.choice_output.SetSelection(2)
         self.frame.save_format.SetSelection(1)
         self.frame.save_img(None)
-        self.pump_until(lambda:not self.frame._export_active and self.frame._export_future.done())
-        self.assertEqual(self.frame._export_status,'Save: success')
+        self.pump_until(lambda:not self.frame.session.export_state()['active'] and self.frame.session.save_future.done())
+        self.assertEqual(self.frame.session.save_status,'Save: success')
         self.assertTrue(all(Path(path).is_file() for path in originals+cached))
         self.assertTrue(self.frame.move_file.Value)
         folders=list((root/'video/algorithms').iterdir())
@@ -2511,12 +2880,12 @@ class VideoGuiAsyncTests(unittest.TestCase):
     def test_video_file_list_save_all_decodes_virtual_frames_without_mutating_playback(self):
         listing=Path('export_videos.txt')
         listing.write_text('sample.mp4\nsample.mp4\n',encoding='utf-8')
-        self.assertTrue(self.frame._open_video_file_list(listing))
-        self.pump_until(lambda:getattr(self.frame,'_video_display_key',(None,))[0]==0)
-        manager=self.frame.ImgManager
+        self.assertTrue(self.frame._open_input([listing], 3, video=True))
+        self.pump_until(lambda:(self.frame.session.displayed_video_key or (None,))[0]==0)
+        manager=self.frame.session.manager
         manager.max_action_num=2
         manager.set_action_count(20)
-        original_paths=list(self.frame.shared_config.video_path)
+        original_paths=list(self.frame.session.cfg.video_path)
         original_action=manager.action_count
         root=Path('export_virtual').absolute();root.mkdir()
         self.frame.out_path_str=str(root)
@@ -2524,10 +2893,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.choice_output.SetSelection(0)
         self.frame.save_format.SetSelection(1)
         self.frame.save_img(None)
-        self.pump_until(lambda:not getattr(self.frame,'_export_active',False))
+        self.pump_until(lambda:not self.frame.session.export_state()['active'])
         self.assertIn('success',self.frame.main_status_bar.GetStatusText(3))
         self.assertEqual(manager.action_count,original_action)
-        self.assertEqual(self.frame.shared_config.video_path,original_paths)
+        self.assertEqual(self.frame.session.cfg.video_path,original_paths)
         for page in (1,2):self.assertTrue((root/f'video/composed/page_{page:06d}.png').exists())
 
     def test_custom_video_failure_is_visible_and_does_not_discard_raw_readiness(self):
@@ -2535,30 +2904,30 @@ class VideoGuiAsyncTests(unittest.TestCase):
         with patch.object(functions,'main',side_effect=RuntimeError('test model failure')):
             self.frame.show_custom_func.SetValue(True)
             self.frame.on_show_custom_func_changed(None)
-            self.frame._custom_settings_changed()  # Explicit application for this pipeline test.
+            self._apply_test_algorithm_settings()  # Explicit application for this pipeline test.
             self.pump_until(lambda:'test model failure' in self.frame.main_status_bar.GetStatusText(2))
-            self.assertTrue(self.frame.video_manager._raw_ready_batches)
+            self.assertTrue(self.frame.session.video_pipeline._raw_ready_batches)
 
     def test_ten_custom_algorithms_render_through_gui_with_one_blank_slot(self):
         from mulimgviewer.src.custom_func.runtime import AlgorithmSession
         self._use_image_input()
         self.frame.show_all_func.SetValue(True)
         self.frame.show_all_func_layout.ChangeValue('3,4')
-        self.frame.show_img_init()
+        self.install_test_layout()
         registry=tuple((f'Algorithm {index}',f'/fake/{index}/main.py',
             'def main(images, output, names): return [image.copy() for image in images]',
             json.dumps(dict(device='cpu'))) for index in range(10))
-        manager=self.frame.ImgManager
+        manager=self.frame.session.manager
         manager._custom_algorithm_registry=registry
         manager._custom_algorithm_session=AlgorithmSession(registry)
         self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         self.assertEqual(len(manager.xy_grid),24)
         self.assertEqual(len(manager._blank_img_ids),2)
         self.assertEqual(set(manager._status_source_slots),{-1,0,1})
-        self.assertGreaterEqual(self.frame.image_pipeline.processing.snapshot()['misses'],10)
-        from mulimgviewer.src.index_table import IndexCatalog
-        catalog=IndexCatalog(manager,self.frame.shared_config)
+        self.assertGreaterEqual(self.frame.session.image_pipeline.processing.snapshot()['misses'],10)
+        from mulimgviewer.src.index_model import IndexCatalog
+        catalog=IndexCatalog(manager,self.frame.session.cfg)
         first=catalog.visual_page_start(20);last=catalog.visual_page_start(21)
         entries=[catalog.visual_entry(index) for index in range(first,last)]
         actual=[entry.get('raw_path',entry['path']) for entry in entries]
@@ -2581,16 +2950,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.show_all_func_layout.ChangeValue('4,2')
         self.frame.row_col_one_img.ChangeValue('2,2')
         self.frame.parallel_sequential.SetValue(True)
-        self.frame.shared_config.batch_idx=5
-        self.frame.ImgManager.set_action_count(5)
+        self.frame.session.cfg.batch_idx=5
+        self.frame.session.manager.set_action_count(5)
         with patch.object(utils_img,'main',process):
             self.frame.show_all_func.SetValue(True)
             self.frame.on_show_all_func_changed(None)
-            self.frame._custom_settings_changed()  # Explicit application for this pipeline test.
-            vm=self.frame.video_manager
-            self.pump_until(lambda:getattr(self.frame,'_video_display_key',(None,))[0]==5
+            self._apply_test_algorithm_settings()  # Explicit application for this pipeline test.
+            vm=self.frame.session.video_pipeline
+            self.pump_until(lambda:(self.frame.session.displayed_video_key or (None,))[0]==5
                 and not vm.cache_update_pending() and not vm._pending_extract and not vm._window_stitches)
-            manager=self.frame.ImgManager
+            manager=self.frame.session.manager
             self.assertTrue(manager._show_all_func_enabled)
             self.assertEqual(len(manager.xy_grid),rows*2*8)
             self.assertEqual(set(manager._status_source_slots)-{-1},set(range(8)))
@@ -2600,13 +2969,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.show_img()
             self.app.Yield(True)
             self.assertEqual(len(calls),count)
-            self.assertTrue(Path(self.frame._video_cached_batch_path(5)).is_file())
+            self.assertTrue(Path(self.frame.session.ready_frame(5).path).is_file())
 
     def test_image_status_click_identifies_folder_without_scanning_or_mutating_page(self):
         self._use_image_input()
         self.frame.show_img()
-        self.pump_until(lambda: self.frame.image_pipeline.displayed_key is not None)
-        manager = self.frame.ImgManager
+        self.pump_until(lambda: self.frame.session.image_pipeline.displayed_key is not None)
+        manager = self.frame.session.manager
         grid = list(manager.xy_grids_id_list).index(1)
         x, y = manager.xy_grid[grid]
         event = Mock()
@@ -2631,7 +3000,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertTrue(all(value > 0 for value in self.frame._status_widths))
 
     def test_visual_index_matches_actual_nested_layout_positions(self):
-        from mulimgviewer.src.index_table import IndexCatalog
+        from mulimgviewer.src.index_model import IndexCatalog
         self._use_image_input()
         for sequential,vertical0,vertical1 in ((False,False,False),(True,False,False),
                                              (True,True,False),(True,False,True),(True,True,True)):
@@ -2640,24 +3009,24 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.row_col_one_img.ChangeValue('2,2')
             self.frame.img_vertical.SetValue(vertical0)
             self.frame.one_img_vertical.SetValue(vertical1)
-            self.frame.show_img_init()
-            self.frame.shared_config.batch_idx=0
-            self.frame.ImgManager.set_action_count(0)
+            self.install_test_layout()
+            self.frame.session.cfg.batch_idx=0
+            self.frame.session.manager.set_action_count(0)
             self.frame.show_img()
-            pipeline=self.frame.image_pipeline
+            pipeline=self.frame.session.image_pipeline
             self.pump_until(lambda pipeline=pipeline:pipeline.displayed_key is not None
                 and pipeline.displayed_key[:2]==(pipeline.generation,0))
-            model=self.frame.ImgManager
+            model=self.frame.session.manager
             expected=[str(Path(model.flist[slot]).absolute()) for xy,slot in
                       sorted(zip(model.xy_grid,model.xy_grids_id_list),key=lambda item:(item[0][1],item[0][0]))]
-            catalog=IndexCatalog(model,self.frame.shared_config,sequential)
+            catalog=IndexCatalog(model,self.frame.session.cfg,sequential)
             first=catalog.visual_page_start(0);last=catalog.visual_page_start(1)
             actual=[catalog.visual_entry(index)['path'] for index in range(first,last)]
             self.assertEqual(actual,expected,(sequential,vertical0,vertical1))
 
     def test_video_visual_index_matches_actual_frame_paths_with_serial_switch(self):
-        from mulimgviewer.src.index_table import IndexCatalog
-        cfg=self.frame.shared_config
+        from mulimgviewer.src.index_model import IndexCatalog
+        cfg=self.frame.session.cfg
         for serial,outer,batch in ((False,'2,2',5),(True,'2,3',3)):
             self.frame.parallel_to_sequential.SetValue(serial)
             self.frame.parallel_sequential.SetValue(not serial)
@@ -2665,12 +3034,12 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.row_col_one_img.ChangeValue('2,2')
             self.frame.img_vertical.SetValue(True)
             self.frame.one_img_vertical.SetValue(True)
-            self.frame._commit_video_settings()
-            self.frame.ImgManager.init(cfg.video_path,type=1,parallel_to_sequential=serial,
+            self.frame.commit_test_playback_settings()
+            self.frame.session.manager.init(cfg.video_path,type=1,parallel_to_sequential=serial,
                 video_mode=True,video_fps_list=cfg.video_fps_list,video_num_list=cfg.video_num_list)
-            self.frame.show_img_init()
-            cfg.batch_idx=batch;self.frame.ImgManager.set_action_count(batch)
-            vm=self.frame.video_manager
+            self.install_test_layout()
+            cfg.batch_idx=batch;self.frame.session.manager.set_action_count(batch)
+            vm=self.frame.session.video_pipeline
             # Deliberately queue the scheduling worker. This used to make
             # the test capture None as its expected display token on CI.
             scheduler=getattr(vm,'_cache_executor')
@@ -2688,9 +3057,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
             finally:
                 release.set()
                 blocked.result(timeout=2)
-            self.pump_until(lambda batch=batch,token=token:getattr(self.frame,'_video_display_key',(None,))[0]==batch
-                and getattr(self.frame,'_video_display_key',(None,))[-1]==token)
-            model=self.frame.ImgManager
+            self.pump_until(lambda batch=batch,token=token:(self.frame.session.displayed_video_key or (None,))[0]==batch
+                and (self.frame.session.displayed_video_key or (None,))[-1]==token)
+            model=self.frame.session.manager
             expected=[str(Path(model.flist[slot]).absolute()) for xy,slot in
                       sorted(zip(model.xy_grid,model.xy_grids_id_list),key=lambda item:(item[0][1],item[0][0]))]
             catalog=IndexCatalog(model,cfg,not serial)
@@ -2699,18 +3068,18 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(actual,expected,serial)
 
     def _open_hidden_index(self):
-        from mulimgviewer.src.index_table import IndexTable
+        from mulimgviewer.desktop.index_table import IndexTable
         class HiddenIndex(IndexTable):
             def Show(self, show=True):
                 return super().Show(False)
-        with patch('mulimgviewer.src.main.IndexTable',HiddenIndex):
+        with patch('mulimgviewer.desktop.main.IndexTable',HiddenIndex):
             self.frame.index_table_gui(None)
         self.frame.indextablegui._choose_view(2)
         self.frame.indextablegui.change_view(None)
         return self.frame.indextablegui
 
     def _click_main_source(self, slot):
-        manager=self.frame.ImgManager
+        manager=self.frame.session.manager
         grid=list(manager.xy_grids_id_list).index(slot)
         x,y=manager.xy_grid[grid]
         event=Mock();event.GetPosition.return_value=(int(x)+1,int(y)+1)
@@ -2728,21 +3097,21 @@ class VideoGuiAsyncTests(unittest.TestCase):
             frame.title_show.SetValue(False)
             frame.show_original.SetValue(True);frame.show_magnifer.SetValue(True)
             frame.show_custom_func.SetValue(True);frame.show_all_func.SetValue(False)
-            frame.xy_magnifier=[[4,4,24,16,1,1,False],[40,25,70,43,1,1,False]]
-            frame.color_list=[wx.Colour(255,0,0),wx.Colour(0,0,255)]
+            frame.session.boxes=[[4,4,24,16,1,1,False],[40,25,70,43,1,1,False]]
+            frame.session.box_colours=[tuple(wx.Colour(255,0,0)),tuple(wx.Colour(0,0,255))]
             for control in (frame.magnifier,frame.rotation,frame.flip):control.SetValue(False)
             frame.select_img_box.SetValue(True)
             frame.refresh(None)
             if video:self.pump_until(self.video_page_ready)
-            else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None)
-            grid=frame._display_grid_order()[-1]  # Also exercise a processed pane.
-            x,y=frame.ImgManager.xy_grid[grid]
+            else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None)
+            grid=frame.session.canvas_grid_order()[-1]  # Also exercise a processed pane.
+            x,y=frame.session.manager.xy_grid[grid]
             event=Mock();event.GetPosition.return_value=(int(x)+14,int(y)+10)
             frame.img_left_click(event)
             self.assertTrue(frame.main_status_bar.GetStatusText(1).endswith(' | Box 1/2'))
             event.GetPosition.return_value=(int(x)+55,int(y)+34)
             frame.img_left_click(event)
-            self.assertEqual(frame.box_id,1)
+            self.assertEqual(frame.session.selected_box,1)
             text=frame.main_status_bar.GetStatusText(1)
             self.assertTrue(text.endswith(' | Box 2/2'),text)
             self.assertIn('Page ',text)
@@ -2753,6 +3122,60 @@ class VideoGuiAsyncTests(unittest.TestCase):
             frame.select_img_box.SetValue(False)
             frame.update_status_bar_for_current_page()
             self.assertNotIn('Box ',frame.main_status_bar.GetStatusText(1))
+
+            frame.select_img_box.SetValue(True)
+            before = list(frame.session.boxes[1][:4])
+            frame.accelerated_canvas = 1
+            frame.left_img(None)
+            frame.accelerated_canvas = 0
+            self.assertEqual(frame.session.boxes[1][:4], [before[0]-5, before[1], before[2]-5, before[3]])
+            if video:
+                self.pump_until(self.video_page_ready)
+            else:
+                self.pump_until(lambda: frame.session.current_page_displayed())
+            frame.colourPicker_draw.SetColour(wx.Colour(18,52,86))
+            frame.draw_color_change(Mock())
+            self.assertFalse(frame.checkBox_auto_draw_color.Value)
+            self.assertEqual(frame.session.box_colours[1], (18,52,86,255))
+            if video:
+                self.pump_until(self.video_page_ready)
+            else:
+                self.pump_until(lambda: frame.session.current_page_displayed())
+            frame.img_left_dclick(Mock())
+            self.assertEqual(len(frame.session.boxes), 2)
+            frame.select_img_box.SetValue(False)
+            frame.img_left_dclick(Mock())
+            self.assertFalse(frame.session.boxes)
+            self.assertEqual(frame.box_position.GetSelection(), 0)
+
+    def test_context_pick_rejects_a_new_page_with_the_same_source_slot(self):
+        self._use_image_input()
+        frame = self.frame
+        frame.show_img()
+        session = frame.session
+        self.pump_until(lambda: session.presented_batch == 20)
+        destination = Path('stale-pick').resolve()
+        destination.mkdir()
+        frame.out_path_str = str(destination)
+        x, y = map(int, session.manager.xy_grid[0])
+        event = Mock()
+        event.GetPosition.return_value = (x + 1, y + 1)
+        revision = session.revision
+
+        def choose_after_another_page(menu, _position):
+            frame.next_img(None)
+            self.pump_until(lambda: session.presented_batch == 21)
+            self.assertGreater(session.revision, revision)
+            item = menu.FindItemByPosition(4)
+            command = wx.CommandEvent(wx.EVT_MENU.typeId, item.GetId())
+            command.SetEventObject(menu)
+            self.assertTrue(menu.ProcessEvent(command))
+
+        with patch.object(frame, 'PopupMenu', side_effect=choose_after_another_page):
+            frame.on_right_click(event)
+        self.assertIn('The selection changed', session.save_status)
+        self.assertFalse(session.saving)
+        self.assertFalse(any(destination.iterdir()))
 
     def test_select_image_context_menu_exports_clicked_algorithm_cell_in_image_and_video(self):
         from mulimgviewer.src.export_controller import source_slot
@@ -2774,8 +3197,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     frame.show_all_func.SetValue(mode=='all')
                     frame.refresh(None)
                     if video:self.pump_until(self.video_page_ready)
-                    else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None)
-                    manager=frame.ImgManager
+                    else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None)
+                    manager=frame.session.manager
                     grid=next(i for i in reversed(range(len(manager.xy_grids_id_list))) if source_slot(manager,i)==1)
                     x,y=map(int,manager.xy_grid[grid])
                     event=Mock();event.GetPosition.return_value=(x+1,y+1)
@@ -2787,10 +3210,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
                         self.assertTrue(menu.ProcessEvent(command))
                     with patch.object(frame,'PopupMenu',side_effect=choose):
                         frame.on_right_click(event)
-                    self.pump_until(lambda:not getattr(frame,'_export_active',False)
-                        and frame._export_future.done(),timeout=20)
-                    self.assertEqual(frame._export_status,'Save: success')
-                    self.assertEqual(frame._status_selected_grid,grid)
+                    self.pump_until(lambda:not frame.session.export_state()['active']
+                        and frame.session.save_future.done(),timeout=20)
+                    self.assertEqual(frame.session.save_status,'Save: success')
+                    self.assertEqual(frame.session.status_grid,grid)
                     root=destination/('video' if video else 'image')
                     names={'original'}|{manager._custom_algorithm_registry[index][0]
                         for index in processing_indices(manager._custom_algorithm_registry,manager.layout_params)}
@@ -2804,16 +3227,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     frame.out_path_str=str(normal);frame.auto_save_all.SetValue(False)
                     frame.choice_output.SetSelection(1);frame.img_left_click(event)
                     frame.save_img(None)
-                    self.pump_until(lambda:not frame._export_active and frame._export_future.done(),timeout=20)
-                    self.assertEqual(frame._export_status,'Save: success')
+                    self.pump_until(lambda:not frame.session.export_state()['active'] and frame.session.save_future.done(),timeout=20)
+                    self.assertEqual(frame.session.save_status,'Save: success')
                     expected={str(p.relative_to(destination)):p.read_bytes() for p in destination.rglob('*.png')}
                     actual={str(p.relative_to(normal)):p.read_bytes() for p in normal.rglob('*.png')}
                     self.assertEqual(actual,expected)
 
             frame.select_img_box.SetValue(True)
-            frame.xy_magnifier=[]
+            frame.session.boxes=[]
             frame.img_left_click(event)  # Empty/stale box lists must not call argmin.
-            self.assertEqual(frame.box_id,-1)
+            self.assertEqual(frame.session.selected_box,-1)
             self.assertNotIn('Box ',frame.main_status_bar.GetStatusText(1))
 
     def test_image_file_list_button_and_context_select_export_only_clicked_entry(self):
@@ -2821,16 +3244,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         listing=Path('parallel-image-list.txt').absolute()
         entries=[Path('images/a/000.png').absolute(),Path('images/a/001.png').absolute(),Path('images/b/000.png').absolute()]
         listing.write_text('\n'.join(map(str,entries)),encoding='utf-8')
-        frame.ImgManager.init(str(listing),type=3)
+        frame.session.manager.init(str(listing),type=3)
         frame.row_col.ChangeValue('1,3');frame.row_col_one_img.ChangeValue('1,1')
         frame.show_custom_func.SetValue(True);frame.customfunc_choice.SetStringSelection('Gaussian Blur')
         frame.show_all_func.SetValue(False);frame.magnifier.SetValue(False)
         frame.auto_save_all.SetValue(False);frame.save_format.SetSelection(1)
-        frame.shared_config.batch_idx=0;frame.slider_value.ChangeValue('1')
+        frame.session.cfg.batch_idx=0;frame.slider_value.ChangeValue('1')
         frame.refresh(None)
-        self.pump_until(lambda:frame.image_pipeline.displayed_key is not None)
-        self.assertEqual(frame.ImgManager.flist,list(map(str,entries)))
-        x,y=map(int,frame.ImgManager.xy_grid[1])
+        self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None)
+        self.assertEqual(frame.session.manager.flist,list(map(str,entries)))
+        x,y=map(int,frame.session.manager.xy_grid[1])
         event=Mock();event.GetPosition.return_value=(x+1,y+1)
         results=[]
         for context in (False,True):
@@ -2845,12 +3268,49 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 with patch.object(frame,'PopupMenu',side_effect=choose):frame.on_right_click(event)
             else:
                 frame.choice_output.SetSelection(1);frame.img_left_click(event);frame.save_img(None)
-            self.pump_until(lambda:not frame._export_active and frame._export_future.done(),timeout=20)
-            self.assertEqual(frame._export_status,'Save: success')
+            self.pump_until(lambda:not frame.session.export_state()['active'] and frame.session.save_future.done(),timeout=20)
+            self.assertEqual(frame.session.save_status,'Save: success')
             for name in ('original','Gaussian Blur'):
                 self.assertEqual(len(list((destination/'image/algorithms'/name/'select_images').rglob('*.png'))),1)
             results.append({str(path.relative_to(destination)):path.read_bytes() for path in destination.rglob('*.png')})
         self.assertEqual(results[0],results[1])
+
+    def test_title_exif_applies_only_on_manual_refresh(self):
+        self._use_image_input()
+        frame = self.frame
+        frame.title_auto.SetValue(False)
+        frame.title_exif.SetValue(False)
+        frame.refresh(None)
+        self.assertFalse(frame.session.manager.layout_params[17][11])
+
+        frame.title_exif.SetValue(True)
+        event = wx.CommandEvent(wx.EVT_CHECKBOX.typeId, frame.title_exif.GetId())
+        event.SetEventObject(frame.title_exif)
+        frame.title_exif.GetEventHandler().ProcessEvent(event)
+        self.assertFalse(frame.session.manager.layout_params[17][11])
+        self.assertFalse(frame.session.options['title_exif'])
+
+        frame.refresh(None)
+        self.assertTrue(frame.session.manager.layout_params[17][11])
+        self.assertTrue(frame.session.options['title_exif'])
+
+    def test_desktop_rotation_pauses_and_writes_without_confirmation(self):
+        self._use_image_input()
+        frame = self.frame
+        frame.show_img()
+        self.pump_until(lambda: frame.session.presented_batch == 20)
+        source = Path('images/a/020.png')
+        x, y = map(int, frame.session.manager.xy_grid[0])
+        event = Mock()
+        event.GetPosition.return_value = (x + 4, y + 4)
+        frame.rotation.SetValue(True)
+        frame.session.toggle_playback()
+        with patch('wx.MessageBox') as prompt:
+            frame.img_left_click(event)
+            self.assertFalse(frame.session.playing)
+            prompt.assert_not_called()
+        with Image.open(source) as rotated:
+            self.assertEqual((rotated.size, rotated.format), ((48, 80), 'PNG'))
 
     def test_context_title_injection_targets_one_original_source_and_respects_rename(self):
         from mulimgviewer.src.export_controller import source_slot
@@ -2863,9 +3323,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
             frame.customfunc_choice.SetStringSelection('Gaussian Blur')
             frame.rename.SetValue(False);frame.rename_edit_txt.ChangeValue('Injected target')
             frame.refresh(None)
-            ready=self.video_page_ready if video else lambda:frame.image_pipeline.displayed_key is not None
+            ready=self.video_page_ready if video else lambda:frame.session.image_pipeline.displayed_key is not None
             self.pump_until(ready)
-            manager=frame.ImgManager
+            manager=frame.session.manager
             original=frame.show_bmp_in_panel.tobytes()
             sources=list(manager.flist);untouched=Path(sources[0]).read_bytes()
             grid=next(i for i in reversed(range(len(manager.xy_grids_id_list))) if source_slot(manager,i)==1)
@@ -2890,7 +3350,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(frame.show_bmp_in_panel.tobytes(),original)
 
     def test_parallel_video_frame_counts_match_image_modes_and_cache_paths_use_video_names(self):
-        frame=self.frame;cfg=frame.shared_config
+        frame=self.frame;cfg=frame.session.cfg
         frame.row_col.ChangeValue('1,2');frame.row_col_one_img.ChangeValue('2,2')
         frame.row_col_img_unit.ChangeValue('1,1');frame.title_show.SetValue(False)
         frame.show_magnifer.SetValue(False)
@@ -2902,23 +3362,71 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 frame.refresh(None)
                 self.pump_until(self.video_page_ready)
                 self.assertEqual(cfg.count_per_action,count)
-                self.assertEqual(len(frame.ImgManager.flist),2*count)
-                sources=frame.ImgManager._status_video_sources
+                self.assertEqual(len(frame.session.manager.flist),2*count)
+                sources=frame.session.manager._status_video_sources
                 self.assertEqual(sources,tuple((vid,index) for vid in (0,1)
                     for index in range(cfg.batch_idx*count,(cfg.batch_idx+1)*count)))
-        vm=frame.video_manager
+        vm=frame.session.video_pipeline
         cfg.real_video_path=[str(Path('sample.mp4').absolute())]*2
         vm.init_video_frame_cache()
         self.assertEqual([Path(path).name for path in cfg.video_path],['sample','sample_002'])
         self.assertTrue(all(Path(path).parent==Path('cache_frames/sources/frames/video') for path in cfg.video_path))
 
+    def test_native_video_refresh_probes_off_gui_and_preserves_page_on_failure(self):
+        frame, session = self.frame, self.frame.session
+        folder = Path('live-videos').absolute()
+        folder.mkdir()
+        shutil.copyfile('sample.mp4', folder / '01.mp4')
+        self.assertTrue(frame._open_input([str(folder)], 1, video=True))
+        self.pump_until(self.video_page_ready)
+        old_pipeline = session.video_pipeline
+        old_bitmap = frame.show_bmp_in_panel
+        old_paths = list(session.cfg.real_video_path)
+        shutil.copyfile('sample.mp4', folder / '02.mp4')
+        entered, release = threading.Event(), threading.Event()
+        refreshed = session._prepare_input
+        heartbeat = []
+
+        def delayed_probe(*args, **kwargs):
+            entered.set()
+            if not release.wait(10):
+                raise RuntimeError('Timed out waiting for test release')
+            return refreshed(*args, **kwargs)
+
+        try:
+            with patch.object(session, '_prepare_input', side_effect=delayed_probe):
+                frame.refresh(wx.CommandEvent())
+                self.assertTrue(entered.wait(2))
+                wx.CallAfter(heartbeat.append, True)
+                self.pump_until(lambda: heartbeat)
+                self.assertIs(session.video_pipeline, old_pipeline)
+                self.assertIs(frame.show_bmp_in_panel, old_bitmap)
+                self.assertEqual(session.cfg.real_video_path, old_paths)
+                self.assertIn('Loading', frame.main_status_bar.GetStatusText(0))
+                frame.slider_value.SetValue('999')
+                release.set()
+                self.pump_until(lambda: session.video_pipeline is not old_pipeline and self.video_page_ready())
+                self.assertEqual(frame.slider_value.GetValue(), '999')
+                self.assertEqual([Path(path).name for path in session.cfg.real_video_path], ['01.mp4','02.mp4'])
+        finally:
+            release.set()
+
+        pipeline = session.video_pipeline
+        bitmap = frame.show_bmp_in_panel
+        paths = list(session.cfg.real_video_path)
+        with patch.object(session, 'video_source_paths', return_value=[]):
+            frame.refresh(wx.CommandEvent())
+            self.pump_until(lambda: 'No supported video files' in frame.main_status_bar.GetStatusText(2))
+        self.assertIs(session.video_pipeline, pipeline)
+        self.assertIs(frame.show_bmp_in_panel, bitmap)
+        self.assertEqual(session.cfg.real_video_path, paths)
+
     def test_video_reselection_refreshes_catalog_names_and_original_paths(self):
-        frame=self.frame;cfg=frame.shared_config
+        frame=self.frame;cfg=frame.session.cfg
         initial=Path('sample.mp4').absolute()
         for stem in ('01','02'):shutil.copyfile(initial,stem+'.mp4')
-        cfg.real_video_path=[str(Path(stem+'.mp4').absolute()) for stem in ('01','02')]
-        cfg.input_mode=1
-        self.assertTrue(frame.video_manager.select_video(type=-1))
+        paths = [str(Path(stem+'.mp4').absolute()) for stem in ('01','02')]
+        self.assertTrue(frame._open_input(paths, 2, video=True))
         frame.refresh(None)
         self.pump_until(self.video_page_ready)
         root=Path('cache_frames/sources/json/video')
@@ -2931,13 +3439,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_image_sources_use_original_paths_while_composed_cache_follows_outer_window(self):
         self._use_image_input()
-        frame=self.frame;pipeline=frame.image_pipeline
+        frame=self.frame;pipeline=frame.session.image_pipeline
         frame.show_custom_func.SetValue(True);frame.show_all_func.SetValue(False)
         frame.refresh(None)
         self.pump_until(lambda:pipeline.displayed_key is not None)
         root=Path('cache_frames/sources')
-        original=Path(frame.ImgManager.flist[0])
-        cached=Path(pipeline.cache[frame.shared_config.batch_idx][0])
+        original=Path(frame.session.manager.flist[0])
+        cached=Path(pipeline.cache[frame.session.cfg.batch_idx][0])
         self.assertTrue(original.is_file())
         self.assertEqual(original.parent.resolve(),Path('images/a').resolve())
         self.assertFalse((root/'frames/image').exists())
@@ -2948,7 +3456,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.pump_until(lambda:pipeline.displayed_key is not None and pipeline.displayed_key[1]==58)
         self.pump_until(lambda:not cached.exists())
         self.assertTrue(original.is_file(),'Cache pruning must never remove the input image')
-        self.assertEqual(Path(frame.ImgManager.flist[0]).resolve(),Path('images/a/058.png').resolve())
+        self.assertEqual(Path(frame.session.manager.flist[0]).resolve(),Path('images/a/058.png').resolve())
         self.assertFalse((root/'frames/image').exists())
 
     def test_algorithm_and_composed_cache_separate_frames_json_and_prune_together(self):
@@ -2961,8 +3469,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
             frame.show_all_func_layout.ChangeValue('2,1')
             frame.refresh(None)
             if video:self.pump_until(self.video_page_ready)
-            else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None)
-            batch=frame.shared_config.batch_idx
+            else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None)
+            batch=frame.session.cfg.batch_idx
             filename=f'page_{batch+1:06d}.png'
             root=Path('cache_frames')
             composed=root/'composed/frames'/filename
@@ -2976,7 +3484,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.assertTrue((base/'json'/Path(filename).with_suffix('.json')).is_file())
                 self.assertEqual({p.name for p in base.iterdir()},{'frames','json'})
             processed=root/'algorithms/Image Darkening/processed'
-            names=source_directory_names(frame.ImgManager)
+            names=source_directory_names(frame.session.manager)
             for directory in names.values():
                 self.assertTrue((processed/'frames'/directory).is_dir())
                 metadata=processed/'json'/(directory+'.json')
@@ -2990,7 +3498,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             target=60 if batch<40 else 21
             frame._seek_display_page(target)
             if video:self.pump_until(self.video_page_ready)
-            else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None and frame.image_pipeline.displayed_key[1]==target-1)
+            else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None and frame.session.image_pipeline.displayed_key[1]==target-1)
             self.pump_until(lambda:not composed.exists() and not composed_json.exists())
             for name in ('original','Image Darkening'):
                 base=root/'algorithms'/name/'stitched'
@@ -3006,18 +3514,18 @@ class VideoGuiAsyncTests(unittest.TestCase):
                (1,['images/a','images/b'],2,{'a','b'}),(3,str(listing),3,{'a','b'}))
         for kind,paths,mode,expected in cases:
             with self.subTest(mode=mode):
-                frame.ImgManager.init(paths,type=kind,video_mode=False)
-                frame.shared_config.input_mode=mode;frame.choice_input_mode.SetSelection(mode)
-                frame.shared_config.batch_idx=0
+                frame.session.manager.init(paths,type=kind,video_mode=False)
+                frame.session.cfg.input_mode=mode;frame.choice_input_mode.SetSelection(mode)
+                frame.session.cfg.batch_idx=0
                 frame.refresh(None)
-                pipeline=frame.image_pipeline
+                pipeline=frame.session.image_pipeline
                 self.pump_until(lambda:pipeline.displayed_key is not None and pipeline.displayed_key[1]==0)
                 self.assertFalse((root/'frames/image').exists())
-                self.assertTrue(all(Path(path).is_file() for path in frame.ImgManager.flist))
+                self.assertTrue(all(Path(path).is_file() for path in frame.session.manager.flist))
                 for folder in expected:
                     self.assertTrue((root/'json/image'/(folder+'.json')).is_file())
                     self.assertTrue(any(Path(path).resolve()==Path('images',folder,'000.png').resolve()
-                        for path in frame.ImgManager.flist))
+                        for path in frame.session.manager.flist))
 
     def test_custom_index_paths_and_round_trip_follow_panes_in_sparse_layout(self):
         for video in (True,False):
@@ -3033,17 +3541,17 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.frame.refresh(None)
                 self.frame._seek_display_page(21)
                 if video:
-                    self.pump_until(lambda:getattr(self.frame,'_status_display_batch',None)==20 and self.video_page_ready())
+                    self.pump_until(lambda:self.frame.session.presented_batch==20 and self.video_page_ready())
                 else:
-                    self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+                    self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
                 index=self._open_hidden_index()
                 try:
                     first,last=index.catalog.visual_page_start(20),index.catalog.visual_page_start(21)
-                    order=self.frame._display_grid_order()
+                    order=self.frame.session.canvas_grid_order()
                     self.assertEqual(last-first,len(order))
                     for rank,grid in enumerate(order):
                         entry=index.catalog.visual_entry(first+rank)
-                        self.assertTrue(Path(entry['path']).is_file(),(entry,self.frame.ImgManager.flist,self.frame.shared_config.count_per_action))
+                        self.assertTrue(Path(entry['path']).is_file(),(entry,self.frame.session.manager.flist,self.frame.session.cfg.count_per_action))
                         if entry['algorithm']=='Original' and not entry['algorithm_path']:
                             self.assertFalse(entry['processed'])  # Built-in raw fallback needs no plugin file.
                         else:
@@ -3052,17 +3560,17 @@ class VideoGuiAsyncTests(unittest.TestCase):
                             self.assertIn('processed',Path(entry['path']).parts)
                             self.assertEqual(Path(entry['path']).parent.parent.name,'frames')
                             self.assertFalse(any(part.startswith('page_') for part in Path(entry['path']).parts))
-                        x,y=self.frame.ImgManager.xy_grid[grid]
+                        x,y=self.frame.session.manager.xy_grid[grid]
                         event=Mock();event.GetPosition.return_value=(int(x)+1,int(y)+1)
                         for field in (self.frame.magnifier,self.frame.rotation,self.frame.flip,self.frame.select_img_box):field.SetValue(False)
                         self.frame.img_left_click(event)
-                        self.assertEqual(self.frame._index_location()['rank'],rank)
+                        self.assertEqual(self.frame.session.index_location()['rank'],rank)
                         index.locate_main_image(None)
                         self.assertEqual(index.index_table.GetFirstSelected(),first+rank)
                         self.assertEqual(index._selected_entry['path'],entry['path'])
                         self.assertIn(entry['algorithm_path'],index.path_details.GetValue())
                         index._select_index(first+rank);index.jump_selected(None)
-                        self.assertEqual(self.frame._status_selected_grid,grid)
+                        self.assertEqual(self.frame.session.status_grid,grid)
                     # Uncached future rows still resolve to the right algorithm path.
                     future=index.catalog.visual_page_start(60)
                     candidate=next(i for i in range(future,index.catalog.visual_page_start(61))
@@ -3077,19 +3585,19 @@ class VideoGuiAsyncTests(unittest.TestCase):
                         self.assertIn(candidate,found)
                         self.assertFalse(limited)
                     index._select_index(candidate);index.jump_selected(None)
-                    self.pump_until(lambda:self.frame._status_display_batch==60)
+                    self.pump_until(lambda:self.frame.session.presented_batch==60)
                     self.assertTrue(Path(entry['path']).exists())
                     index.locate_main_image(None)
                     self.assertEqual(index.index_table.GetFirstSelected(),candidate)
                     # Restore the test page before the next algorithm mode.
                     self.frame._seek_display_page(21)
-                    self.pump_until(lambda:self.frame._status_display_batch==20)
+                    self.pump_until(lambda:self.frame.session.presented_batch==20)
                 finally:
                     index.Close();index._workers.shutdown(wait=True)
 
     def test_index_locates_image_click_and_falls_back_after_page_changes(self):
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         index=self._open_hidden_index()
         try:
             # No actual click yet: always select the displayed page's first row.
@@ -3102,16 +3610,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
             index.locate_main_button.GetEventHandler().ProcessEvent(event)
             self.assertEqual(index.index_table.GetFirstSelected(),first+1)
             self.frame._seek_display_page(22)
-            self.pump_until(lambda:self.frame._status_display_batch==21)
+            self.pump_until(lambda:self.frame.session.presented_batch==21)
             index.locate_main_image(None)
             self.assertEqual(index.index_table.GetFirstSelected(),index.catalog.visual_page_start(21))
-            self.assertEqual(self.frame._index_location()['rank'],0)
+            self.assertEqual(self.frame.session.index_location()['rank'],0)
         finally:
             index.Close();index._workers.shutdown(wait=True)
 
     def test_index_image_jump_updates_status_after_uncached_page_is_painted(self):
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         index=self._open_hidden_index()
         try:
             target=index.catalog.visual_page_start(40)+1
@@ -3119,8 +3627,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
             event=wx.CommandEvent(wx.EVT_BUTTON.typeId,index.jump_button.GetId())
             event.SetEventObject(index.jump_button)
             index.jump_button.GetEventHandler().ProcessEvent(event)
-            self.assertEqual(self.frame._status_display_batch,20)
-            self.pump_until(lambda:self.frame._status_display_batch==40)
+            self.assertEqual(self.frame.session.presented_batch,20)
+            self.pump_until(lambda:self.frame.session.presented_batch==40)
             after=tuple(self.frame.main_status_bar.GetStatusText(i) for i in range(3))
             self.assertIn('Folder 2/2',after[1])
             self.assertEqual(after,self._click_main_source(1))
@@ -3131,12 +3639,12 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_index_video_jump_and_same_page_selection_match_mouse_status(self):
         self.warm_current_window();self.frame.show_img()
-        self.pump_until(lambda:getattr(self.frame,'_video_display_key',(None,))[0]==20)
+        self.pump_until(lambda:(self.frame.session.displayed_video_key or (None,))[0]==20)
         index=self._open_hidden_index()
         try:
             target=index.catalog.visual_page_start(35)+1
             index._select_index(target);index.jump_selected(None)
-            self.pump_until(lambda:getattr(self.frame,'_video_display_key',(None,))[0]==35)
+            self.pump_until(lambda:(self.frame.session.displayed_video_key or (None,))[0]==35)
             after=tuple(self.frame.main_status_bar.GetStatusText(i) for i in range(3))
             self.assertIn('Video 2/2',after[1])
             self.assertEqual(after,self._click_main_source(1))
@@ -3149,58 +3657,58 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_index_jump_rejects_stale_layout_snapshot(self):
         self._use_image_input();self.frame.show_img()
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         index=self._open_hidden_index()
         try:
             index._select_index(index.catalog.visual_page_start(20)+1)
             self.frame.row_col.ChangeValue('2,1')
-            self.frame.show_img_init()
+            self.install_test_layout()
             index.jump_selected(None)
             self.assertIn('Refresh',index.match_label.GetLabel())
-            self.assertIsNone(getattr(self.frame,'_pending_index_selection',None))
+            self.assertIsNone(self.frame.session._pending_index_selection)
         finally:
             index.Close();index._workers.shutdown(wait=True)
 
     def test_navigation_is_one_based_and_clamps_invalid_values(self):
-        with patch.object(self.frame, 'show_img'), patch.object(self.frame.video_manager, 'update_cache'):
+        with patch.object(self.frame, 'show_img'), patch.object(self.frame.session.video_pipeline, 'update_cache'):
             self.frame._seek_display_page(1)
-            self.assertEqual(self.frame.shared_config.batch_idx, 0)
+            self.assertEqual(self.frame.session.cfg.batch_idx, 0)
             self.assertEqual(self.frame.slider_img.GetValue(), 1)
             self.frame.slider_value.ChangeValue('80')
             self.frame.slider_value_change(None)
-            self.assertEqual(self.frame.shared_config.batch_idx, 79)
+            self.assertEqual(self.frame.session.cfg.batch_idx, 79)
             self.assertEqual(self.frame.slider_value_max.GetLabel(), '80')
             self.frame._seek_display_page(9999)
             self.assertEqual(self.frame.slider_value.GetValue(), '80')
             self.frame._seek_display_page(0)
-            self.assertEqual(self.frame.shared_config.batch_idx, 0)
+            self.assertEqual(self.frame.session.cfg.batch_idx, 0)
             self.frame._seek_display_page('invalid')
             self.assertEqual(self.frame.slider_value.GetValue(), '1')
 
     def test_serial_video_boundary_page_and_following_page_have_no_gaps(self):
-        cfg = self.frame.shared_config
+        cfg = self.frame.session.cfg
         self.frame.parallel_to_sequential.SetValue(True)
         self.frame.row_col.ChangeValue('1,3')
-        self.frame._commit_video_settings()
-        self.frame.ImgManager.init(cfg.video_path, type=1, parallel_to_sequential=True,
+        self.frame.commit_test_playback_settings()
+        self.frame.session.manager.init(cfg.video_path, type=1, parallel_to_sequential=True,
             video_mode=True, video_fps_list=cfg.video_fps_list, video_num_list=cfg.video_num_list)
-        self.frame.show_img_init()
+        self.install_test_layout()
         self.assertEqual(cfg.count_per_action, 3)
         cfg.batch_idx = 26
-        self.frame.ImgManager.set_action_count(26)
-        self.frame.video_manager.update_cache()
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 26)
-        self.assertEqual(self.frame.ImgManager._status_video_sources, ((0,78),(0,79),(1,0)))
+        self.frame.session.manager.set_action_count(26)
+        self.frame.session.video_pipeline.update_cache()
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 26)
+        self.assertEqual(self.frame.session.manager._status_video_sources, ((0,78),(0,79),(1,0)))
         self.assertEqual(self.frame.slider_value.GetValue(), '27')
         self.assertEqual(self.frame.slider_img.GetValue(), 27)
         cfg.batch_idx = 27
         self.frame.show_img()
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 27)
-        self.assertEqual(self.frame.ImgManager._status_video_sources, ((1,1),(1,2),(1,3)))
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 27)
+        self.assertEqual(self.frame.session.manager._status_video_sources, ((1,1),(1,2),(1,3)))
         cfg.batch_idx = 26
         self.frame.show_img()
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 26)
-        self.assertEqual(self.frame.ImgManager._status_video_sources, ((0,78),(0,79),(1,0)))
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 26)
+        self.assertEqual(self.frame.session.manager._status_video_sources, ((0,78),(0,79),(1,0)))
 
     def test_video_csv_input_loads_six_entries_in_csv_order(self):
         folder=Path('csv-videos');folder.mkdir()
@@ -3210,26 +3718,26 @@ class VideoGuiAsyncTests(unittest.TestCase):
             'csv-videos/02.mp4,csv-videos/04.mp4\n'
             'csv-videos/06.mp4,csv-videos/05.mp4\n',encoding='utf-8')
         self.frame.row_col.ChangeValue('3,2')
-        self.assertTrue(self.frame._open_video_file_list(str(listing)))
+        self.assertTrue(self.frame._open_input([listing], 3, video=True))
         self.pump_until(self.video_page_ready)
-        self.assertEqual([Path(path).stem for path in self.frame.shared_config.real_video_path],
+        self.assertEqual([Path(path).stem for path in self.frame.session.cfg.real_video_path],
                          ['01','03','02','04','06','05'])
-        self.assertEqual(len(self.frame.ImgManager._status_video_sources),6)
-        self.assertEqual(self.frame.shared_config.status_input_mode,3)
+        self.assertEqual(len(self.frame.session.manager._status_video_sources),6)
+        self.assertEqual(self.frame.session.cfg.status_input_mode,3)
 
     def test_video_csv_partial_valid_input_retains_legacy_skip_missing_behavior(self):
         listing=Path('partial-videos.csv')
         listing.write_text('sample.mp4,missing.mp4\n',encoding='utf-8')
-        self.assertTrue(self.frame._open_video_file_list(str(listing)))
+        self.assertTrue(self.frame._open_input([listing], 3, video=True))
         self.pump_until(self.video_page_ready)
-        self.assertEqual(self.frame.shared_config.real_video_path,[str(Path('sample.mp4').absolute())])
+        self.assertEqual(self.frame.session.cfg.real_video_path,[str(Path('sample.mp4').absolute())])
 
     def test_invalid_video_csv_keeps_current_input_and_shows_bad_cell(self):
         self.warm_current_window()
-        before=list(self.frame.shared_config.real_video_path)
+        before=list(self.frame.session.cfg.real_video_path)
         listing=Path('missing-video.csv');listing.write_text(',missing.mp4\n',encoding='utf-8')
-        self.assertFalse(self.frame._open_video_file_list(str(listing)))
-        self.assertEqual(self.frame.shared_config.real_video_path,before)
+        self.assertFalse(self.frame._open_input([listing], 3, video=True))
+        self.assertEqual(self.frame.session.cfg.real_video_path,before)
         self.assertIn('Input error',self.frame.main_status_bar.GetStatusText(0))
         text=self.frame.main_status_bar.GetStatusText(2)
         self.assertIn('row 1, column 2',text)
@@ -3238,53 +3746,55 @@ class VideoGuiAsyncTests(unittest.TestCase):
     def test_video_file_list_loads_videos_and_status_identifies_second_source(self):
         listing = Path('videos.txt')
         listing.write_text('sample.mp4\nsample.mp4\n', encoding='utf-8')
-        self.assertTrue(self.frame._open_video_file_list(listing))
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 0)
-        manager = self.frame.ImgManager
+        self.assertTrue(self.frame._open_input([listing], 3, video=True))
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 0)
+        manager = self.frame.session.manager
         grid = list(manager.xy_grids_id_list).index(1)
-        self.frame.update_status_bar_for_current_page(grid)
+        self.frame.session.status_grid = grid
+        self.frame.update_status_bar_for_current_page()
         self.assertIn('Video 2/2', self.frame.main_status_bar.GetStatusText(1))
         self.assertIn('Image File List', self.frame.main_status_bar.GetStatusText(2))
-        self.assertTrue(self.frame.shared_config.video_mode)
-        self.assertEqual(self.frame.shared_config.status_input_mode, 3)
+        self.assertTrue(self.frame.session.cfg.video_mode)
+        self.assertEqual(self.frame.session.cfg.status_input_mode, 3)
 
     def test_image_file_list_renders_titles_and_preserves_loaded_input_label(self):
-        from mulimgviewer.src.index_table import IndexCatalog
+        from mulimgviewer.src.index_model import IndexCatalog
         self._use_image_input()
         listing=Path('images.txt')
         listing.write_text('"images/a/000.png"\n images/b/001.png \n',encoding='utf-8-sig')
         self.frame.title_auto.SetValue(True)
         self.frame.title_show.SetValue(True)
-        self.assertTrue(self.frame._open_image_file_list(str(listing)))
-        self.pump_until(lambda:self.frame.image_pipeline.displayed_key is not None)
-        model=IndexCatalog(self.frame.ImgManager,self.frame.shared_config,True)
+        self.assertTrue(self.frame._open_input([listing], 3, video=False))
+        self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
+        model=IndexCatalog(self.frame.session.manager,self.frame.session.cfg,True)
         self.assertEqual((model.input_mode,model.order),('Image File List','sequential'))
-        self.assertEqual(self.frame.ImgManager.title_setting[2:7],[False,True,True,True,False])
-        self.assertEqual(len(self.frame.ImgManager.flist),2)
-        self.frame.update_status_bar_for_current_page(0)
+        self.assertEqual(self.frame.session.manager.title_setting[2:7],[False,True,True,True,False])
+        self.assertEqual(len(self.frame.session.manager.flist),2)
+        self.frame.session.status_grid = 0
+        self.frame.update_status_bar_for_current_page()
         self.assertIn('Image File List',self.frame.main_status_bar.GetStatusText(2))
 
     def test_invalid_image_list_keeps_previous_manager_and_input(self):
         self._use_image_input()
-        previous=self.frame.ImgManager
+        previous=self.frame.session.manager
         paths=list(previous.path_list)
         listing=Path('empty.csv');listing.write_text('',encoding='utf-8')
-        self.assertFalse(self.frame._open_image_file_list(str(listing)))
-        self.assertIs(self.frame.ImgManager,previous)
+        self.assertFalse(self.frame._open_input([listing], 3, video=False))
+        self.assertIs(self.frame.session.manager,previous)
         self.assertEqual(list(previous.path_list),paths)
-        self.assertFalse(self.frame._open_image_file_list('missing.txt'))
+        self.assertFalse(self.frame._open_input(['missing.txt'], 3, video=False))
         self.assertEqual(list(previous.path_list),paths)
 
     def test_changed_image_list_ignores_inactive_parallel_to_sequential_option(self):
         self._use_image_input()
         listing=Path('images.txt')
         listing.write_text('images/a/000.png\n',encoding='utf-8')
-        self.assertTrue(self.frame._open_image_file_list(str(listing)))
-        self.frame.shared_config.parallel_to_sequential=True
+        self.assertTrue(self.frame._open_input([listing], 3, video=False))
+        self.frame.session.cfg.parallel_to_sequential=True
         self.frame.parallel_to_sequential.SetValue(True)
         listing.write_text('images/b/001.png\nimages/a/002.png\n',encoding='utf-8')
-        self.frame.show_img_init()
-        manager=self.frame.ImgManager
+        self.install_test_layout()
+        manager=self.frame.session.manager
         self.assertFalse(manager.parallel_to_sequential)
         self.assertEqual(manager.img_num,2)
         self.assertEqual(manager.path_list,[str(Path('images/b/001.png').absolute()),
@@ -3293,19 +3803,19 @@ class VideoGuiAsyncTests(unittest.TestCase):
         from mulimgviewer.src.data import auto_title_fields
         listing=Path('videos.txt');listing.write_text('sample.mp4\nsample.mp4\n',encoding='utf-8')
         self.frame.title_auto.SetValue(True)
-        self.assertTrue(self.frame._open_video_file_list(listing))
-        self.pump_until(lambda:getattr(self.frame,'_video_display_key',(None,))[0]==0)
+        self.assertTrue(self.frame._open_input([listing], 3, video=True))
+        self.pump_until(lambda:(self.frame.session.displayed_video_key or (None,))[0]==0)
         for serial,sequential in ((False,False),(True,False),(False,True)):
             self.frame.parallel_to_sequential.SetValue(serial)
             self.frame.parallel_sequential.SetValue(sequential)
-            actual=self.frame.set_img_layout()[17][2:7]
+            actual=self._preview_test_layout(self.frame)[17][2:7]
             self.assertEqual(actual,auto_title_fields(0,True,2,serial,sequential))
 
     def test_video_status_click_uses_painted_batch_and_real_source(self):
         self.warm_current_window()
         self.frame.show_img()
-        self.pump_until(lambda: getattr(self.frame, '_video_display_key', (None,))[0] == 20)
-        manager = self.frame.ImgManager
+        self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 20)
+        manager = self.frame.session.manager
         grid = list(manager.xy_grids_id_list).index(1)
         x, y = manager.xy_grid[grid]
         event = Mock()
@@ -3313,7 +3823,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         for control in (self.frame.magnifier, self.frame.rotation, self.frame.flip, self.frame.select_img_box):
             control.SetValue(False)
         # A new requested batch must not change the identity of pixels still on screen.
-        self.frame.shared_config.batch_idx = 24
+        self.frame.session.cfg.batch_idx = 24
         self.frame.img_left_click(event)
         text = self.frame.main_status_bar.GetStatusText(1)
         self.assertIn('Page 21/80', text)
@@ -3340,32 +3850,32 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 wx.CallAfter(lambda: heartbeat.append(True))
                 self.pump_until(lambda: bool(heartbeat))
                 release.set()
-                self.pump_until(lambda: self.frame.image_pipeline.displayed_key is not None)
-            pipeline = self.frame.image_pipeline
+                self.pump_until(lambda: self.frame.session.image_pipeline.displayed_key is not None)
+            pipeline = self.frame.session.image_pipeline
             self.pump_until(lambda: set(pipeline.cache) == set(range(14, 27)) and not pipeline.running)
-            self.assertEqual(pipeline.directory, self.frame.video_manager.disk_cache_dir)
-            self.assertEqual(self.frame.ImgManager.action_count, 20)
-            self.assertEqual(len(self.frame.ImgManager.flist), 2)
-            self.assertEqual(self.frame.shared_config.thread_allocation['extract'], 0)
+            self.assertEqual(pipeline.directory, self.frame.session.video_pipeline.disk_cache_dir)
+            self.assertEqual(self.frame.session.manager.action_count, 20)
+            self.assertEqual(len(self.frame.session.manager.flist), 2)
+            self.assertEqual(self.frame.session.cfg.thread_allocation['extract'], 0)
             original_open = Image.open
             def checked_open(*args, **kwargs):
                 self.assertFalse(wx.IsMainThread(), 'PNG loading ran on GUI thread')
                 return original_open(*args, **kwargs)
             with patch.object(Image, 'open', checked_open):
-                self.frame.shared_config.batch_idx = 21
+                self.frame.session.cfg.batch_idx = 21
                 self.frame.show_img()
                 self.pump_until(lambda: pipeline.displayed_key[1] == 21)
-            self.assertEqual(self.frame.ImgManager.action_count, 21)
-            self.assertTrue(all('021.png' in p for p in self.frame.ImgManager.flist))
+            self.assertEqual(self.frame.session.manager.action_count, 21)
+            self.assertTrue(all('021.png' in p for p in self.frame.session.manager.flist))
         finally:
             release.set()
 
     def test_image_cache_radius_commit_and_outer_cleanup_are_global(self):
         self._use_image_input()
         self.frame.show_img()
-        pipeline = self.frame.image_pipeline
+        pipeline = self.frame.session.image_pipeline
         self.pump_until(lambda: len(pipeline.cache) == 13 and not pipeline.running)
-        self.frame.shared_config.batch_idx = 24
+        self.frame.session.cfg.batch_idx = 24
         self.frame.show_img()
         self.pump_until(lambda: set(pipeline.cache) == set(range(18, 31)) and not pipeline.running)
         self.assertEqual(len(list(pipeline.directory.glob('page_*.png'))), 13)
@@ -3374,6 +3884,47 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.on_cache_num_change(None)
         self.pump_until(lambda: set(pipeline.cache) == set(range(22, 27)) and not pipeline.running)
         self.pump_until(lambda: len(list(pipeline.directory.glob('page_*.png'))) == 5)
+
+    def test_loaded_video_profile_stages_sampling_and_layout_in_both_clients(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame, native = self.frame, self.frame.session
+        shutil.copyfile('sample.mp4', 'other.mp4')
+        sources = [str(Path(path).resolve()) for path in ('sample.mp4', 'other.mp4')]
+        self.assertTrue(frame._open_input(sources, 2, video=True))
+        self.pump_until(self.video_page_ready)
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+        browser.handle(dict(action='open', paths=sources, settings=native.options))
+        active_counts = tuple(native.cfg.video_num_list)
+        before = native.revision, browser.revision
+        store = frame._configuration_store()
+        document = store.load('reset')
+        document['output'].update(native.options, skip_frames='2', parallel_sequential=True,
+                                  row_col='1,2', row_col_one_img='1,2')
+        config, playback = native.restore_configuration(store, 'import', document=document, persist=False)
+        frame._present_configuration(config, playback)
+        web_config = browser.configuration(dict(action='import', document=document))
+        self.assertEqual(frame.row_col13.GetValue(), web_config['output']['skip_frames'])
+        self.assertEqual(frame.row_col13.GetValue(), '2')
+        self.assertTrue(frame.parallel_sequential.Value)
+        for session in (native, browser):
+            self.assertEqual(session.cfg.skip_frames, 0)
+            self.assertFalse(session.cfg.parallel_sequential)
+            self.assertEqual(tuple(session.cfg.video_num_list), active_counts)
+        self.assertEqual((native.revision, browser.revision), before)
+
+        frame._present_page_text(2)
+        frame.refresh(None)
+        self.pump_until(self.video_page_ready)
+        browser.handle(dict(action='refresh', settings=web_config['output'], page=2))
+        for session in (native, browser):
+            self.assertEqual(session.cfg.skip_frames, 2)
+            self.assertTrue(session.cfg.parallel_sequential)
+            self.assertEqual(session.presented_batch, 1)
+        self.assertEqual(native.cfg.video_num_list, browser.cfg.video_num_list)
+        self.assertLess(native.cfg.video_num_list[0], active_counts[0])
+        self.assertEqual(native.manager._status_video_sources, browser.manager._status_video_sources)
 
     def test_global_settings_save_load_and_legacy_configuration(self):
         source = Path(__file__).resolve().parents[2] / 'src/mulimgviewer/configs/userdef_config.json'
@@ -3384,11 +3935,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
         (target / 'config_schema.json').write_text('{"roles_version": 2}', encoding='utf-8')
         configuration['output'].update(power_mode=4, cache_frames='3', cache_multiplier='2')
         path.write_text(json.dumps(configuration), encoding='utf-8')
-        with patch('mulimgviewer.src.configuration.get_resource_path', return_value=str(target)):
+        with patch('mulimgviewer.desktop.configuration.get_resource_path', return_value=str(target)):
             MulimgViewer.load_configuration(self.frame, None)
-            self.assertEqual(self.frame.shared_config.power_mode, 4)
-            self.assertEqual(self.frame.shared_config.cache_num, 3)
-            self.assertEqual(self.frame.shared_config.cache_multiplier, 2)
+            self.assertEqual(self.frame.session.cfg.power_mode, 4)
+            self.assertEqual(self.frame.session.cfg.cache_num, 3)
+            self.assertEqual(self.frame.session.cfg.cache_multiplier, 2)
             self.frame.save_configuration(None)
             saved = json.loads(path.read_text(encoding='utf-8'))['output']
             self.assertEqual(saved['power_mode'], 4)
@@ -3403,47 +3954,47 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 configuration['output'].pop(key, None)
             path.write_text(json.dumps(configuration), encoding='utf-8')
             MulimgViewer.load_configuration(self.frame, None)
-            self.assertEqual(self.frame.shared_config.power_mode, 2)
-            self.assertEqual(self.frame.shared_config.cache_num, 2)
-            self.assertEqual(self.frame.shared_config.cache_multiplier, 1)
+            self.assertEqual(self.frame.session.cfg.power_mode, 2)
+            self.assertEqual(self.frame.session.cfg.cache_num, 2)
+            self.assertEqual(self.frame.session.cfg.cache_multiplier, 1)
 
     def test_image_dense_layout_and_file_list_invalidate_old_pages(self):
         self._use_image_input()
         self.frame.show_img()
-        pipeline = self.frame.image_pipeline
+        pipeline = self.frame.session.image_pipeline
         self.pump_until(lambda: pipeline.displayed_key is not None)
         old_generation = pipeline.generation
-        self.frame.ImgManager.init('images/a', type=2, video_mode=False)
+        self.frame.session.manager.init('images/a', type=2, video_mode=False)
         self.frame.row_col.ChangeValue('10,10')
-        self.frame.show_img_init()
+        self.install_test_layout()
         self.frame.show_img()
         self.pump_until(lambda: pipeline.displayed_key is not None
                         and pipeline.displayed_key[0] != old_generation)
-        self.assertEqual(self.frame.shared_config.batch_idx, 0)
-        self.assertEqual(len(self.frame.ImgManager.flist), 80)
+        self.assertEqual(self.frame.session.cfg.batch_idx, 0)
+        self.assertEqual(len(self.frame.session.manager.flist), 80)
         self.assertEqual(pipeline.workers, 1)  # Only one logical page exists.
         old_generation = pipeline.generation
         listing = Path('images.txt')
         listing.write_text('\n'.join(str(p.resolve()) for p in sorted(Path('images/a').glob('*.png'))),
                            encoding='utf-8')
-        self.frame.ImgManager.init(str(listing), type=3, video_mode=False)
+        self.frame.session.manager.init(str(listing), type=3, video_mode=False)
         self.frame.row_col.ChangeValue('1,1')
-        self.frame.show_img_init()
+        self.install_test_layout()
         self.frame.show_img()
         self.pump_until(lambda: pipeline.displayed_key is not None
                         and pipeline.displayed_key[0] != old_generation)
-        self.assertEqual(len(self.frame.ImgManager.flist), 1)
-        self.assertEqual(self.frame.ImgManager.type, 3)
+        self.assertEqual(len(self.frame.session.manager.flist), 1)
+        self.assertEqual(self.frame.session.manager.type, 3)
 
     def test_image_playback_does_not_skip_pages_while_waiting(self):
         self._use_image_input()
         self.frame.show_img()
-        self.pump_until(lambda: self.frame.image_pipeline.displayed_key is not None)
+        self.pump_until(lambda: self.frame.session.image_pipeline.displayed_key is not None)
         displayed = []
         original = self.frame.display_bitmap
         def paint(*args, **kwargs):
-            if self.frame.shared_config.is_playing:
-                displayed.append(self.frame.shared_config.batch_idx)
+            if self.frame.session.cfg.is_playing:
+                displayed.append(self.frame.session.cfg.batch_idx)
             return original(*args, **kwargs)
         self.frame.display_bitmap = paint
         self.frame.interval.ChangeValue('0.05')
@@ -3452,56 +4003,56 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.run_timer_until(lambda: len(displayed) >= 4)
             self.assertEqual(displayed[:4], [21, 22, 23, 24])
         finally:
-            self.frame.shared_config.is_playing = False
+            self.frame.session.cfg.is_playing = False
             self.frame.play_timer.Stop()
 
     def test_cancel_directory_does_not_initialize_or_reset_existing_input(self):
-        self.frame.shared_config.video_mode = False
-        previous_manager = self.frame.ImgManager
+        self.frame.session.cfg.video_mode = False
+        previous_manager = self.frame.session.manager
         for fresh in (True, False):
             for mode in (0, 1):
                 with self.subTest(fresh=fresh, mode=mode):
                     manager = ImgManager() if fresh else previous_manager
-                    self.frame.ImgManager = manager
-                    self.frame.shared_config.batch_idx = 17
-                    self.frame.shared_config.input_mode = 2
+                    self.frame.session.manager = self.frame.session.backend.manager = manager
+                    self.frame.session.cfg.batch_idx = 17
+                    self.frame.session.cfg.input_mode = 2
                     self.frame.choice_input_mode.SetSelection(mode)
-                    with patch.object(wx, 'DirDialog') as dialog, patch.object(manager, 'init') as initialize, patch.object(self.frame, 'show_img_init') as layout, patch.object(self.frame, 'show_img') as show:
+                    with patch.object(wx, 'DirDialog') as dialog, patch.object(manager, 'init') as initialize, patch.object(self.frame, '_present_layout') as layout, patch.object(self.frame, 'show_img') as show:
                         dialog.return_value.ShowModal.return_value = wx.ID_CANCEL
                         self.frame.open_all_img(None)
                         initialize.assert_not_called()
                         layout.assert_not_called()
                         show.assert_not_called()
                         dialog.return_value.Destroy.assert_called_once()
-                    self.assertEqual(self.frame.shared_config.batch_idx, 17)
-                    self.assertEqual(self.frame.shared_config.input_mode, 2)
+                    self.assertEqual(self.frame.session.cfg.batch_idx, 17)
+                    self.assertEqual(self.frame.session.cfg.input_mode, 2)
                     self.assertEqual(manager.type, None if fresh else 1)
-        self.frame._shutdown_image_stitch_executor()
+        self.frame.session.invalidate_render_cache(video=False)
 
     def test_layout_before_input_selection_is_a_safe_noop(self):
-        self.frame.ImgManager = ImgManager()
-        self.frame.shared_config.video_mode = False
-        with patch.object(self.frame, 'set_img_layout') as layout:
-            self.frame.show_img_init()
+        self.frame.session.manager = self.frame.session.backend.manager = ImgManager()
+        self.frame.session.cfg.video_mode = False
+        with patch.object(self.frame.session, 'prepare_layout') as layout:
+            self.frame.refresh(None)
         layout.assert_not_called()
 
     def test_invalid_initial_video_layout_reports_field_without_starting_cache(self):
-        frame=self.frame;vm=frame.video_manager
-        frame.ImgManager.layout_params=[]
+        frame=self.frame;vm=frame.session.video_pipeline
+        frame.session.manager.layout_params=[]
         frame.magnifier_show_scale.ChangeValue('-1.-1')
         with patch.object(frame,'SetStatusText_') as status, \
                 patch.object(vm,'_enqueue_cache_config') as enqueue:
-            vm.update_cache()
+            frame.refresh(None)
             self.assertIsNone(vm._render_snapshot)
             enqueue.assert_not_called()
             self.assertIn('magnifier_show_scale',status.call_args.args[0][2])
             frame.show_img()  # Must preserve the validation message, not start waiting.
             enqueue.assert_not_called()
         frame.magnifier_show_scale.ChangeValue('-1,-1')
-        vm.update_cache();frame.show_img()
+        frame.refresh(None)
         self.pump_until(self.video_page_ready)
-        self.assertEqual(len(frame.ImgManager.layout_params),43)
-        self.assertEqual(frame.ImgManager.layout_params[42],frame.save_quality.GetValue())
+        self.assertEqual(len(frame.session.manager.layout_params),43)
+        self.assertEqual(frame.session.manager.layout_params[42],frame.save_quality.GetValue())
 
     def test_disk_backed_video_magnifier_preserves_resolution_and_gui_handoff(self):
         from mulimgviewer.src.canvas import DiskCanvas
@@ -3511,106 +4062,152 @@ class VideoGuiAsyncTests(unittest.TestCase):
         with patch('mulimgviewer.src.canvas.LARGE_CANVAS_BYTES',0), \
                 patch('mulimgviewer.src.canvas.available_memory_bytes',return_value=0):
             frame.refresh(None);self.pump_until(self.video_page_ready)
-            self.assertIsInstance(frame.ImgManager.img,DiskCanvas)
-            old_size=frame.ImgManager.img.size;old_key=frame._video_display_key
-            x,y=map(int,frame.ImgManager.xy_grid[0])
+            self.assertIsInstance(frame.session.manager.img,DiskCanvas)
+            old_size=frame.session.manager.img.size;old_key=frame.session.displayed_video_key
+            x,y=map(int,frame.session.manager.xy_grid[0])
             frame.magnifier.SetValue(True)
+            # Drawing modifies the applied page, without committing the pending scale.
+            frame.show_scale.ChangeValue('0.5,0.5')
             event=Mock();event.GetPosition.return_value=(x+10,y+10)
+            frame.session.toggle_playback()
             frame.img_left_click(event)
+            self.assertFalse(frame.session.playing)
             event.GetPosition.return_value=(x+42,y+28)
             frame.img_left_move(event);frame.img_left_release(event)
-            self.pump_until(lambda:self.video_page_ready() and frame._video_display_key!=old_key)
-            self.assertIsInstance(frame.ImgManager.img,DiskCanvas)
-            self.assertEqual(frame.show_scale.GetValue(),'1,1')
-            self.assertGreater(frame.ImgManager.img.height,old_size[1])
-            self.assertEqual(len(frame.xy_magnifier),1)
-            self.assertEqual(len(frame.ImgManager._status_video_sources),2)
+            self.pump_until(lambda:self.video_page_ready() and frame.session.displayed_video_key!=old_key)
+            self.assertIsInstance(frame.session.manager.img,DiskCanvas)
+            self.assertEqual(frame.show_scale.GetValue(),'0.5,0.5')
+            self.assertEqual(frame.session.options['show_scale'],'1,1')
+            self.assertGreater(frame.session.manager.img.height,old_size[1])
+            self.assertEqual(len(frame.session.boxes),1)
+            self.assertEqual(len(frame.session.manager._status_video_sources),2)
+
+    def test_video_paint_failure_keeps_last_page_and_stops_playback_until_retry(self):
+        frame = self.frame
+        frame.show_img()
+        self.pump_until(self.video_page_ready)
+        old_page = frame.session.presented_batch
+        frame.session.toggle_playback()
+        with patch.object(frame, 'display_bitmap', side_effect=RuntimeError('Test canvas failure')):
+            frame.slider_value_change(None, value=old_page + 2)
+            self.pump_until(lambda: 'Display error' in frame.main_status_bar.GetStatusText(0))
+        self.assertFalse(frame.session.playing)
+        self.assertFalse(frame.session.waiting_for_page)
+        self.assertEqual(frame.session.presented_batch, old_page)
+        self.assertIn('Test canvas failure', frame.main_status_bar.GetStatusText(2))
+        frame.show_img()
+        self.pump_until(self.video_page_ready)
+        self.assertEqual(frame.session.presented_batch, old_page + 1)
+        self.assertNotIn('Display error', frame.main_status_bar.GetStatusText(0))
 
     def test_long_video_frame_wait_never_resumes_timer_before_frame_is_ready(self):
-        frame=self.frame;cfg=frame.shared_config
-        cfg.is_playing=True;cfg.batch_idx=20;frame._play_timer_suspended=True
+        frame=self.frame;cfg=frame.session.cfg
+        cfg.is_playing=True;cfg.batch_idx=20;frame.session.waiting_for_page=True
         callbacks=[]
         with patch('wx.CallLater',side_effect=lambda delay,callback:callbacks.append(callback) or Mock()), \
-                patch.object(frame,'_video_cached_batch_path',return_value=None), \
-                patch.object(frame,'_resume_play_timer_after_wait') as resume, \
+                patch.object(frame.session,'ready_frame',return_value=None), \
                 patch.object(frame,'show_img') as show:
             frame._schedule_frame_wait_retry(20,80,attempt=125)
             for _ in range(4):callbacks.pop(0)()
             self.assertEqual(cfg.batch_idx,20)
-            self.assertTrue(frame._play_timer_suspended)
-            resume.assert_not_called();show.assert_not_called()
-            with patch.object(frame,'_video_cached_batch_path',return_value='ready.jpeg'):
+            self.assertTrue(frame.session.waiting_for_page)
+            show.assert_not_called()
+            with patch.object(frame.session,'ready_frame',return_value='ready.jpeg'):
                 callbacks.pop(0)()
             show.assert_called_once_with()
-            resume.assert_not_called()
+            self.assertTrue(frame.session.waiting_for_page)
         cfg.is_playing=False
 
+    def test_page_editor_keeps_draft_on_navigation_and_normalizes_on_refresh(self):
+        self._use_image_input()
+        frame = self.frame
+        frame.row_col.ChangeValue('1,1')
+        frame.refresh(None)
+        self.pump_until(frame.session.current_page_displayed)
+
+        frame.slider_value.SetValue('999999')
+        frame.next_img(None)
+        self.pump_until(frame.session.current_page_displayed)
+        self.assertEqual(frame.slider_value.GetValue(), '999999')
+        page, total = frame.session.navigation_state()
+        self.assertGreater(page, 1)
+        self.assertLess(page, total)
+
+        frame.refresh(None)
+        self.assertEqual(frame.slider_value.GetValue(), str(total))
+        self.assertEqual(frame.session.navigation_state()[0], total)
+        frame.slider_value.SetValue('1')
+        frame.slider_value_change(None)
+        self.assertEqual(frame.slider_value.GetValue(), '1')
+        self.assertEqual(frame.session.navigation_state()[0], 1)
+
     def test_refresh_submits_only_the_final_visible_slider_page(self):
-        frame=self.frame;cfg=frame.shared_config
-        cfg.batch_idx=21;frame.ImgManager.set_action_count(21)
+        frame=self.frame;cfg=frame.session.cfg
+        cfg.batch_idx=21;frame.session.manager.set_action_count(21)
         frame.slider_value.ChangeValue('21')  # Visible page 21 has zero-based ID 20.
         requests=[]
-        with patch.object(frame.video_manager,'update_cache',side_effect=lambda:requests.append(cfg.batch_idx)), \
+        with patch.object(frame.session.video_pipeline,'update_cache',side_effect=lambda:requests.append(cfg.batch_idx)), \
                 patch.object(frame,'show_img'):
             frame.refresh(None)
         self.assertTrue(requests)
         self.assertEqual(set(requests),{20})
-        self.assertEqual(frame.ImgManager.img_count,20*cfg.count_per_action)
+        self.assertEqual(frame.session.manager.img_count,20*cfg.count_per_action)
 
     def test_magnifier_invalidation_suspends_playback_until_replacement_is_painted(self):
-        frame=self.frame;cfg=frame.shared_config
-        cfg.is_playing=True;frame._play_timer_suspended=False
+        frame=self.frame;cfg=frame.session.cfg
+        cfg.is_playing=True;frame.session.waiting_for_page=False
         frame.play_timer.Start(1000,oneShot=True)
-        frame._invalidate_render_cache()
-        self.assertTrue(frame._play_timer_suspended)
+        frame.session.invalidate_render_cache()
+        frame._present_layout(True)
+        self.assertTrue(frame.session.waiting_for_page)
         self.assertFalse(frame.play_timer.IsRunning())
         self.assertTrue(cfg.is_playing)
         cfg.is_playing=False
 
     def test_superseded_frame_wait_cannot_resume_or_cancel_the_new_wait(self):
-        frame=self.frame;cfg=frame.shared_config;callbacks=[]
-        cfg.is_playing=True;cfg.batch_idx=20;frame._play_timer_suspended=True
+        frame=self.frame;cfg=frame.session.cfg;callbacks=[]
+        cfg.is_playing=True;cfg.batch_idx=20;frame.session.waiting_for_page=True
         with patch('wx.CallLater',side_effect=lambda delay,callback:callbacks.append(callback) or Mock()), \
-                patch.object(frame,'_resume_play_timer_after_wait') as resume,patch.object(frame,'show_img') as show:
+                patch.object(frame,'show_img') as show:
             frame._schedule_frame_wait_retry(20)
             cfg.batch_idx=21;frame._schedule_frame_wait_retry(21)
             active_timer=frame._pending_frame_wait_timer
             callbacks[0]()  # The old native callback was already queued before cancellation.
             self.assertIs(frame._pending_frame_wait_timer,active_timer)
-            resume.assert_not_called();show.assert_not_called()
-            self.assertTrue(frame._play_timer_suspended)
+            show.assert_not_called()
+            self.assertTrue(frame.session.waiting_for_page)
         cfg.is_playing=False
 
     def test_auto_row_col_waits_for_valid_settings_and_video_count_uses_resolved_shape(self):
         frame=self.frame;frame.row_col.ChangeValue('-1,-1')
         old_gap=frame.gap.GetValue();frame.gap.ChangeValue('invalid')
-        self.assertFalse(frame.set_img_layout())
+        self.assertFalse(self._preview_test_layout(frame))
         self.assertEqual(frame.row_col.GetValue(),'-1,-1')
         frame.gap.ChangeValue(old_gap)
         frame.parallel_to_sequential.SetValue(True);frame.row_col_one_img.ChangeValue('1,3')
-        self.assertEqual(frame._sync_video_count_per_action(),6)
+        self.assertEqual(frame.session.configure_video_page_size(frame._settings_values(), frame.magnifier.Value),6)
         self.assertEqual(frame.row_col.GetValue(),'-1,-1')
-        params=frame.set_img_layout()
+        params=self._preview_test_layout(frame)
         self.assertEqual(params[0],[1,2])
         self.assertEqual(frame.row_col.GetValue(),'1,2')
-        self.assertEqual(frame._sync_video_count_per_action(),6)
+        self.assertEqual(frame.session.configure_video_page_size(frame._settings_values(), frame.magnifier.Value),6)
         for value in ('0,1','-1,2','2,-1','-2,-2'):
             frame.row_col.ChangeValue(value)
-            self.assertFalse(frame.set_img_layout())
-            self.assertIsNone(frame._sync_video_count_per_action())
+            self.assertFalse(self._preview_test_layout(frame))
+            self.assertIsNone(frame.session.configure_video_page_size(frame._settings_values(), frame.magnifier.Value))
 
     def test_refresh_with_invalid_row_col_keeps_previous_layout_and_does_not_schedule_display(self):
-        frame=self.frame;frame._commit_video_settings();self.warm_current_window()
-        previous=frame.ImgManager.layout_params
+        frame=self.frame;frame.commit_test_playback_settings();self.warm_current_window()
+        previous=frame.session.manager.layout_params
         frame.row_col.ChangeValue('-1,2')
-        with patch.object(frame.video_manager,'update_cache') as cache,patch.object(frame,'show_img') as display:
+        with patch.object(frame.session.video_pipeline,'update_cache') as cache,patch.object(frame,'show_img') as display:
             frame.refresh(None)
         cache.assert_not_called();display.assert_not_called()
-        self.assertIs(frame.ImgManager.layout_params,previous)
+        self.assertIs(frame.session.manager.layout_params,previous)
         self.assertIn('row_col',frame.main_status_bar.GetStatusText(2))
 
     def test_auto_row_col_renders_all_input_modes_orders_and_algorithm_layouts(self):
-        frame=self.frame;cfg=frame.shared_config
+        frame=self.frame;cfg=frame.session.cfg
         video_paths=list(cfg.video_path);real_paths=list(cfg.real_video_path)
         folders=[Path('auto-layout-images')/name for name in ('a','b')]
         for folder in folders:
@@ -3641,28 +4238,28 @@ class VideoGuiAsyncTests(unittest.TestCase):
                                 cfg.video_fps_list=[10.]*count;cfg.video_num_list=[3]*count
                                 # Real selection recreates directories removed when a source retires.
                                 for directory in cfg.video_path:Path(directory).mkdir(parents=True,exist_ok=True)
-                                frame.ImgManager.init(video_paths[0] if mode==0 else video_paths,
+                                frame.session.manager.init(video_paths[0] if mode==0 else video_paths,
                                     type=2 if mode==0 else 1,parallel_to_sequential=serial,
                                     video_mode=True,video_fps_list=cfg.video_fps_list,video_num_list=cfg.video_num_list)
                             else:
                                 kind=(2,0,1,3)[mode]
                                 target=(str(folders[0]),str(folders[0].parent),list(map(str,folders)),str(listing))[mode]
-                                frame.ImgManager.init(target,type=kind,parallel_to_sequential=serial and kind in (0,1))
-                            expected=frame.ImgManager.layout_advice()
+                                frame.session.manager.init(target,type=kind,parallel_to_sequential=serial and kind in (0,1))
+                            expected=frame.session.manager.layout_advice()
                             frame.refresh(None)
                             if video:self.pump_until(self.video_page_ready)
-                            else:self.pump_until(lambda:frame.image_pipeline.displayed_key is not None)
+                            else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None)
                             self.assertEqual(frame.row_col.GetValue(),','.join(map(str,expected)))
-                            self.assertEqual(frame.ImgManager.layout_params[0],expected)
+                            self.assertEqual(frame.session.manager.layout_params[0],expected)
                             self.assertGreater(cfg.count_per_action,0)
-                            self.assertGreater(frame.ImgManager.img.width,0)
-                            self.assertGreater(frame.ImgManager.img.height,0)
-                            self.assertEqual(frame._status_display_batch,0)
+                            self.assertGreater(frame.session.manager.img.width,0)
+                            self.assertGreater(frame.session.manager.img.height,0)
+                            self.assertEqual(frame.session.presented_batch,0)
                             if video:
-                                self.pump_until(lambda:not frame.video_manager.cache_update_pending()
-                                    and not frame.video_manager._pending_extract
-                                    and not frame.video_manager._window_stitches)
-                                maintenance=frame.video_manager._cleanup_future
+                                self.pump_until(lambda:not frame.session.video_pipeline.cache_update_pending()
+                                    and not frame.session.video_pipeline._pending_extract
+                                    and not frame.session.video_pipeline._window_stitches)
+                                maintenance=frame.session.video_pipeline._cleanup_future
                                 if maintenance is not None:maintenance.result(timeout=5)
                             cases+=1
         self.assertEqual(cases,96)
@@ -3676,22 +4273,90 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 control.ChangeValue(text)
                 try:
                     with patch.object(frame,'SetStatusText_') as status:
-                        self.assertFalse(frame.set_img_layout())
+                        frame.refresh(None)
                         self.assertIn(name,status.call_args.args[0][2])
                 finally:control.ChangeValue(original)
 
     def test_failed_snapshot_initialization_does_not_index_short_layout(self):
-        frame=self.frame;vm=frame.video_manager
+        frame=self.frame;vm=frame.session.video_pipeline
         for values in ([],[None]*33,[None]*41):
-            frame.ImgManager.layout_params=values
-            with patch.object(frame,'show_img_init',return_value=None), \
-                    patch.object(vm,'_enqueue_cache_config') as enqueue:
+            frame.session.manager.layout_params=values
+            with patch.object(vm, '_enqueue_cache_config') as enqueue:
                 vm.update_cache()
                 enqueue.assert_not_called()
                 self.assertIsNone(vm._render_snapshot)
 
+    def test_native_open_probes_on_worker_without_blocking_wx_events(self):
+        from threading import Event
+        frame = self.frame
+        self.warm_current_window()
+        previous = frame.session.video_pipeline
+        source = Path('new-source.mp4').absolute()
+        shutil.copyfile('sample.mp4', source)
+        started, release = Event(), Event()
+        prepare = frame.session._prepare_input
+        retiring, finish_retiring = Event(), Event()
+        shutdown = previous.shutdown
+
+        def delayed_shutdown(*args, **kwargs):
+            retiring.set()
+            if not finish_retiring.wait(10):
+                raise RuntimeError('Timed out waiting for retirement')
+            return shutdown(*args, **kwargs)
+
+        def delayed_prepare(*args):
+            started.set()
+            if not release.wait(10):
+                raise RuntimeError('Timed out waiting for probe test')
+            return prepare(*args)
+
+        with patch.object(frame.session, '_prepare_input', side_effect=delayed_prepare), \
+                patch.object(previous, 'shutdown', side_effect=delayed_shutdown), \
+                patch.object(wx, 'FileDialog') as dialog:
+            dialog.return_value.ShowModal.return_value = wx.ID_OK
+            dialog.return_value.GetPath.return_value = str(source)
+            self.assertTrue(frame.one_dir_mul_img(Mock()))
+            try:
+                self.assertTrue(started.wait(3))
+                callback = Mock()
+                wx.CallAfter(callback)
+                self.pump_until(lambda: callback.called)
+                self.assertIs(frame.session.video_pipeline, previous)
+            finally:
+                release.set()
+            try:
+                self.assertTrue(retiring.wait(4))
+                callback.reset_mock()
+                wx.CallAfter(callback)
+                self.pump_until(lambda: callback.called)
+                self.assertIs(frame.session.video_pipeline, previous)
+            finally:
+                finish_retiring.set()
+            self.pump_until(lambda: frame.session.video_pipeline is not previous and self.video_page_ready())
+        self.assertEqual(frame.session.cfg.real_video_path, [str(source)])
+
+    def test_video_mode_checkbox_keeps_loaded_video_until_new_input(self):
+        self.warm_current_window()
+        frame = self.frame
+        cfg = frame.session.cfg
+        manager = frame.session.video_pipeline
+        paths = list(cfg.real_video_path)
+        frame.video_mode.SetValue(False)
+        frame.on_enable_video_mode(None)
+        self.assertFalse(frame.session.input_video_mode)
+        self.assertTrue(cfg.video_mode)
+        self.assertEqual(cfg.real_video_path, paths)
+        self.assertIs(frame.session.video_pipeline, manager)
+        self.assertIn('select an image input', frame.main_status_bar.GetStatusText(2))
+        self.assertFalse(frame.move_file.IsEnabled())
+        with patch.object(wx, 'DirDialog') as dialog:
+            dialog.return_value.ShowModal.return_value = wx.ID_CANCEL
+            self.assertFalse(frame.one_dir_mul_img(None))
+        self.assertEqual(cfg.real_video_path, paths)
+        self.assertIs(frame.session.video_pipeline, manager)
+
     def test_video_mode_rejects_image_directory_and_preserves_current_input_and_error(self):
-        self.warm_current_window();frame=self.frame;cfg=frame.shared_config
+        self.warm_current_window();frame=self.frame;cfg=frame.session.cfg
         folder=Path('image-only').absolute();folder.mkdir();Image.new('RGB',(16,12),'red').save(folder/'frame.png')
         before=(list(cfg.real_video_path),list(cfg.video_num_list),list(cfg.video_path),cfg.batch_idx)
         output=frame.main_status_bar.GetStatusText(3)
@@ -3714,72 +4379,75 @@ class VideoGuiAsyncTests(unittest.TestCase):
             frame.open_all_img(None)
         self.pump_until(self.video_page_ready)
         self.assertNotIn('error',frame.main_status_bar.GetStatusText(0).lower())
-        self.assertIsNone(frame._input_feedback)
+        self.assertIsNone(frame.session.input_feedback)
+
+    def open_manual_selector(self, *, video):
+        from mulimgviewer.desktop.path_select import PathSelectFrame
+
+        frame = self.frame
+        frame.session.set_input_video_mode(video)
+        frame.one_dir_mul_dir_manual(None)
+        return next(child for child in frame.GetChildren() if isinstance(child, PathSelectFrame))
 
     def test_manual_image_selector_applies_ordered_folders_and_renders(self):
-        from mulimgviewer.src.path_select import PathSelectFrame,on_video_mode_change,_PATH_SELECT_STATE
-        frame=self.frame
-        previous=dict(_PATH_SELECT_STATE)
-        self.addCleanup(_PATH_SELECT_STATE.update,previous)
-        on_video_mode_change(False)
-        frame.shared_config.video_mode=False
-        paths=[]
-        for name,color in (('second','blue'),('first','red')):
-            folder=Path(name).absolute();folder.mkdir()
-            Image.new('RGB',(80,48),color).save(folder/'image.png')
+        frame = self.frame
+        paths = []
+        for name, color in (('second', 'blue'), ('first', 'red')):
+            folder = Path(name).absolute()
+            folder.mkdir()
+            Image.new('RGB', (80, 48), color).save(folder / 'image.png')
             paths.append(str(folder))
-        def apply_selection(kind,input_path=None):
-            return frame._open_image_input(input_path,1)
-        selector=PathSelectFrame(frame,apply_selection,lambda:0)
+        selector = self.open_manual_selector(video=False)
         selector.refresh_txt(paths)
-        self.assertTrue(selector._finalize_and_return())
-        self.pump_until(lambda:frame.image_pipeline.displayed_key is not None)
-        self.assertEqual(frame.ImgManager.input_path,paths)
-        self.assertEqual(frame.choice_input_mode.GetSelection(),2)
-        self.assertFalse(frame.ImgManager.video_mode)
+        selector.on_apply(None)
+        self.pump_until(lambda:frame.IsEnabled() and frame.session.image_pipeline.displayed_key is not None)
+        self.assertEqual(frame.session.manager.input_path, paths)
+        self.assertEqual(frame.choice_input_mode.GetSelection(), 2)
+        self.assertFalse(frame.session.manager.video_mode)
+        selector = self.open_manual_selector(video=True)
+        self.assertEqual(selector._paths(), [])
+        selector.on_cancel(None)
+        self.pump_until(frame.IsEnabled)
+        self.assertEqual(frame.session.manager.input_path, paths)
+        self.assertIn('Input selection cancelled', frame.main_status_bar.GetStatusText(2))
+        selector = self.open_manual_selector(video=False)
+        self.assertEqual(selector._paths(), paths)
+        selector.on_cancel(None)
 
     def test_manual_video_selector_applies_ordered_paths_and_renders(self):
-        from mulimgviewer.src.path_select import PathSelectFrame,on_video_mode_change,_PATH_SELECT_STATE
-        frame=self.frame;cfg=frame.shared_config
-        previous=_PATH_SELECT_STATE['video_mode']
-        self.addCleanup(on_video_mode_change,previous)
-        on_video_mode_change(True)
-        paths=[]
-        for name in ('second.mp4','first.mp4'):
-            shutil.copyfile('sample.mp4',name);paths.append(str(Path(name).absolute()))
-        selector=PathSelectFrame(frame,lambda *args,**kwargs:None,lambda:0,video_manager=frame.video_manager)
-        selector.set_video_manager(frame.video_manager,cfg)
+        frame = self.frame
+        paths = []
+        for name in ('second.mp4', 'first.mp4'):
+            shutil.copyfile('sample.mp4', name)
+            paths.append(str(Path(name).absolute()))
+        selector = self.open_manual_selector(video=True)
         selector.refresh_txt(paths)
-        self.assertTrue(selector._finalize_and_return())
-        self.pump_until(self.video_page_ready)
-        self.assertEqual(cfg.real_video_path,paths)
-        self.assertEqual(len(cfg.video_path),2)
+        selector.on_apply(None)
+        self.pump_until(lambda:frame.IsEnabled() and self.video_page_ready())
+        self.assertEqual(frame.session.cfg.real_video_path, paths)
+        self.assertEqual(len(frame.session.cfg.video_path), 2)
 
     def test_manual_video_mode_rejects_image_directory_without_replacing_video_paths(self):
-        from mulimgviewer.src.path_select import PathSelectFrame,on_video_mode_change,_PATH_SELECT_STATE
-        frame=self.frame;cfg=frame.shared_config
-        before=list(cfg.real_video_path)
-        directory=Path('manual-images').absolute();directory.mkdir()
-        Image.new('RGB',(16,12),'red').save(directory/'image.png')
-        previous=_PATH_SELECT_STATE['video_mode']
-        self.addCleanup(on_video_mode_change,previous)
-        on_video_mode_change(True)
-        selector=PathSelectFrame(frame,lambda *args,**kwargs:None,lambda:0,video_manager=frame.video_manager)
-        selector.set_video_manager(frame.video_manager,cfg)
+        frame = self.frame
+        before = list(frame.session.cfg.real_video_path)
+        directory = Path('manual-images').absolute()
+        directory.mkdir()
+        Image.new('RGB', (16, 12), 'red').save(directory / 'image.png')
+        selector = self.open_manual_selector(video=True)
         selector.paths_text.SetValue(str(directory))
-        self.assertFalse(selector._finalize_and_return())
-        self.app.Yield(True)
-        self.assertFalse(selector.IsBeingDeleted())
-        selector.Destroy()
-        self.assertEqual(cfg.real_video_path,before)
-        self.assertIn('Input error',frame.main_status_bar.GetStatusText(0))
-        self.assertIn('Not a supported video file',frame.main_status_bar.GetStatusText(2))
+        selector.on_apply(None)
+        self.pump_until(selector.IsEnabled)
+        self.assertEqual(frame.session.cfg.real_video_path, before)
+        self.assertIn('Input error', frame.main_status_bar.GetStatusText(0))
+        self.assertIn('Not a supported video file', frame.main_status_bar.GetStatusText(2))
+        self.assertIn('Not a supported video file', selector.source_hint.GetLabel())
+        selector.on_cancel(None)
 
     def test_image_open_reports_empty_and_corrupt_inputs_then_recovers(self):
         self._use_image_input();frame=self.frame
         frame.show_img()
-        self.pump_until(lambda:frame.image_pipeline.displayed_key is not None)
-        before=frame.ImgManager.input_path
+        self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None)
+        before=frame.session.manager.input_path
         output=frame.main_status_bar.GetStatusText(3)
         empty=Path('empty-images').absolute();empty.mkdir()
         for mode in (0,1):
@@ -3790,7 +4458,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 frame.open_all_img(None)
             self.assertIn('Input error',frame.main_status_bar.GetStatusText(0))
             self.assertIn('image',frame.main_status_bar.GetStatusText(2).lower())
-            self.assertEqual(frame.ImgManager.input_path,before)
+            self.assertEqual(frame.session.manager.input_path,before)
         broken=Path('broken-images').absolute();broken.mkdir();(broken/'invalid.png').write_bytes(b'not an image')
         frame.choice_input_mode.SetSelection(0)
         with patch.object(wx,'DirDialog') as dialog:
@@ -3804,38 +4472,40 @@ class VideoGuiAsyncTests(unittest.TestCase):
             dialog.return_value.ShowModal.return_value=wx.ID_OK
             dialog.return_value.GetPath.return_value=str(Path('images/a').absolute())
             frame.open_all_img(None)
-        self.pump_until(lambda:frame.image_pipeline.displayed_key is not None and frame._status_display_batch==0)
-        self.assertIsNone(frame._input_feedback)
+        self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None and frame.session.presented_batch==0)
+        self.assertIsNone(frame.session.input_feedback)
         self.assertNotIn('error',frame.main_status_bar.GetStatusText(0).lower())
 
     def test_manual_image_callback_reports_invalid_directory_and_can_load_valid_images(self):
-        from types import SimpleNamespace
-        from mulimgviewer.__main__ import MainAPP
-        self._use_image_input();frame=self.frame
-        empty=Path('manual-empty').absolute();empty.mkdir()
-        app=SimpleNamespace(frame=[frame,Mock()],_last_manual_paths=[],
-            _normalize_paths=lambda paths:list(paths or []),SetTopWindow=Mock())
-        MainAPP.UpdateUI(app,0,input_path=[str(empty)],parallel_to_sequential=False)
-        self.assertIn('Input error',frame.main_status_bar.GetStatusText(0))
-        self.assertIn('No supported image files',frame.main_status_bar.GetStatusText(2))
-        app.SetTopWindow.assert_called_with(frame)
-        MainAPP.UpdateUI(app,0,input_path=[str(Path('images/a').absolute())],parallel_to_sequential=False)
-        self.pump_until(lambda:frame.image_pipeline.displayed_key is not None and frame._status_display_batch==0)
-        self.assertIsNone(frame._input_feedback)
-        self.assertEqual(frame.choice_input_mode.GetSelection(),2)
+        self._use_image_input()
+        frame = self.frame
+        empty = Path('manual-empty').absolute()
+        empty.mkdir()
+        selector = self.open_manual_selector(video=False)
+        selector.refresh_txt([str(empty)])
+        selector.on_apply(None)
+        self.pump_until(selector.IsEnabled)
+        self.assertIn('Input error', frame.main_status_bar.GetStatusText(0))
+        self.assertIn('No supported image files', frame.main_status_bar.GetStatusText(2))
+        selector.refresh_txt([str(Path('images/a').absolute())])
+        selector.on_apply(None)
+        self.pump_until(lambda:frame.IsEnabled() and frame.session.image_pipeline.displayed_key is not None
+                        and frame.session.presented_batch == 0)
+        self.assertIsNone(frame.session.input_feedback)
+        self.assertEqual(frame.choice_input_mode.GetSelection(), 2)
 
     def test_open_button_reports_unexpected_load_exception_in_input_status(self):
-        frame=self.frame;before=frame.shared_config.batch_idx
+        frame=self.frame;before=frame.session.cfg.batch_idx
         frame.choice_input_mode.SetSelection(0)
         with patch.object(frame,'one_dir_mul_img',side_effect=OSError('test unreadable input')):
             self.assertFalse(frame.open_all_img(None))
-        self.assertEqual(frame.shared_config.batch_idx,before)
+        self.assertEqual(frame.session.cfg.batch_idx,before)
         self.assertIn('Input error',frame.main_status_bar.GetStatusText(0))
         self.assertIn('test unreadable input',frame.main_status_bar.GetStatusText(2))
 
     def test_image_directory_can_open_after_initial_cancellation(self):
-        self.frame.shared_config.video_mode = False
-        self.frame.ImgManager = ImgManager()
+        self.frame.session.cfg.video_mode = False
+        self.frame.session.manager = self.frame.session.backend.manager = ImgManager()
         directory = Path('images').resolve()
         directory.mkdir()
         Image.new('RGB', (32, 32), 'red').save(directory / 'frame.png')
@@ -3846,10 +4516,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 dialog.return_value.ShowModal.return_value = wx.ID_OK
                 dialog.return_value.GetPath.return_value = str(directory)
                 self.frame.one_dir_mul_img(None)
-            self.assertEqual(self.frame.ImgManager.type, 2)
-            self.assertGreater(self.frame.ImgManager.img_num, 0)
+            self.assertEqual(self.frame.session.manager.type, 2)
+            self.assertGreater(self.frame.session.manager.img_num, 0)
         finally:
-            self.frame._shutdown_image_stitch_executor()
+            self.frame.session.invalidate_render_cache(video=False)
 
 
 if __name__ == '__main__':

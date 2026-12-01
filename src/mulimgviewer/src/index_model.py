@@ -1,23 +1,19 @@
-"""Image and video index data, the index window, and Excel export."""
+"""Visual index, page and source catalogues and spreadsheet export."""
 import os
 import re
 import tempfile
-import threading
-import weakref
-import wx
 from bisect import bisect_right
-from concurrent.futures import CancelledError, ThreadPoolExecutor
+from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
-from itertools import chain
+from itertools import chain, islice
 from pathlib import Path
 from types import SimpleNamespace
-
-from ..gui.index_table_gui import IndexTableGui
 from .data import loaded_input_mode
 from .image_encoding import manager_cache_format
 from .status_bar import key
+from .utils import local_file_destination, publish_local_file
 from .video_source import frame_filename, page_count, page_segments
 
 
@@ -36,6 +32,19 @@ def visual_cells(outer, inner, vertical=(False,False)):
             group=ox*rows+oy if vertical[0] else oy*cols+ox
             item=ix*subrows+iy if vertical[1] else iy*subcols+ix
             yield y+1,x+1,group*(subrows*subcols)+item
+
+
+INDEX_CACHE_PROBE_LIMIT = 80
+INDEX_CACHE_PROBE_INTERVAL_MS = 500
+INDEX_COPY_ERROR = "Could not copy the path. Select it in the details field to copy manually."
+
+
+def index_cache_present(path):
+    """A frame may have been evicted between listing and probing it."""
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
 
 
 class VisualCatalogMixin:
@@ -322,6 +331,36 @@ class IndexCatalog(VisualCatalogMixin):
         folder, local, path = self._image(row)
         return row//self.size if self.linear else local//self.size
 
+    def jump_location(self, view, index):
+        """Map a row in any index view to its page and visible cell rank."""
+        page = self.target(view, index)
+        first = self.visual_page_start(page)
+        if view == 2:
+            return page, index - first
+        if view == 0:
+            field = 'video' if self.video else 'offset'
+            for candidate in range(first, self.visual_page_start(page + 1)):
+                if self.visual_entry(candidate).get(field) == index:
+                    return page, candidate - first
+        return page, 0
+
+    def locate_visual_row(self, page, rank):
+        if not self.pages:
+            return None
+        page = max(0, min(page, self.pages - 1))
+        first, last = self.visual_page_start(page), self.visual_page_start(page + 1)
+        if first == last:
+            return None
+        return first + rank if 0 <= rank < last - first else first
+
+    @staticmethod
+    def search_view(text, view):
+        return 2 if text.strip().casefold().startswith('id:') else view
+
+    def summary_fields(self):
+        return dict(mode='Video' if self.video else 'Image', input=self.input_mode,
+                    pages=self.pages, sources=self.sources, items=self.visual_total)
+
     def search(self, text, view, stop, limit=10000):
         if view == 2:return self.visual_search(text,stop,limit)
         text = text.strip().casefold()
@@ -434,6 +473,56 @@ def view_row(model, view, index, raw=None):
     return tuple(result)
 
 
+def index_cache_status(virtual, state, *, unchecked='Checking...'):
+    """Describe a known or unknown file check for the index and workbook."""
+    if state is None:
+        return unchecked
+    if virtual:
+        return 'Cached' if state else 'Virtual / not cached'
+    return 'Exists' if state else 'Missing'
+
+
+def index_display_cells(model, view, index, cache_state=None, *, translate=None):
+    values = list(view_row(model, view, index))
+    if view == 2:
+        entry = model.visual_entry(index)
+        status = index_cache_status(model.video or entry.get('processed'), cache_state)
+        values[-1] = translate(status) if translate else status
+    return values
+
+
+def index_display_entry(model, view, index, cache_state=None, *, translate=None, include_cells=True):
+    """Return the same row detail and clipboard targets for every viewer."""
+    translate = translate or (lambda text: text)
+    entry = dict(source='', path='', page=model.target(view, index))
+    if view == 2:
+        entry = model.visual_entry(index)
+        status = index_cache_status(model.video or entry.get('processed'), cache_state)
+        details = [
+            f'ID {entry["id"]} | {translate("Page")} {entry["page"]+1} | '
+            f'{translate("Row")} {entry["row"]}, {translate("Col")} {entry["column"]} | {translate(status)}',
+            f'{translate("Original source")}: {entry["source"]}',
+            f'{translate("Image / frame path")}: {entry["path"]}',
+        ]
+        if entry.get('algorithm'):
+            for label, key in (('Algorithm', 'algorithm'), ('Algorithm path', 'algorithm_path'),
+                               ('Raw image / frame path', 'raw_path')):
+                details.append(f'{translate(label)}: {entry.get(key, "")}')
+        cells = index_display_cells(model, view, index, cache_state, translate=translate) if include_cells else None
+    else:
+        if view == 0:
+            original = str(Path(model.paths[index]).absolute()) if model.video else str(model._image(index)[2])
+            entry.update(source=original, path='' if model.video else original)
+        values = view_row(model, view, index)
+        details = [f'{translate(column.label)}: {value}'
+                   for column, value in zip(view_columns(view, model.video), values)]
+        cells = values if include_cells else None
+    entry['details'] = '\n'.join(details)
+    if cells is not None:
+        entry['cells'] = cells
+    return entry
+
+
 def export_filename(view, video):
     return ('video' if video else 'image') + '_index_' + ('sources','pages','visual_items')[view] + '.xlsx'
 
@@ -455,7 +544,12 @@ def _text_parts(value):
         start = end
 
 
-def write_index_xlsx(path, model, view, cancelled=lambda:False, cache_states=None, sheet_rows=EXCEL_ROWS):
+def index_export_path(directory, name):
+    return local_file_destination(directory, name, '.xlsx', 'Use the .xlsx extension for Excel export')
+
+
+def write_index_xlsx(path, model, view, cancelled=lambda:False, cache_states=None,
+                     sheet_rows=EXCEL_ROWS, *, overwrite=True):
     try:
         from xlsxwriter import Workbook
     except ImportError as error:
@@ -463,8 +557,39 @@ def write_index_xlsx(path, model, view, cancelled=lambda:False, cache_states=Non
     if not 2 <= sheet_rows <= EXCEL_ROWS:
         raise ValueError('Invalid Excel worksheet row limit')
     path = Path(path)
+    if path.suffix.lower() != '.xlsx':
+        raise ValueError('Use the .xlsx extension for Excel export')
+    if not overwrite and path.exists():
+        raise FileExistsError(path)
     columns = view_columns(view,model.video)
-    cache_states = cache_states or {}
+
+    @lru_cache(maxsize=16)
+    def cached_files(directory):
+        # One bounded directory snapshot avoids a stat for every virtual frame.
+        try:
+            with os.scandir(directory) as entries:
+                files = list(islice(entries, 4097))
+                if len(files) > 4096:
+                    return None
+                return {file.name for file in files if file.is_file()}
+        except FileNotFoundError:
+            return set()
+        except OSError:
+            return None
+
+    def file_state(frame_path, virtual):
+        if cache_states is not None:
+            return cache_states.get(frame_path)
+        path = Path(frame_path)
+        if virtual:
+            names = cached_files(path.parent)
+            if names is not None:
+                return path.name in names
+        try:
+            return path.is_file()
+        except OSError:
+            return None
+
     total = model.rows(view)
     with tempfile.TemporaryDirectory(prefix='.index_excel_',dir=path.parent) as work:
         temporary = Path(work)/'index.xlsx'
@@ -502,10 +627,8 @@ def write_index_xlsx(path, model, view, cancelled=lambda:False, cache_states=Non
                     entry = model.visual_entry(index)
                     frame_path = entry['path']
                     cached = model.video or entry.get('processed',False)
-                    state = cache_states.get(frame_path)
-                    values[-1] = ('Not checked' if state is None else
-                                  ('Cached' if cached else 'Exists') if state else
-                                  ('Virtual / not cached' if cached else 'Missing'))
+                    state = file_state(frame_path, cached)
+                    values[-1] = index_cache_status(cached, state, unchecked='Not checked')
                 for col,value in enumerate(values):
                     if not isinstance(value,str) or len(value) < 16000:
                         continue
@@ -529,365 +652,5 @@ def write_index_xlsx(path, model, view, cancelled=lambda:False, cache_states=Non
             if sheet is not None:sheet.autofilter(0,0,max(0,row-1),len(columns)-1)
         if cancelled():
             raise CancelledError('Index export canceled')
-        os.replace(temporary,path)
+        publish_local_file(temporary, path, overwrite=overwrite)
     return total
-
-
-# Index window and user interactions
-from .localization import bind_window, tr
-
-
-class IndexTable(IndexTableGui):
-    def __init__(self, parent, catalog, out_path_str='', on_jump=None, refresh=None, auto_export=False, show=True, on_locate=None, on_jump_item=None):
-        super().__init__(parent)
-        self.catalog = catalog
-        self.out_path_str = out_path_str
-        self.on_jump, self.refresh_model = on_jump, refresh
-        self.on_locate, self.on_jump_item = on_locate, on_jump_item
-        self.locate_main_button.Enable(on_locate is not None)
-        self._closed = False
-        self._revision = 0
-        self._cache_states = {}
-        self._probe_future = None
-        self._selected_entry = None
-        self.m_search_txt.SetDescriptiveText('Name, path, page:12 or id:25')
-        self._stop = threading.Event()
-        self._search_cancel = threading.Event()
-        self._workers = ThreadPoolExecutor(2, thread_name_prefix='index-table')
-        self.id_list, self.id = [], 0
-        self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
-        self.change_view(None)
-        self.resize_controls_row(None)
-        self.Layout()
-        self._probe_timer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER,self._probe_visible,self._probe_timer)
-        self._probe_timer.Start(500)
-        bind_window(self)
-        self.Show(show)
-        if auto_export and out_path_str:
-            self._export(Path(out_path_str)/export_filename(0,catalog.video),view=0)
-
-    def change_view(self, event):
-        self._search_cancel.set()
-        self._revision += 1
-        self.id_list, self.id = [], 0
-        caption = self.view_choice.GetStringSelection()
-        self.view = next((i for i, name in enumerate(('Sources', 'Pages', 'Visual items'))
-                          if caption in (name, tr(name))), 0)
-        self.index_table.SetItemCount(0)
-        self.index_table.DeleteAllColumns()
-        for number,column in enumerate(view_columns(self.view,self.catalog.video)):
-            self.index_table.InsertColumn(number,tr(column.label),width=column.width)
-        self.index_table.get_row = self._display_row
-        self.index_table.SetItemCount(self.catalog.rows(self.view))
-        self.index_table.Refresh()
-        self._refresh_language()
-        self._selected_entry = None
-        self._selected_index = None
-        self.path_details.ChangeValue('')
-        self.copy_frame_button.Disable(); self.copy_source_button.Disable(); self.jump_button.Disable()
-        self._update_buttons()
-
-    def _refresh_language(self):
-        self.m_search_txt.SetDescriptiveText(tr('Name, path, page:12 or id:25'))
-        for n, column in enumerate(view_columns(self.view, self.catalog.video)):
-            item = self.index_table.GetColumn(n)
-            item.SetText(tr(column.label))
-            self.index_table.SetColumn(n, item)
-        mode = tr('Video' if self.catalog.video else 'Image')
-        self.summary.SetLabel(tr('{mode} | {input} | {pages} pages | {sources} source entries | {items} visual items').format(
-            mode=mode, input=tr(self.catalog.input_mode), pages=self.catalog.pages, sources=self.catalog.sources, items=self.catalog.visual_total))
-        self.match_label.SetLabel(tr('Double-click a row to go to its page; counters start at 1'))
-
-    def _update_buttons(self):
-        self.b_last_txt.Enable(bool(self.id_list) and self.id > 0)
-        self.b_next_txt.Enable(bool(self.id_list) and self.id < len(self.id_list)-1)
-
-    def search_txt(self, event):
-        if self.m_search_txt.GetValue().strip().casefold().startswith('id:') and self.view!=2:
-            self._choose_view(2)
-            self.change_view(None)
-        self._revision += 1
-        revision = self._revision
-        query = self.m_search_txt.GetValue()
-        self._search_cancel.set()
-        self._search_cancel = cancel = threading.Event()
-        model, view, stop = self.catalog, self.view, self._stop
-        self.match_label.SetLabel(tr('Searching...'))
-        ref = weakref.ref(self)
-        future = self._workers.submit(model.search, query, view, lambda: stop.is_set() or cancel.is_set())
-        def done(completed):
-            if completed.cancelled():
-                return
-            try:
-                matches, limited = completed.result()
-            except Exception:
-                matches, limited = [], False
-            def deliver():
-                owner = ref()
-                if owner is None or owner._closed or owner._revision != revision:
-                    return
-                owner.id_list, owner.id = matches, 0
-                owner._matches_limited = limited
-                owner.match_label.SetLabel(tr('{count} matches').format(count=str(len(matches))+('+' if limited else '')) if matches else tr('No matches'))
-                owner.set_pos(0)
-            wx.CallAfter(deliver)
-        future.add_done_callback(done)
-
-    def clear_search(self, event):
-        self._search_cancel.set()
-        self._revision += 1
-        self.m_search_txt.ChangeValue('')
-        self.id_list, self.id = [], 0
-        self.match_label.SetLabel(tr('Search cleared'))
-        self._update_buttons()
-
-    def set_pos(self, index):
-        if self.id_list:
-            self.id = max(0,min(index,len(self.id_list)-1))
-            row = self.id_list[self.id]
-            self.index_table.Select(row)
-            self.index_table.Focus(row)
-            self.index_table.EnsureVisible(row)
-            self.match_label.SetLabel(tr('Match {current}/{total}').format(current=self.id+1,total=len(self.id_list))
-                                     + (tr(' (first 10000)') if getattr(self,'_matches_limited',False) else ''))
-        self._update_buttons()
-
-    def next_txt(self, event):
-        self.set_pos(self.id+1)
-
-    def last_txt(self, event):
-        self.set_pos(self.id-1)
-
-    def activate_row(self, event):
-        self._jump_row(event.GetIndex())
-
-    def refresh_index(self, event):
-        if self.refresh_model:
-            self.catalog = self.refresh_model()
-        self.change_view(None)
-
-    def export_index(self, event):
-        with wx.FileDialog(self, tr('Export index'), defaultDir=self.out_path_str,
-                           defaultFile=export_filename(self.view,self.catalog.video), wildcard='Excel workbook (*.xlsx)|*.xlsx',
-                           style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as dialog:
-            if dialog.ShowModal() == wx.ID_OK:
-                self._export(Path(dialog.GetPath()))
-
-    def _export(self, path, view=None):
-        model, view, stop = self.catalog, self.view if view is None else view, self._stop
-        self.export_button.Disable()
-        self.match_label.SetLabel(tr('Exporting index...'))
-        if Path(path).suffix.lower() != '.xlsx':
-            self.export_button.Enable()
-            self.match_label.SetLabel(tr('Use the .xlsx extension for Excel export'))
-            return
-        states = dict(self._cache_states)
-        def write():
-            return write_index_xlsx(path,model,view,stop.is_set,states)
-        future = self._workers.submit(write)
-        ref = weakref.ref(self)
-        def done(completed):
-            try:
-                completed.result()
-                message = tr('Exported: {path}').format(path=path)
-            except Exception as error:
-                message = tr('Export failed: {error}').format(error=error)
-            def deliver():
-                owner = ref()
-                if owner is not None and not owner._closed:
-                    owner.export_button.Enable()
-                    owner.match_label.SetLabel(message)
-            wx.CallAfter(deliver)
-        future.add_done_callback(done)
-
-    def _on_destroy(self, event):
-        if event.GetEventObject() is self:
-            self._shutdown()
-        event.Skip()
-
-    def _shutdown(self):
-        self._closed = True
-        if hasattr(self,'_probe_timer'):self._probe_timer.Stop()
-        self._stop.set()
-        self._search_cancel.set()
-        self._workers.shutdown(wait=False,cancel_futures=True)
-
-    def close(self, event):
-        self._shutdown()
-        self.Destroy()
-
-    def _display_row(self, index):
-        values=self.catalog.row(self.view,index)
-        if self.view==2:
-            state=self._cache_states.get(values[6])
-            cached=self.catalog.video or self.catalog.visual_entry(index).get('processed',False)
-            status=('Cached' if cached else 'Exists') if state else ('Virtual / not cached' if cached else 'Missing')
-            values=values[:-1]+(tr('Checking...' if state is None else status),)
-        return tuple(str(value) for value in view_row(self.catalog,self.view,index,values))
-
-    def _probe_visible(self, event):
-        if self._closed or self.view!=2 or (self._probe_future and not self._probe_future.done()):return
-        first=max(0,self.index_table.GetTopItem())
-        last=min(self.catalog.visual_total,first+min(80,max(1,self.index_table.GetCountPerPage()+1)))
-        if last<=first:return
-        paths=[self.catalog.row(2,row)[6] for row in range(first,last)]
-        if self._selected_entry:paths.append(self._selected_entry['path'])
-        future=self._workers.submit(lambda:{path:Path(path).is_file() for path in paths})
-        self._probe_future=future; ref=weakref.ref(self)
-        def done(completed):
-            if completed.cancelled():return
-            try:states=completed.result()
-            except OSError:states={}
-            def deliver():
-                owner=ref()
-                if owner is None or owner._closed:return
-                owner._cache_states.update(states)
-                while len(owner._cache_states)>512:owner._cache_states.pop(next(iter(owner._cache_states)))
-                owner.index_table.Refresh()
-                selected=owner.index_table.GetFirstSelected()
-                if selected<0:selected=getattr(owner,'_selected_index',None)
-                if selected is not None and selected>=0:owner._select_index(selected,preserve_details=True)
-            wx.CallAfter(deliver)
-        future.add_done_callback(done)
-
-    def select_row(self, event):
-        self._select_index(event.GetIndex())
-
-    def _select_index(self, index, preserve_details=False):
-        self._selected_index=index
-        if self.view==2:
-            entry=self.catalog.visual_entry(index)
-            state=self._cache_states.get(entry['path'])
-            cached=self.catalog.video or entry.get('processed',False)
-            cache='Checking...' if state is None else ('Cached' if cached else 'Exists') if state else ('Virtual / not cached' if cached else 'Missing')
-            text=f'ID {entry["id"]} | {tr("Page")} {entry["page"]+1} | {tr("Row")} {entry["row"]}, {tr("Col")} {entry["column"]} | {tr(cache)}\n{tr("Original source")}: {entry["source"]}\n{tr("Image / frame path")}: {entry["path"]}'
-            if entry.get('algorithm'):
-                text+=f'\n{tr("Algorithm")}: {entry["algorithm"]}\n{tr("Algorithm path")}: {entry.get("algorithm_path","")}\n{tr("Raw image / frame path")}: {entry.get("raw_path",entry["path"])}'
-        elif self.view==0:
-            source=str(Path(self.catalog.paths[index]).absolute()) if self.catalog.video else self.catalog._image(index)[2]
-            entry=dict(source=source,path=source if not self.catalog.video else '',page=self.catalog.target(0,index))
-            text='\n'.join(self.catalog.row(0,index))
-        else:
-            entry=dict(source='',path='',page=index)
-            text='\n'.join(self.catalog.row(1,index))
-        self._selected_entry=entry
-        details=self.path_details
-        selection=details.GetSelection()
-        reading=preserve_details and (details.HasFocus() or selection[0]!=selection[1])
-        if details.GetValue()!=text and not reading:
-            position=details.GetInsertionPoint()
-            scroll=details.GetScrollPos(wx.VERTICAL)
-            details.ChangeValue(text)
-            if preserve_details:
-                details.SetInsertionPoint(min(position,details.GetLastPosition()))
-                details.ScrollLines(scroll-details.GetScrollPos(wx.VERTICAL))
-        self.copy_frame_button.Enable(bool(entry['path']))
-        self.copy_source_button.Enable(bool(entry['source']))
-        self.jump_button.Enable(True)
-
-    def _copy_path(self, value):
-        if value and wx.TheClipboard.Open():
-            try:wx.TheClipboard.SetData(wx.TextDataObject(value))
-            finally:wx.TheClipboard.Close()
-
-    def copy_frame_path(self,event):
-        if self._selected_entry:self._copy_path(self._selected_entry['path'])
-
-    def copy_source_path(self,event):
-        if self._selected_entry:self._copy_path(self._selected_entry['source'])
-
-    def jump_selected(self,event):
-        if self._selected_index is not None:
-            self._jump_row(self._selected_index)
-
-    def _jump_row(self, index):
-        page = self.catalog.target(self.view,index)
-        if self.on_jump_item:
-            first, last = self.catalog.visual_page_start(page), self.catalog.visual_page_start(page+1)
-            rank = index-first if self.view == 2 else 0
-            if self.view == 0:
-                for candidate in range(first,last):
-                    entry = self.catalog.visual_entry(candidate)
-                    same = entry.get('video') == index if self.catalog.video else entry.get('offset') == index
-                    if same:
-                        rank = candidate-first
-                        break
-            accepted = self.on_jump_item(page,rank,getattr(self.catalog,'context',None))
-            if accepted is False:
-                self.match_label.SetLabel(tr('Main layout/input changed. Refresh the index before jumping.'))
-        elif self.on_jump:
-            self.on_jump(page)
-
-    def locate_main_image(self,event):
-        if not self.on_locate:
-            return
-        # Refresh a potentially stale snapshot, then use the displayed main page.
-        self.refresh_index(None)
-        location = self.on_locate()
-        if not self.catalog.pages or not self.catalog.visual_total:
-            self.match_label.SetLabel(tr('No displayed image to locate'))
-            return
-        page = max(0,min(int(location['page']),self.catalog.pages-1))
-        first,last = self.catalog.visual_page_start(page), self.catalog.visual_page_start(page+1)
-        if first == last:
-            self.match_label.SetLabel(tr('No visible image on this page'))
-            return
-        rank = int(location.get('rank',0))
-        index = first+rank if 0 <= rank < last-first else first
-        self._choose_view(2)
-        self.change_view(None)
-        self.index_table.Select(index)
-        self.index_table.Focus(index)
-        self.index_table.EnsureVisible(index)
-        self._select_index(index)
-        self.match_label.SetLabel(tr('Located Visual ID {item} on page {page}').format(item=index+1,page=page+1))
-
-    def _choose_view(self, view):
-        """Resolve semantic view IDs independently of the FBP choice order."""
-        caption = ('Sources', 'Pages', 'Visual items')[view]
-        index = self.view_choice.FindString(tr(caption))
-        if index != wx.NOT_FOUND:
-            self.view_choice.SetSelection(index)
-
-    def resize_controls_row(self, event):
-        """Preserve FBP sizes, increasing minima only to fit native font/DPI."""
-        # FlexGridSizer updates rows sequentially. Do not recalculate its
-        # minima inside a child SIZE event while the parent is still laying out.
-        if event is not None:
-            event.Skip()
-            if not getattr(self, '_controls_resize_pending', False):
-                self._controls_resize_pending = True
-                wx.CallAfter(self.resize_controls_row, None)
-            return
-        self._controls_resize_pending = False
-        if getattr(self, '_closed', False) or not self:
-            return
-        panel = self.m_search_txt.GetParent()
-        if panel.GetSizer() is not None:
-            if not hasattr(panel, '_fbp_min_height'):
-                panel._fbp_min_height = panel.GetMinSize().height
-            row = panel.GetSizer().GetMinSize()
-            needs_scroll = isinstance(panel,wx.ScrolledWindow) and row.width > panel.GetClientSize().width
-            scrollbar = max(0, wx.SystemSettings.GetMetric(wx.SYS_HSCROLL_Y, panel)) if needs_scroll else 0
-            # Native control metrics can change after the first layout (font,
-            # DPI, wx version). WrapSizer's cached minimum can then be too low.
-            content=max([row.height]+[item.GetWindow().GetRect().GetBottom()+item.GetBorder()+1
-                for item in panel.GetSizer().GetChildren() if item.GetWindow() and item.IsShown()])
-            required = max(panel._fbp_min_height, content + scrollbar)
-            if panel.GetMinSize().height != required:
-                panel.SetMinSize((panel.GetMinSize().width, required))
-                self.Layout()
-            if isinstance(panel,wx.ScrolledWindow):panel.FitInside()
-        root = self.GetSizer()
-        if root is not None:
-            if not hasattr(self, '_fbp_index_min_height'):
-                self._fbp_index_min_height = self.GetMinSize().height
-            decoration = self.GetSize().height - self.GetClientSize().height
-            minimum = max(self._fbp_index_min_height, root.GetMinSize().height + decoration)
-            if self.GetMinSize().height != minimum:
-                self.SetMinSize((self.GetMinSize().width, minimum))
-                if self.GetSize().height < minimum:
-                    self.SetSize((self.GetSize().width, minimum))
-        if event is not None:
-            event.Skip()

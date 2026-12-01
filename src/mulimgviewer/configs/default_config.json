@@ -59,7 +59,8 @@
   "skip_frames": "0",
   "title_position": 1,
   "title_rename_text": "",
-  "keep_magnifer_size": false,
+  "zoom_match_aspect": false,
+  "follow_system_scale": false,
   "colourPicker_draw": [
    239,
    41,

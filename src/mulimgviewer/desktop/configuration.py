@@ -1,0 +1,421 @@
+"""Viewer configuration files, control values, and session lifecycle."""
+import json
+import wx
+from pathlib import Path
+
+from ..src.config_values import EDITOR_NAVIGATION_KEYS, hotkey_parts, normalize_hotkeys
+from ..src.config_values import CONTROL_NAMES, EDIT_MENU_ACTIONS, format_hotkey_for_menu, write_config
+from . import localization
+from ..src.config_values import CONFIGURATION_DRAFT_DELAY_MS, synchronize
+from ..src.utils import get_resource_path
+
+
+def confirm_file_replacement(parent, path):
+    message = localization.tr('Replace existing file {path}?').format(path=path)
+    with wx.MessageDialog(parent, message, style=wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION) as dialog:
+        return dialog.ShowModal() == wx.ID_YES
+
+
+def settings_controls(owner):
+    """Persist setting-panel values, excluding runtime navigation and file entry."""
+    result = {}
+    seen = set()
+    for name, control in vars(owner).items():
+        if name.startswith('_') or name == 'addfunc':
+            continue
+        if not isinstance(control, (wx.TextCtrl, wx.CheckBox, wx.Choice, wx.ColourPickerCtrl,
+                                    wx.SpinCtrl, wx.SpinCtrlDouble, wx.Slider)) or id(control) in seen:
+            continue
+        parent = control.GetParent()
+        while parent is not None and parent is not owner.scrolledWindow_set:
+            parent = parent.GetParent()
+        # Input mode lives in the toolbar but is still a persisted preference.
+        if parent is None and name != 'choice_input_mode':
+            continue
+        seen.add(id(control))
+        result[CONTROL_NAMES.get(name, name)] = control
+    return result
+
+
+def control_value(name, control):
+    if isinstance(control, wx.Choice):
+        return control.GetSelection() + (1 if name == 'power_mode' else 0)
+    if isinstance(control, wx.ColourPickerCtrl):
+        return list(control.GetColour().Get(includeAlpha=True))
+    return control.GetValue()
+
+
+def apply_value(name, control, value):
+    if isinstance(control, wx.Choice):
+        if isinstance(value, int) and not isinstance(value, bool):
+            selection = value - (1 if name == 'power_mode' else 0)
+            if 0 <= selection < control.GetCount():
+                control.SetSelection(selection)
+    elif isinstance(control, wx.ColourPickerCtrl):
+        if isinstance(value, list) and len(value) in (3, 4) and all(
+                isinstance(v, int) and 0 <= v <= 255 for v in value):
+            control.SetColour(wx.Colour(*value))
+    elif isinstance(control, wx.Slider):
+        if isinstance(value,int) and not isinstance(value,bool) and control.GetMin()<=value<=control.GetMax():
+            control.SetValue(value)
+    elif isinstance(control, wx.TextCtrl):
+        if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            control.ChangeValue(str(value))
+    elif isinstance(control, wx.CheckBox):
+        if isinstance(value, bool):
+            control.SetValue(value)
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        control.SetValue(value)
+
+
+WX_EDITOR_NAVIGATION_KEYS = {
+    getattr(wx, 'WXK_BACK' if key == 'BACKSPACE' else f'WXK_{key}') for key in EDITOR_NAVIGATION_KEYS
+}
+
+
+class ConfigurationMixin:
+    """GUI configuration lifecycle; never owns playback workers or caches."""
+
+    def _save_window_state(self):
+        try:
+            if self.IsMaximized():
+                x, y = self._normal_window_pos
+                w, h = self._normal_window_size
+                maximized = True
+            else:
+                pos = self.GetPosition()
+                size = self.GetSize()
+                x, y = pos[0], pos[1]
+                w, h = size[0], size[1]
+                maximized = False
+            state = {"x": int(x), "y": int(y), "w": int(w), "h": int(h), "maximized": maximized}
+            if self._session_profile is not None:
+                self._session_profile.update_window_state(state)
+                return
+            if self.output_config_path.exists():
+                with open(self.output_config_path, "r", encoding="utf-8") as file:
+                    data = json.load(file)
+            else:
+                data = {}
+            data["window_state"] = state
+            self._capture_sidebar_preference(data)
+            write_config(self.output_config_path, data)
+        except Exception:
+            pass
+
+
+    def _restore_window_state(self):
+        if not self.output_config_path.exists():
+            return
+        try:
+            data = self._read_session_preferences()
+            window_state = data.get("window_state")
+            if not isinstance(window_state, dict):
+                return
+            x = int(window_state["x"])
+            y = int(window_state["y"])
+            w = int(window_state["w"])
+            h = int(window_state["h"])
+            maximized = bool(window_state.get("maximized", False))
+            self.SetSize((w, h))
+            self.SetPosition((x, y))
+            self._normal_window_pos = (x, y)
+            self._normal_window_size = (w, h)
+            if maximized:
+                wx.CallAfter(self.Maximize, True)
+        except Exception:
+            pass
+
+
+    def get_default_hotkeys(self):
+        return dict(self.session.default_hotkeys)
+
+    def parse_hotkey(self, key_name):
+        binding = hotkey_parts(key_name)
+        if binding is None:
+            return None
+        names, key = binding
+        flags = {'CTRL': wx.ACCEL_CTRL, 'ALT': wx.ACCEL_ALT, 'SHIFT': wx.ACCEL_SHIFT}
+        modifiers = wx.ACCEL_NORMAL
+        for name in names:
+            modifiers |= flags[name]
+        if len(key) == 1:
+            return modifiers, ord(key)
+        if key == 'ESC':
+            return modifiers, wx.WXK_ESCAPE
+        return modifiers, getattr(wx, f'WXK_{key}')
+
+    def normalize_hotkeys(self, hotkeys):
+        return normalize_hotkeys(hotkeys, self.get_default_hotkeys())
+
+    def get_hotkey_menu_items(self):
+        return {action: (getattr(self, name), label)
+                for action, (name, label) in EDIT_MENU_ACTIONS.items()}
+
+    def update_hotkey_menu_labels(self):
+        for action, (menu_item, base_label) in self.get_hotkey_menu_items().items():
+            hotkey_text = format_hotkey_for_menu(self.hotkeys[action])
+            # Menu labels create native accelerators too. Clearing only the
+            # frame's AcceleratorTable leaves these active on some platforms.
+            parsed = self.parse_hotkey(self.hotkeys[action])
+            reserved = getattr(self, '_editing_accelerators', False) and parsed and parsed[1] in WX_EDITOR_NAVIGATION_KEYS
+            base_label = localization.tr(base_label)
+            label = base_label if reserved else f"{base_label}\t{hotkey_text}"
+            if menu_item.GetItemLabel() != label:
+                menu_item.SetItemLabel(label)
+
+    def _sync_accelerator_focus(self):
+        if getattr(self, '_is_closing', False):
+            return
+        focus = wx.Window.FindFocus()
+        editing = False
+        while focus is not None and focus is not self:
+            if isinstance(focus, (wx.TextCtrl, wx.SearchCtrl, wx.ComboBox, wx.SpinCtrl, wx.SpinCtrlDouble,
+                                  wx.Choice, wx.Slider, wx.CheckBox)):
+                editing = self.IsDescendant(focus)
+                break
+            focus = focus.GetParent()
+        self._editing_accelerators = editing
+        self.SetAcceleratorTable(self._editing_acceltbl if editing else self.acceltbl)
+        self.update_hotkey_menu_labels()
+
+
+    def apply_hotkeys(self, hotkeys):
+        hotkeys = self.normalize_hotkeys(hotkeys)
+        entries = []
+        for action, (menu_item, _) in self.get_hotkey_menu_items().items():
+            parsed = self.parse_hotkey(hotkeys[action])
+            if parsed is None:
+                continue
+            modifiers, keycode = parsed
+            entries.append((modifiers, keycode, menu_item.GetId()))
+        self.hotkeys = hotkeys
+        self.acceltbl = wx.AcceleratorTable(entries)
+        self._editing_acceltbl = wx.AcceleratorTable([
+            entry for entry in entries if entry[1] not in WX_EDITOR_NAVIGATION_KEYS])
+        self._sync_accelerator_focus()
+
+
+    def _configuration_files(self):
+        if self._session_profile is None:
+            self._configuration_directory = Path(get_resource_path('configs'))
+            self.output_config_path = self._configuration_directory / 'session_config.json'
+        return synchronize(self._configuration_directory, self._gui_config_defaults, self.get_default_hotkeys(),
+                           section_defaults=self._gui_section_defaults,
+                           initialize_session=self._session_profile is None)
+
+
+    def _configuration_store(self):
+        return self.session.configuration_store(self._configuration_directory, session_path=self.output_config_path,
+                                                profile=self._session_profile)
+
+    def _capture_configuration(self, *, role='session'):
+        self._configuration_files()
+        presentation = dict(language=localization.current_language(), hotkeys=self.hotkeys,
+                            settings_sections=self._capture_settings_sections())
+        current = self.session.capture_configuration(
+            self._configuration_store(), self._settings_values(), presentation=presentation,
+            role=role, interval_edited=getattr(self, '_interval_user_edited', False))
+        self._capture_sidebar_preference(current)
+        return current
+
+    def _save_session_configuration(self):
+        self._stop_configuration_draft_timer()
+        current = self._capture_configuration()
+        self.session.save_configuration_draft(self._configuration_store(), current)
+
+    def _bind_configuration_edits(self):
+        event_types = (
+            (wx.TextCtrl, wx.EVT_TEXT), (wx.Choice, wx.EVT_CHOICE),
+            (wx.CheckBox, wx.EVT_CHECKBOX), (wx.ColourPickerCtrl, wx.EVT_COLOURPICKER_CHANGED),
+            (wx.Slider, wx.EVT_SLIDER), (wx.SpinCtrl, wx.EVT_SPINCTRL),
+            (wx.SpinCtrlDouble, wx.EVT_SPINCTRLDOUBLE),
+        )
+        for control in self._config_controls.values():
+            for control_type, event_type in event_types:
+                if isinstance(control, control_type):
+                    control.Bind(event_type, self._schedule_configuration_draft)
+                    break
+        self.Bind(wx.EVT_WINDOW_DESTROY, self._configuration_window_destroyed)
+
+    def _schedule_configuration_draft(self, event):
+        event.Skip()
+        if self._is_closing:
+            return
+        timer = self._configuration_draft_timer
+        if timer is None:
+            self._configuration_draft_timer = wx.CallLater(
+                CONFIGURATION_DRAFT_DELAY_MS, self._autosave_configuration_draft)
+        else:
+            timer.Start(CONFIGURATION_DRAFT_DELAY_MS)
+
+    def _autosave_configuration_draft(self):
+        self._configuration_draft_timer = None
+        if not self._is_closing:
+            try:
+                with self.session.configuration_feedback():
+                    self._save_session_configuration()
+            except (OSError, ValueError, TypeError) as error:
+                self._present_command_error(error)
+
+    def _stop_configuration_draft_timer(self):
+        timer, self._configuration_draft_timer = self._configuration_draft_timer, None
+        if timer is not None:
+            timer.Stop()
+
+    def _configuration_window_destroyed(self, event):
+        if event.GetEventObject() is self:
+            self._stop_configuration_draft_timer()
+        event.Skip()
+
+
+    def save_configuration(self, event):
+        try:
+            with self.session.configuration_feedback():
+                current = self._capture_configuration(role='load')
+                self.session.save_manual_configuration(self._configuration_store(), current)
+        except (OSError, ValueError, TypeError) as error:
+            self._present_command_error(error)
+        else:
+            self.update_status_bar_for_current_page()
+
+
+    def load_configuration(self, event, config_name="userdef_config.json"):
+        role = {'userdef_config.json': 'load', 'default_config.json': 'reset',
+                'session_config.json': 'session'}.get(config_name)
+        try:
+            with self.session.configuration_feedback():
+                self._configuration_files()
+                config, playback = self.session.restore_configuration(
+                    self._configuration_store(), role or 'file', path=self._configuration_directory / config_name,
+                    defaults=self._gui_config_defaults)
+        except (OSError, ValueError, TypeError) as error:
+            self._present_command_error(error)
+            return
+        self._present_configuration(config, playback)
+
+    def _present_configuration(self, full_config, playback):
+        self._stop_configuration_draft_timer()
+        for name, control in self._config_controls.items():
+            # Reset first so invalid values cannot inherit a previous session's UI.
+            apply_value(name, control, self._gui_config_defaults[name])
+            apply_value(name, control, full_config['output'].get(name))
+        localization.set_language(full_config.get('language'))
+        self._restore_settings_sections(full_config.get('settings_sections'))
+        self._sync_title_controls()
+        self._sync_save_controls()
+        self._set_output_directory(self.output_directory.GetValue())
+        self._present_playback_settings(playback, show_applied_skip=False)
+        self._restore_sidebar_width(full_config.get('window_state', {}))
+        self.apply_hotkeys(full_config.get('hotkeys', {}))
+        if not self.session.has_source:
+            self.update_status_bar_for_current_page()
+
+
+    def reset_configuration(self, event):
+        self.load_configuration(event, config_name="default_config.json")
+
+    def import_configuration(self, event):
+        title = localization.tr('Import configuration file')
+        with wx.FileDialog(self, title, wildcard='JSON (*.json)|*.json',
+                           style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dialog:
+            while dialog.ShowModal() == wx.ID_OK:
+                try:
+                    with self.session.configuration_feedback():
+                        config, playback = self.session.restore_configuration(
+                            self._configuration_store(), 'import', path=dialog.GetPath(),
+                            defaults=self._gui_config_defaults)
+                except (OSError, ValueError, TypeError) as error:
+                    self._present_command_error(error)
+                    wx.MessageBox(str(error), title, wx.OK | wx.ICON_ERROR, self)
+                else:
+                    self._present_configuration(config, playback)
+                    return
+
+    def export_configuration(self, event):
+        title = localization.tr('Export configuration file')
+        with wx.FileDialog(self, title, defaultFile='mulimgviewer-settings.json',
+                           wildcard='JSON (*.json)|*.json', style=wx.FD_SAVE) as dialog:
+            while dialog.ShowModal() == wx.ID_OK:
+                path = dialog.GetPath()
+                try:
+                    with self.session.configuration_feedback():
+                        store = self._configuration_store()
+                        document = self._capture_configuration()
+                        try:
+                            self.session.export_configuration_file(store, path, document, overwrite=False)
+                        except FileExistsError:
+                            if not confirm_file_replacement(self, path):
+                                continue
+                            self.session.export_configuration_file(store, path, document, overwrite=True)
+                except (OSError, ValueError, TypeError) as error:
+                    self._present_command_error(error)
+                    wx.MessageBox(str(error), title, wx.OK | wx.ICON_ERROR, self)
+                else:
+                    self.update_status_bar_for_current_page()
+                    return
+
+    def show_preferences(self, event):
+        tr = localization.tr
+        with wx.Dialog(self, title=tr('Shortcuts / EXIF'), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER) as dialog:
+            layout = wx.BoxSizer(wx.VERTICAL)
+            tabs = wx.Notebook(dialog)
+            controls = {}
+            for key, title, values in (('hotkeys', 'Shortcuts', self.hotkeys),
+                                       ('exif_display', 'EXIF', self.session.exif)):
+                page = wx.ScrolledWindow(tabs)
+                page.SetScrollRate(0, self.FromDIP(12))
+                rows = wx.FlexGridSizer(cols=2, vgap=self.FromDIP(4), hgap=self.FromDIP(10))
+                rows.AddGrowableCol(1)
+                controls[key] = fields = {}
+                for name, value in values.items():
+                    label = EDIT_MENU_ACTIONS[name][1] if key == 'hotkeys' else name
+                    rows.Add(wx.StaticText(page, label=tr(label)), 0, wx.ALIGN_CENTER_VERTICAL)
+                    if key == 'hotkeys':
+                        fields[name] = wx.TextCtrl(page, value=value)
+                    else:
+                        fields[name] = wx.CheckBox(page)
+                        fields[name].SetValue(value)
+                    rows.Add(fields[name], 0, wx.EXPAND)
+                page.SetSizer(rows)
+                tabs.AddPage(page, tr(title))
+            layout.Add(tabs, 1, wx.EXPAND | wx.ALL, self.FromDIP(8))
+            buttons = dialog.CreateSeparatedButtonSizer(wx.OK | wx.CANCEL)
+            dialog.FindWindow(wx.ID_OK).SetLabel(tr('Apply'))
+            dialog.FindWindow(wx.ID_CANCEL).SetLabel(tr('Close'))
+            layout.Add(buttons, 0, wx.EXPAND | wx.ALL, self.FromDIP(8))
+            dialog.SetSizer(layout)
+            dialog.SetClientSize(self.FromDIP(wx.Size(420, 420)))
+            dialog.CentreOnParent()
+            if dialog.ShowModal() == wx.ID_OK:
+                changes = {section: {name: widget.GetValue() for name, widget in fields.items()}
+                           for section, fields in controls.items()}
+                self.apply_hotkeys(self.session.update_preferences(changes, self.hotkeys, self.get_default_hotkeys()))
+                self._save_session_configuration()
+
+
+    def _initialize_configuration_paths(self, profile):
+        self._configuration_draft_timer = None
+        self._configuration_directory = Path(get_resource_path('configs'))
+        self._session_profile = profile
+        self.output_config_path = profile.path if profile is not None else self._configuration_directory / 'session_config.json'
+
+    def _initialize_hotkeys(self):
+        self.hotkeys = self.get_default_hotkeys()
+        try:
+            self.hotkeys = self.normalize_hotkeys(self._read_session_preferences().get("hotkeys", {}))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        self.apply_hotkeys(self.hotkeys)
+
+    def _read_session_preferences(self):
+        if self._session_profile is not None:
+            return self._session_profile.read()
+        return json.loads(self.output_config_path.read_text(encoding='utf-8'))
+
+    def _capture_configuration_defaults(self):
+        # Capture pristine GUI values before loading the saved session.
+        self._gui_section_defaults = self._capture_settings_sections()
+        self._config_controls = settings_controls(self)
+        self._gui_config_defaults = {name: control_value(name, control)
+                                     for name, control in self._config_controls.items()}

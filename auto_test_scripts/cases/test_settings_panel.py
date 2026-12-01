@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
 import wx
-from mulimgviewer.src.settings_panel import SettingsSection
+from mulimgviewer.desktop.settings_panel import SettingsSection
 from PIL import Image
 import test_configuration as configuration_fixtures
 import test_export_modes as export_fixtures
@@ -22,6 +22,20 @@ class SettingsPanelTests(unittest.TestCase):
 
     def tearDown(self):self.fixture.tearDown()
 
+    def test_output_directory_keeps_spaces_while_typing_and_commits_on_return(self):
+        frame = self.frame
+        prefix = str(self.fixture.directory / 'folder')
+        frame.output_directory.SetValue(prefix + ' ')
+        self.assertEqual(frame.output_directory.GetValue(), prefix + ' ')
+        self.assertEqual(frame.out_path_str, prefix)
+        self.assertEqual(frame.session.export_feedback(str)['text'], 'Output: not set')
+        directory = self.fixture.directory / 'folder with spaces'
+        directory.mkdir()
+        frame.output_directory.SetValue(str(directory))
+        frame._commit_output_directory(None)
+        self.assertIn(str(directory), frame.session.export_feedback(str)['text'])
+        self.assertIn(str(directory), frame.main_status_bar.GetStatusText(3))
+
     def test_reset_defaults_match_fbp_with_only_common_groups_expanded(self):
         f=self.frame
         expanded={'input_settings_pane','performance_settings_pane','layout_settings_pane'}
@@ -34,7 +48,7 @@ class SettingsPanelTests(unittest.TestCase):
         self.assertEqual(restarted._capture_settings_sections(),expected)
 
     def test_updated_fbp_fold_defaults_do_not_overwrite_user_or_session_preferences(self):
-        from mulimgviewer.src.configuration import write_config
+        from mulimgviewer.src.config_values import write_config
         f=self.frame;defaults=f._gui_section_defaults.copy()
         for name in ('default_config.json','userdef_config.json','session_config.json'):
             data=self.fixture.read(name)
@@ -49,7 +63,7 @@ class SettingsPanelTests(unittest.TestCase):
         self.assertTrue(all(not value for value in self.fixture.read()['settings_sections'].values()))
 
     def test_new_gui_group_and_nested_option_are_synced_without_losing_old_values(self):
-        from mulimgviewer.gui.main_gui import MulimgViewerGui
+        from mulimgviewer.desktop.main_gui import MulimgViewerGui
         f=self.frame;f.input_settings_pane.Collapse(True)
         f.save_configuration(None);f._save_session_configuration()
         original=MulimgViewerGui.__init__
@@ -104,7 +118,7 @@ class SettingsPanelTests(unittest.TestCase):
 
     def test_settings_action_buttons_fold_without_refresh_and_preserve_values(self):
         f=self.frame;f.interval.ChangeValue('0.25')
-        with patch.object(f,'refresh') as refresh,patch.object(f,'show_img_init') as render:
+        with patch.object(f,'refresh') as refresh,patch.object(f.session,'refresh_settings') as render:
             for button,collapsed in ((f.settings_collapse_button,True),(f.settings_expand_button,False)):
                 event=wx.CommandEvent(wx.wxEVT_BUTTON,button.GetId());event.SetEventObject(button)
                 button.GetEventHandler().ProcessEvent(event)
@@ -127,16 +141,16 @@ class SettingsPanelTests(unittest.TestCase):
             refresh.assert_not_called()
 
     def test_invalid_cache_edit_is_explained_before_refresh_without_changing_budget(self):
-        f=self.frame;before=f.shared_config.cache_num
+        f=self.frame;before=f.session.cfg.cache_num
         f.cache_frames.ChangeValue('0.5')
         event=wx.FocusEvent(wx.wxEVT_KILL_FOCUS,f.cache_frames.GetId());event.SetEventObject(f.cache_frames)
         f._on_cache_field_blur(event)
         self.assertIn('whole number',f.cache_frames.GetToolTip().GetTip())
-        self.assertEqual(f.shared_config.cache_num,before)
+        self.assertEqual(f.session.cfg.cache_num,before)
         self.assertEqual(f.cache_frames.GetValue(),'0.5')
         f.cache_frames.ChangeValue('3');f._on_cache_field_blur(event)
         self.assertEqual(f.cache_frames.GetBackgroundColour(),f.cache_frames._cache_input_background)
-        self.assertEqual(f.shared_config.cache_num,before)
+        self.assertEqual(f.session.cfg.cache_num,before)
 
     def test_save_content_labels_are_readable_and_keep_existing_indices(self):
         f=self.frame
@@ -168,7 +182,7 @@ class SettingsPanelTests(unittest.TestCase):
     def test_collapse_reflows_only_settings_without_applying_parameters(self):
         frame=self.frame;frame._layout_settings_sections()
         size=tuple(frame.Size);before=frame.scrolledWindow_set.VirtualSize.height
-        with patch.object(frame,'refresh') as refresh,patch.object(frame,'show_img_init') as apply:
+        with patch.object(frame,'refresh') as refresh,patch.object(frame.session,'refresh_settings') as apply:
             frame.layout_settings_pane.Collapse(True);frame._layout_settings_sections()
             self.assertLess(frame.scrolledWindow_set.VirtualSize.height,before)
             self.assertEqual(tuple(frame.Size),size)
@@ -201,7 +215,7 @@ class SettingsPanelTests(unittest.TestCase):
         self.assertGreater(f.gap.Size.width,220)
 
     def test_removed_wrapper_panel_supports_startup_configuration_and_hide_restore(self):
-        from mulimgviewer.src.configuration import settings_controls
+        from mulimgviewer.desktop.configuration import settings_controls
         f=self.frame
         self.assertFalse(hasattr(f,'m_panel4'))
         controls=settings_controls(f)
@@ -219,7 +233,7 @@ class SettingsPanelTests(unittest.TestCase):
         self.assertEqual(f.hidden_flag,0)
 
     def test_original_panel_name_migrates_legacy_configs_without_losing_values(self):
-        from mulimgviewer.src.configuration import read_config,write_config
+        from mulimgviewer.src.config_values import read_config,write_config
         f=self.frame
         self.assertFalse(hasattr(f,'show_unit'))
         self.assertEqual(f.show_original_panel.GetLabel(),'Show original panel')
@@ -248,7 +262,7 @@ class SettingsPanelTests(unittest.TestCase):
             self.assertEqual(header.Size.width,pane.ClientSize.width-2)
             self.assertGreaterEqual(header.Size.height,header.GetTextExtent(header.GetLabel()).height)
         f.interval.ChangeValue('0.25')
-        with patch.object(f,'refresh') as refresh,patch.object(f,'show_img_init') as render:
+        with patch.object(f,'refresh') as refresh,patch.object(f.session,'refresh_settings') as render:
             for expected in (True,False):
                 event=wx.CommandEvent(wx.wxEVT_BUTTON,header.GetId());event.SetEventObject(header)
                 header.GetEventHandler().ProcessEvent(event)
@@ -271,7 +285,7 @@ class SettingsPanelTests(unittest.TestCase):
         f.save_quality.SetValue(83);f.cache_jpg_quality.SetValue(27)
         f.cache_quality_follow_save.SetValue(False);f._sync_save_controls()
         self.assertTrue(f.cache_jpg_quality.IsEnabled());self.assertEqual(f._effective_cache_quality(),27)
-        self.assertEqual(f.shared_config.save_quality,100)
+        self.assertEqual(f.session.cfg.save_quality,100)
         f.cache_quality_follow_save.SetValue(True);f._sync_save_controls()
         self.assertFalse(f.cache_jpg_quality.IsEnabled());self.assertEqual(f._effective_cache_quality(),83)
         self.assertEqual(f.cache_jpg_quality.GetValue(),27)

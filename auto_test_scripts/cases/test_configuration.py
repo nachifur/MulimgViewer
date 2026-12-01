@@ -9,10 +9,9 @@ from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 import wx
-from mulimgviewer.src.main import MulimgViewer
-from mulimgviewer.src.configuration import synchronize, write_config, migrate_config_roles
+from mulimgviewer.desktop.main import MulimgViewer
+from mulimgviewer.src.config_values import synchronize, write_config, migrate_config_roles
 from mulimgviewer.src.utils import get_resource_path
-from mulimgviewer.src.path_select import _PATH_SELECT_STATE
 
 
 class ConfigurationViewer(MulimgViewer):
@@ -36,13 +35,13 @@ class ConfigurationTests(unittest.TestCase):
         self.frames = []
         def resources(name):
             return str(self.directory) if str(name) == 'configs' else get_resource_path(name)
-        self.patch = patch('mulimgviewer.src.main.get_resource_path', side_effect=resources)
+        self.patch = patch('mulimgviewer.desktop.main.get_resource_path', side_effect=resources)
         self.patch.start()
-        self.config_patch = patch('mulimgviewer.src.configuration.get_resource_path', side_effect=resources)
+        self.config_patch = patch('mulimgviewer.desktop.configuration.get_resource_path', side_effect=resources)
         self.config_patch.start()
 
     def test_old_save_shortcuts_migrate_to_single_escape_pause_action(self):
-        from mulimgviewer.src.configuration import read_config
+        from mulimgviewer.src.config_values import read_config
         self.directory.mkdir()
         path=self.directory/'legacy_hotkeys.json'
         write_config(path,{'output':{},'hotkeys':{'pause_save':'F8','cancel_save':'ESC','save_img':'CTRL+S'}})
@@ -54,8 +53,328 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(frame.hotkeys['pause_tasks'],'ESC')
         self.assertNotIn('F8',frame.hotkeys.values())
 
+    def test_failed_language_save_preserves_the_current_language_in_both_clients(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.desktop import localization
+        from mulimgviewer.src.config_values import ConfigurationStore
+
+        frame = self.frame()
+        previous = localization.current_language()
+        self.addCleanup(localization.set_language, previous)
+        browser = BrowserSession(self.directory.parent / 'web-session.json', configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        code = 'fr' if previous != 'fr' and browser.language != 'fr' else 'de'
+        web_previous = browser.language
+        menu = frame._language_items[code]
+        with patch.object(ConfigurationStore, 'save', side_effect=PermissionError('Cannot save language')):
+            handled = frame.ProcessWindowEvent(wx.CommandEvent(wx.EVT_MENU.typeId, menu.GetId()))
+            self.assertTrue(handled)
+            with self.assertRaisesRegex(PermissionError, 'Cannot save language'):
+                browser.translations(code)
+        self.assertEqual(localization.current_language(), previous)
+        self.assertTrue(frame._language_items[previous].IsChecked())
+        self.assertEqual(browser.language, web_previous)
+        self.assertEqual(frame.main_status_bar.GetStatusText(2), 'Cannot save language')
+        self.assertEqual(browser.status_fields()[2][0], 'Cannot save language')
+
+    def test_failed_configuration_restore_keeps_the_live_settings_in_both_clients(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.src.config_values import ConfigurationStore
+
+        frame = self.frame()
+        frame.row_col.ChangeValue('3,4')
+        frame._save_session_configuration()
+        browser = BrowserSession(self.directory.parent / 'web-session.json', configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        browser.configuration({'action': 'draft', 'output': {'row_col': '3,4'}})
+        write_config(self.directory / 'userdef_config.json', {
+            'output': {'row_col': '1,1', 'video_mode': not frame.session.input_video_mode},
+        })
+        modes = {session: session.input_video_mode for session in (frame.session, browser)}
+        with patch.object(ConfigurationStore, 'save', side_effect=PermissionError('Cannot write test settings')):
+            frame.load_configuration(None)
+            with self.assertRaisesRegex(PermissionError, 'Cannot write'):
+                browser.configuration({'action': 'load'})
+        self.assertEqual(frame.row_col.GetValue(), '3,4')
+        for session, original in modes.items():
+            self.assertEqual(session.configuration_values()['row_col'], '3,4')
+            self.assertEqual(session.input_video_mode, original)
+        self.assertEqual(frame.main_status_bar.GetStatusText(2), 'Cannot write test settings')
+        self.assertEqual(browser.status_fields()[2][0], 'Cannot write test settings')
+        frame.load_configuration(None)
+        browser.configuration({'action': 'load'})
+        self.assertEqual(frame.row_col.GetValue(), '1,1')
+        self.assertEqual(browser.configuration_values()['row_col'], '1,1')
+
+    def test_static_menu_shortcuts_are_reserved_in_both_clients(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.src.config_values import STATIC_MENU_HOTKEYS, hotkey_parts
+
+        frame = self.frame()
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+        for name, expected in STATIC_MENU_HOTKEYS.items():
+            menu_accelerator = getattr(frame, name).GetAccel()
+            modifiers, key = frame.parse_hotkey(expected)
+            self.assertEqual((menu_accelerator.GetFlags(), menu_accelerator.GetKeyCode()), (modifiers, key))
+            web = browser.form_layout()['menu_shortcuts'][name]
+            self.assertEqual((web['modifiers'], web['key']), hotkey_parts(expected))
+        for key in ('F1', 'F2', 'CONTROL+E', 'SHIFT+S'):
+            requested = {'pause_tasks': key, 'next_img': 'CTRL+J'}
+            frame.apply_hotkeys(requested)
+            result = browser.preferences({'hotkeys': requested})['hotkeys']
+            self.assertEqual(frame.hotkeys, result)
+            self.assertEqual(result['pause_tasks'], frame.get_default_hotkeys()['pause_tasks'])
+            self.assertEqual(result['next_img'], 'CTRL+J')
+
+    def test_conflicting_view_controls_restore_the_same_in_both_clients(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame = self.frame()
+        fields = ('parallel_to_sequential', 'parallel_sequential', 'show_all_func', 'show_custom_func')
+        write_config(self.directory / 'userdef_config.json', {'output': dict.fromkeys(fields, True)})
+        frame.load_configuration(None)
+        browser = BrowserSession(self.directory.parent / 'web-session.json', configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        values = browser.configuration({'action': 'load'})['output']
+        for field, desired in zip(fields, (True, False, True, False)):
+            self.assertEqual(getattr(frame, field).GetValue(), desired)
+            self.assertEqual(values[field], desired)
+        browser.options['parallel_to_sequential'] = True
+        self.assertFalse(browser.configure({'parallel_sequential': True})['parallel_to_sequential'])
+
+    def test_desktop_and_browser_share_manual_configuration(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame = self.frame()
+        frame.row_col.ChangeValue('2,3')
+        frame.save_configuration(None)
+        manual = self.read()
+        manual['window_state']['sidebar_width_dip'] = 325
+        write_config(self.directory / 'userdef_config.json', manual)
+        web_path = self.directory.parent / 'web-session.json'
+        browser = BrowserSession(web_path, configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        self.assertEqual(browser.configuration({'action': 'load'})['output']['row_col'], '2,3')
+        fields = {field['name']: field['value'] for field in browser.fields()}
+        self.assertEqual(fields['row_col'], '2,3')
+
+        from mulimgviewer.src.config_values import EDIT_MENU_ACTIONS
+        desktop_actions = frame.get_hotkey_menu_items()
+        browser_actions = browser.preferences({})['edit_menu']
+        self.assertEqual(set(desktop_actions), {entry['action'] for entry in browser_actions.values()})
+        self.assertEqual(set(browser_actions), {name for name, _ in EDIT_MENU_ACTIONS.values()})
+        for name, details in browser_actions.items():
+            item, label = desktop_actions[details['action']]
+            self.assertIs(item, getattr(frame, name))
+            self.assertEqual(label, details['label'])
+
+        browser.configuration({'action': 'save', 'output': {'row_col': '3,2', 'interval': '0.43'},
+                               'settings_sections': browser.sections})
+        frame.load_configuration(None)
+        self.assertEqual(frame.row_col.GetValue(), '3,2')
+        self.assertEqual(float(frame.interval.GetValue()), 0.43)
+
+        browser_reset = browser.configuration({'action': 'reset'})
+        frame.reset_configuration(None)
+        self.assertEqual(frame.row_col.GetValue(), browser_reset['output']['row_col'])
+        self.assertEqual(self.read()['output']['row_col'], '3,2')
+        self.assertEqual(self.read()['window_state']['sidebar_width_dip'], 325)
+        self.assertEqual(json.loads(web_path.read_text(encoding='utf-8'))['output']['row_col'],
+                         browser_reset['output']['row_col'])
+
+    def test_recent_configuration_is_shared_and_merges_edits_from_both_windows(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.src.config_values import SessionProfile
+
+        user_path = self.directory.parent / 'profile'
+        old_native = self.directory / 'session_config.json'
+        old_browser = user_path / 'web-session.json'
+        write_config(old_native, {'output': {'row_col': '2,3'}})
+        write_config(old_browser, {'output': {'row_col': '3,4'}})
+        os.utime(old_native, (1000000000, 1000000000))
+        os.utime(old_browser, (1000000010, 1000000010))
+        originals = old_native.read_bytes(), old_browser.read_bytes()
+        native = self.frame(session_profile=SessionProfile.for_application(self.directory, user_directory=user_path))
+        self.assertEqual(native.row_col.GetValue(), '3,4')
+        browser = BrowserSession(configuration_directory=self.directory, session_profile=SessionProfile.for_application(
+            self.directory, user_directory=user_path))
+        self.addCleanup(browser.close)
+        self.assertEqual(browser.options['row_col'], '3,4')
+        browser.configuration({'action': 'draft', 'output': {'row_col': '3,5'}})
+        browser.configuration({'action': 'sidebar-width', 'width': 360})
+        native.interval.ChangeValue('.43')
+        native._interval_user_edited = True
+        native._save_session_configuration()
+        native._save_window_state()
+        # The still-open browser must retain the interval most recently saved by wx.
+        browser.configuration({'action': 'draft', 'output': {'row_col': '3,6'}})
+        saved = json.loads((user_path / 'session_config.json').read_text(encoding='utf-8'))
+        self.assertEqual((saved['output']['row_col'], saved['output']['interval']), ('3,6', '0.43'))
+        self.assertEqual(saved['window_state']['sidebar_width_dip'], 360)
+        self.assertIn('x', saved['window_state'])
+        self.assertEqual(originals, (old_native.read_bytes(), old_browser.read_bytes()))
+
+        restarted = self.frame(session_profile=SessionProfile.for_application(self.directory, user_directory=user_path))
+        self.assertEqual(restarted.row_col.GetValue(), '3,6')
+        self.assertEqual(float(restarted.interval.GetValue()), .43)
+        self.assertEqual(restarted._sidebar_preferred_dip, 360)
+
+    def test_out_of_range_profile_values_restore_the_same_controls(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame = self.frame()
+        browser = BrowserSession(configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        document = frame._configuration_store().load('reset')
+        invalid = {'title_position': 99, 'image_interp': -1, 'save_quality': 255, 'foreground_slider': -1,
+                   'choice_output': 99, 'title_font': 999, 'customfunc_choice': 999, 'cache_frames': '0.5'}
+        document['output'].update(invalid)
+        document.pop('title_font_name', None)
+        write_config(self.directory / 'userdef_config.json', document)
+        frame.load_configuration(None)
+        web = browser.configuration({'action': 'load'})['output']
+        native = frame._settings_values()
+        for name in invalid:
+            with self.subTest(setting=name):
+                self.assertEqual(native[name], browser.defaults[name])
+                self.assertEqual(web[name], native[name])
+
+    def test_browser_reopens_unapplied_draft_and_preserves_manual_configuration(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame = self.frame()
+        frame.row_col.ChangeValue('2,2')
+        frame.save_configuration(None)
+        manual = self.read()
+        web_path = self.directory.parent / 'web-session.json'
+        browser = BrowserSession(web_path, configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        self.assertEqual(browser.options['row_col'], '2,2')
+        browser.configuration({'action': 'draft', 'output': {'row_col': '2,3', 'choice_input_mode': 3}})
+        self.assertEqual(browser.options['row_col'], '2,2')
+        self.assertEqual(self.read(), manual)
+        reopened = BrowserSession(web_path, configuration_directory=self.directory)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.options['row_col'], '2,3')
+        self.assertEqual(reopened.options['choice_input_mode'], 3)
+
+    def test_capture_validates_cache_draft_without_changing_live_settings(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame = self.frame()
+        browser = BrowserSession(configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        frame.cache_frames.ChangeValue('not an integer')
+        frame.cache_multiplier.ChangeValue('5')
+        frame.row_col13.ChangeValue('7')
+        before = (frame.session.cfg.cache_multiplier, frame.session.cfg.skip_frames)
+        desktop_values = frame._capture_configuration()['output']
+        web_values = browser.configuration({'action': 'export', 'output': frame._settings_values(),
+                                           'settings_sections': browser.sections})['output']
+        for key in ('cache_frames', 'cache_multiplier', 'skip_frames', 'interval'):
+            self.assertEqual(desktop_values[key], web_values[key])
+        self.assertEqual(desktop_values['cache_frames'], '2')
+        self.assertEqual(desktop_values['cache_multiplier'], '5')
+        self.assertEqual(desktop_values['skip_frames'], '7')
+        self.assertEqual((frame.session.cfg.cache_multiplier, frame.session.cfg.skip_frames), before)
+
+    def test_import_picker_retries_a_failed_selection_without_reopening_from_main_window(self):
+        frame = self.frame()
+        invalid = self.directory.parent / 'invalid.json'
+        invalid.write_text('{bad', encoding='utf-8')
+        valid = self.directory.parent / 'ok.json'
+        write_config(valid, {'output': {'row_col': '3,4'}})
+        with patch('wx.FileDialog') as dialog_type, patch('wx.MessageBox') as message:
+            dialog = dialog_type.return_value.__enter__.return_value
+            dialog.ShowModal.return_value = wx.ID_OK
+            dialog.GetPath.side_effect = [str(invalid), str(valid)]
+            frame.import_configuration(None)
+        self.assertEqual(dialog.ShowModal.call_count, 2)
+        message.assert_called_once()
+        self.assertEqual(frame.row_col.GetValue(), '3,4')
+
+    def test_export_picker_only_replaces_a_file_after_confirmation(self):
+        frame = self.frame()
+        existing = self.directory.parent / 'existing.json'
+        existing.write_bytes(b'keep original')
+        other = self.directory.parent / 'other.json'
+        with patch('wx.FileDialog') as dialog_type, \
+                patch('mulimgviewer.desktop.configuration.confirm_file_replacement', return_value=False) as confirm:
+            dialog = dialog_type.return_value.__enter__.return_value
+            dialog.ShowModal.return_value = wx.ID_OK
+            dialog.GetPath.side_effect = [str(existing), str(other)]
+            frame.export_configuration(None)
+        confirm.assert_called_once_with(frame, str(existing))
+        self.assertEqual(existing.read_bytes(), b'keep original')
+        self.assertTrue(other.is_file())
+
+    def test_exif_import_is_staged_and_exports_the_same_configuration(self):
+        import piexif
+        from PIL import Image
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        folder = self.directory.parent / 'input'
+        folder.mkdir()
+        source = folder / 'metadata.jpg'
+        Image.new('RGB', (80, 60), 'white').save(source, exif=piexif.dump({
+            '0th': {piexif.ImageIFD.ImageDescription: b'Fixture camera'},
+        }))
+        frame = self.frame()
+        browser = BrowserSession(configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        frame.title_exif.SetValue(True)
+        self.assertTrue(frame._open_input([str(folder)], 0, video=False))
+        browser.handle({'action': 'open', 'paths': [str(folder)], 'settings': frame.session.options})
+
+        configuration = frame._configuration_store().load('reset')
+        configuration['output'].update(frame.session.options)
+        configuration['exif_display']['ImageDescription'] = False
+        configuration['exif_tag_mappings']['0th'][str(piexif.ImageIFD.ImageDescription)] = 'Make'
+        portable = folder.parent / 'import.json'
+        write_config(portable, configuration)
+        before = frame.session.manager.exif_cache_key
+
+        with patch('wx.FileDialog') as dialog_type:
+            dialog = dialog_type.return_value.__enter__.return_value
+            dialog.ShowModal.return_value = wx.ID_OK
+            dialog.GetPath.return_value = str(portable)
+            event = wx.CommandEvent(wx.EVT_BUTTON.typeId, frame.import_config_button.GetId())
+            frame.import_config_button.ProcessWindowEvent(event)
+
+        browser.configuration({'action': 'import-file', 'path': str(portable)})
+        self.assertEqual(frame.session.manager.exif_cache_key, before)
+        self.assertEqual(browser.manager.exif_cache_key, before)
+        frame.refresh(None)
+        browser.handle({'action': 'refresh', 'settings': {}})
+        self.assertNotEqual(frame.session.manager.exif_cache_key, before)
+        for session in (frame.session, browser):
+            exif = session.manager.extract_complete_exif(source)['formatted_exif']
+            self.assertEqual(exif['Make'], 'Fixture camera')
+
+        web_target = folder.parent / 'web-export.json'
+        web_target.write_bytes(b'keep')
+        export = {'action': 'export-file', 'directory': str(web_target.parent), 'name': web_target.name,
+                  'output': {}, 'settings_sections': browser.sections}
+        self.assertTrue(browser.configuration(export)['exists'])
+        self.assertEqual(web_target.read_bytes(), b'keep')
+        self.assertFalse(browser.configuration({**export, 'overwrite': True})['exists'])
+        self.assertEqual(browser.status_fields()[2][0], f'Exported: {web_target}')
+        browser_export = json.loads(web_target.read_text(encoding='utf-8'))
+        target = folder.parent / 'export.json'
+        with patch('wx.FileDialog') as dialog_type:
+            dialog = dialog_type.return_value.__enter__.return_value
+            dialog.ShowModal.return_value = wx.ID_OK
+            dialog.GetPath.return_value = str(target)
+            event = wx.CommandEvent(wx.EVT_BUTTON.typeId, frame.export_config_button.GetId())
+            frame.export_config_button.ProcessWindowEvent(event)
+        native_export = json.loads(target.read_text(encoding='utf-8'))
+        self.assertEqual(frame.main_status_bar.GetStatusText(2), f'Exported: {target}')
+        for field in ('exif_display', 'exif_tag_mappings'):
+            self.assertEqual(browser_export[field], native_export[field])
+
     def test_language_menu_round_trip_keeps_control_values(self):
-        from mulimgviewer.src import localization
+        from mulimgviewer.desktop import localization
         frame = self.frame()
         self.addCleanup(localization.set_language, 'en')
         def choose(code):
@@ -122,26 +441,28 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(frame.row_col.GetValue(), '3,2')
 
     def test_language_switch_keeps_open_dataset_and_pending_edit(self):
-        from mulimgviewer.src import localization
+        from mulimgviewer.desktop import localization
         self.addCleanup(localization.set_language, 'en')
         frame = self.frame()
         source = Path(__file__).resolve().parents[1] / 'assets/images/source_001'
-        self.assertTrue(frame._open_image_input(str(source), 2))
-        paths = tuple(frame.ImgManager.path_list)
-        page = frame.shared_config.batch_idx
+        self.assertTrue(frame._open_input([source], 0, video=False))
+        paths = tuple(frame.session.manager.path_list)
+        page = frame.session.cfg.batch_idx
         frame.row_col.ChangeValue('2,3')
         with patch.object(frame, 'refresh', side_effect=AssertionError('Unexpected refresh')):
-            localization.set_language('zh_CN')
-        self.assertEqual(tuple(frame.ImgManager.path_list), paths)
-        self.assertEqual(frame.shared_config.batch_idx, page)
+            event = wx.CommandEvent(wx.EVT_MENU.typeId, frame._language_items['zh_CN'].GetId())
+            self.assertTrue(frame.ProcessEvent(event))
+        self.assertEqual(self.read('session_config.json')['language'], 'zh_CN')
+        self.assertEqual(tuple(frame.session.manager.path_list), paths)
+        self.assertEqual(frame.session.cfg.batch_idx, page)
         self.assertEqual(frame.row_col.GetValue(), '2,3')
 
     def test_open_source_editor_and_about_follow_language(self):
-        from mulimgviewer.src import localization
-        from mulimgviewer.src.about import About
-        from mulimgviewer.src.path_select import PathSelectFrame
+        from mulimgviewer.desktop import localization
+        from mulimgviewer.desktop.about import About
+        from mulimgviewer.desktop.path_select import PathSelectFrame
         frame = self.frame()
-        picker = PathSelectFrame(frame, lambda *a: None, lambda: -1)
+        picker = PathSelectFrame(frame, video=False, paths=(), open_sources=Mock())
         about = About(frame, '4.0')
         try:
             picker.paths_text.ChangeValue('D:/Example/Save')
@@ -179,7 +500,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(self.frame().cache_save_format.GetSelection(),2)
 
     def test_save_format_legacy_order_migrates_once_and_new_order_round_trips(self):
-        from mulimgviewer.src.configuration import read_config
+        from mulimgviewer.src.config_values import read_config
         self.directory.mkdir()
         for old,current in ((0,1),(1,2),(2,0)):
             for flat in (False,True):
@@ -195,8 +516,8 @@ class ConfigurationTests(unittest.TestCase):
             write_config(path,{'output':{'save_format':current}})
             self.assertEqual(read_config(path)['output']['save_format'],current)
 
-    def frame(self):
-        frame = ConfigurationViewer(None, lambda *a, **k: None, lambda *a, **k: None)
+    def frame(self, **options):
+        frame = ConfigurationViewer(None, cache_root=Path('cache_frames'), **options)
         frame.Hide()
         self.frames.append(frame)
         return frame
@@ -206,16 +527,16 @@ class ConfigurationTests(unittest.TestCase):
             frame._is_closing = True
             frame.play_timer.Stop()
             frame._cancel_pending_frame_wait()
-            frame.image_pipeline.close()
-            pipeline = frame.image_pipeline
+            frame.session.image_pipeline.close()
+            pipeline = frame.session.image_pipeline
             for pool in (pipeline.coordinator, pipeline.pool, pipeline.display, *pipeline.retired_pools):
                 if pool:
                     pool.shutdown(wait=True)
-            frame.resource_monitor.close()
-            frame.resource_monitor.thread.join(timeout=2)
-            frame.memory_reclaimer.close()
-            frame.memory_reclaimer.executor.shutdown(wait=True)
-            vm = frame.video_manager
+            frame.session.resource_monitor.close()
+            frame.session.resource_monitor.thread.join(timeout=2)
+            frame.session.memory_reclaimer.close()
+            frame.session.memory_reclaimer.executor.shutdown(wait=True)
+            vm = frame.session.video_pipeline
             vm._cache_executor.shutdown(wait=True)
             vm.shutdown()
             for pool in (vm.executor, vm.stitch_executor, vm._maintenance_executor, vm._display_executor):
@@ -265,7 +586,7 @@ class ConfigurationTests(unittest.TestCase):
         saved, factory = self.read(), self.read('default_config.json')
         self.assertEqual(saved, factory)
         for key in ('video_mode', 'interval', 'skip_frames', 'power_mode', 'cache_frames',
-                    'keep_magnifer_size', 'title_position', 'colourPicker_gap'):
+                    'zoom_match_aspect', 'title_position', 'colourPicker_gap'):
             self.assertIn(key, saved['output'])
         self.assertFalse(saved['output']['video_mode'])
         self.assertEqual(saved['output']['interval'], '1.0')
@@ -273,7 +594,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(saved['output']['choice_input_mode'],0)
         self.assertEqual(frame.choice_input_mode.GetStringSelection(),'Sequential')
         self.assertNotIn('custom_algorithm_input', saved['output'])
-        self.assertEqual(frame.shared_config.video_mode, frame.video_mode.GetValue())
+        self.assertEqual(frame.session.cfg.video_mode, frame.video_mode.GetValue())
 
     def test_video_mode_save_then_restart_restores_ui_runtime_and_path_selection(self):
         frame = self.frame()
@@ -288,10 +609,10 @@ class ConfigurationTests(unittest.TestCase):
         frame._save_session_configuration()
         restarted = self.frame()
         self.assertTrue(restarted.video_mode.GetValue())
-        self.assertTrue(restarted.shared_config.video_mode)
-        self.assertTrue(_PATH_SELECT_STATE['video_mode'])
-        self.assertEqual(restarted.shared_config.manual_interval, .12)
-        self.assertEqual(restarted.shared_config.skip_frames, 3)
+        self.assertTrue(restarted.session.cfg.video_mode)
+        self.assertTrue(frame.session.input_video_mode)
+        self.assertEqual(restarted.session.cfg.manual_interval, .12)
+        self.assertEqual(restarted.session.cfg.skip_frames, 3)
 
     def test_existing_values_preserved_missing_values_added_to_both_files(self):
         write_config(self.directory / 'default_config.json', {
@@ -300,7 +621,7 @@ class ConfigurationTests(unittest.TestCase):
         write_config(self.directory / 'userdef_config.json', {'output': {'row_col': '2,2'}})
         frame = self.frame()
         self.assertEqual(frame.row_col.GetValue(), '4,6')
-        self.assertEqual(frame.shared_config.power_mode, 4)
+        self.assertEqual(frame.session.cfg.power_mode, 4)
         self.assertEqual(self.read()['future'], {'x': 2})
         self.assertEqual(self.read()['exif_display'], {'Make': False})
         for name in ('default_config.json', 'userdef_config.json'):
@@ -324,8 +645,8 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(self.read('session_config.json')['output']['choice_input_mode'],0)
         self.assertEqual(self.read('session_config.json'), factory)
         self.assertFalse(frame.video_mode.GetValue())
-        self.assertFalse(frame.shared_config.video_mode)
-        self.assertFalse(_PATH_SELECT_STATE['video_mode'])
+        self.assertFalse(frame.session.cfg.video_mode)
+        self.assertFalse(frame.session.input_video_mode)
         self.assertEqual(frame.row_col.GetValue(), factory['output']['row_col'])
         restarted = self.frame()
         self.assertFalse(restarted.video_mode.GetValue())
@@ -354,10 +675,10 @@ class ConfigurationTests(unittest.TestCase):
         write_config(self.directory / 'default_config.json', {'output': {
             'm_checkBox33': True, 'row_col12': '5', 'row_col1': '.2', 'row_col13': '2'}})
         frame = self.frame()
-        self.assertTrue(frame.shared_config.video_mode)
-        self.assertEqual(frame.shared_config.cache_num, 5)
-        self.assertEqual(frame.shared_config.skip_frames, 2)
-        self.assertEqual(frame.shared_config.manual_interval, .2)
+        self.assertTrue(frame.session.cfg.video_mode)
+        self.assertEqual(frame.session.cfg.cache_num, 5)
+        self.assertEqual(frame.session.cfg.skip_frames, 2)
+        self.assertEqual(frame.session.cfg.manual_interval, .2)
         self.assertTrue(self.read()['output']['video_mode'])
         frame.save_configuration(None)
         self.assertEqual(self.read()['output']['cache_frames'], '5')
@@ -420,7 +741,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0].read_text(encoding='utf-8'), '{broken')
         self.assertEqual(self.read()['output']['video_mode'], False)
-        self.assertEqual(frame.shared_config.power_mode, 2)
+        self.assertEqual(frame.session.cfg.power_mode, 2)
 
     def test_flat_legacy_config_preserves_hotkeys_and_extra_sections(self):
         write_config(self.directory / 'default_config.json', {
@@ -437,16 +758,16 @@ class ConfigurationTests(unittest.TestCase):
         frame.on_enable_video_mode(None)
         frame.interval.ChangeValue('0.01')
         frame._interval_user_edited = True
-        frame._commit_video_settings()
-        frame.shared_config.interval_recommend = .3
-        frame.shared_config.interval = .3
+        frame._commit_interval_control()
+        frame.session.cfg.interval_recommend = .3
+        frame.session.cfg.interval = .3
         frame.interval.ChangeValue('0.3')
         frame.save_configuration(None)
         self.assertEqual(self.read()['output']['interval'], '0.01')
 
     def test_future_gui_control_is_discovered_and_synced_to_both_configs(self):
         frame = self.frame()
-        from mulimgviewer.gui.main_gui import MulimgViewerGui
+        from mulimgviewer.desktop.main_gui import MulimgViewerGui
         initialize = MulimgViewerGui.__init__
         def upgraded(owner, *args, **kwargs):
             initialize(owner, *args, **kwargs)
@@ -463,12 +784,12 @@ class ConfigurationTests(unittest.TestCase):
         write_config(self.directory / 'userdef_config.json', {'output': {'row_col': '2,2', 'video_mode': False}})
         first = self.frame()
         self.assertEqual(first.row_col.GetValue(), '4,6')
-        self.assertTrue(first.shared_config.video_mode)
+        self.assertTrue(first.session.cfg.video_mode)
         self.assertEqual(self.read('default_config.json')['output']['row_col'], '2,2')
         saved = self.read()
         restarted = self.frame()
         self.assertEqual(self.read(), saved)
-        self.assertTrue(restarted.shared_config.video_mode)
+        self.assertTrue(restarted.session.cfg.video_mode)
         self.assertFalse((self.directory / '.config_roles_migration.json').exists())
 
     def test_interrupted_role_migration_resumes_without_losing_either_document(self):
@@ -479,7 +800,7 @@ class ConfigurationTests(unittest.TestCase):
             if Path(destination).name == 'userdef_config.json':
                 raise OSError('interrupted migration')
             return replace(source, destination)
-        with patch('mulimgviewer.src.configuration.os.replace', side_effect=interrupted):
+        with patch('mulimgviewer.src.config_values.os.replace', side_effect=interrupted):
             with self.assertRaises(OSError):
                 migrate_config_roles(self.directory)
         self.assertTrue((self.directory / '.config_roles_migration.json').exists())
@@ -487,6 +808,31 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(frame.row_col.GetValue(), '4,6')
         self.assertEqual(self.read('default_config.json')['output']['row_col'], '2,2')
         self.assertFalse((self.directory / '.config_roles_migration.json').exists())
+
+    def test_desktop_setting_edit_saves_draft_without_applying_it(self):
+        from time import monotonic
+
+        frame = self.frame()
+        manual = self.read()
+        applied = frame.session.options['row_col']
+        frame.row_col.SetValue('7,8')
+        self.assertIsNotNone(frame._configuration_draft_timer)
+        frame.row_col.SetValue('8,9')
+        deadline = monotonic() + 5
+
+        def check():
+            if frame._configuration_draft_timer is None or monotonic() >= deadline:
+                self.app.ExitMainLoop()
+            else:
+                wx.CallLater(10, check)
+
+        wx.CallAfter(check)
+        self.app.MainLoop()
+        self.assertIsNone(frame._configuration_draft_timer)
+        self.assertEqual(self.read('session_config.json')['output']['row_col'], '8,9')
+        self.assertEqual(frame.session.configuration_values()['row_col'], '8,9')
+        self.assertEqual(frame.session.options['row_col'], applied)
+        self.assertEqual(self.read(), manual)
 
     def test_exit_without_manual_save_restores_latest_parameters(self):
         frame = self.frame()
@@ -506,10 +852,10 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(restarted.row_col.GetValue(), '7,8')
         self.assertEqual(restarted.choice_input_mode.GetSelection(),2)
         self.assertEqual(self.read('session_config.json')['output']['choice_input_mode'],2)
-        self.assertEqual(restarted.shared_config.power_mode, 4)
-        self.assertEqual(restarted.shared_config.cache_num, 5)
-        self.assertTrue(restarted.shared_config.video_mode)
-        self.assertEqual(restarted.shared_config.manual_interval, .02)
+        self.assertEqual(restarted.session.cfg.power_mode, 4)
+        self.assertEqual(restarted.session.cfg.cache_num, 5)
+        self.assertTrue(restarted.session.cfg.video_mode)
+        self.assertEqual(restarted.session.cfg.manual_interval, .02)
         self.assertIn('window_state', self.read('session_config.json'))
 
     def test_manual_snapshot_survives_later_edits_exit_restart_and_load(self):
@@ -537,8 +883,8 @@ class ConfigurationTests(unittest.TestCase):
         with patch.object(frame, '_save_session_configuration') as automatic, \
                 patch.object(frame, 'save_configuration') as manual, \
                 patch.object(frame, '_save_window_state'), \
-                patch.object(frame.video_manager, 'shutdown'), \
-                patch.object(frame, '_shutdown_image_stitch_executor'), \
+                patch.object(frame.session.video_pipeline, 'shutdown'), \
+                patch.object(frame.session, 'close'), \
                 patch.object(frame, 'Destroy'), patch('wx.Exit'):
             frame.close(None)
         automatic.assert_called_once_with()
@@ -558,7 +904,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertTrue(control.GetEventHandler().ProcessEvent(event))
         frame.video_mode.SetValue(True)
         click(frame.video_mode, wx.EVT_CHECKBOX)
-        self.assertTrue(frame.shared_config.video_mode)
+        self.assertTrue(frame.session.cfg.video_mode)
         frame.row_col.ChangeValue('4,6')
         click(frame.save_config_button)
         self.assertEqual(self.read()['output']['row_col'], '4,6')
@@ -568,13 +914,13 @@ class ConfigurationTests(unittest.TestCase):
         click(frame.reset_config_button)
         self.assertEqual(frame.row_col.GetValue(), self.read('default_config.json')['output']['row_col'])
         self.assertEqual(self.read()['output']['row_col'], '4,6')
-        self.assertFalse(frame.shared_config.video_mode)
+        self.assertFalse(frame.session.cfg.video_mode)
 
     def test_atomic_save_failure_preserves_original_and_removes_temporary(self):
         frame = self.frame()
         path = self.directory / 'userdef_config.json'
         original = path.read_bytes()
-        with patch('mulimgviewer.src.configuration.os.replace', side_effect=OSError('blocked')):
+        with patch('mulimgviewer.src.config_values.os.replace', side_effect=OSError('blocked')):
             with self.assertRaises(OSError):
                 write_config(path, {'output': {'video_mode': True}})
         self.assertEqual(path.read_bytes(), original)

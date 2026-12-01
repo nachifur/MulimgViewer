@@ -28,6 +28,36 @@ DEFAULT_ALGORITHMS = [
     "Original"
 ]
 
+def install_algorithm(source):
+    """Install a local algorithm directory, leaving existing names untouched."""
+    import shutil
+    import tempfile
+    source = Path(source).resolve(strict=True)
+    if not source.is_dir() or not (source / 'main.py').is_file():
+        raise ValueError('The algorithm folder must contain main.py')
+    root = Path(__file__).resolve().parent
+    target = root / source.name
+    if target.exists() or source in root.parents:
+        raise ValueError(f'Cannot install algorithm folder: {source}')
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        staged = Path(work) / 'plugin'
+        shutil.copytree(source, staged)
+        staged.rename(target)
+    compiled_source.cache_clear()
+    return target.name
+
+
+def uninstall_algorithm(name):
+    import shutil
+    if name not in get_available_algorithms() or Path(name).name != name:
+        raise ValueError('Select an installed algorithm')
+    folder = Path(__file__).resolve().parent / name
+    if folder.is_symlink() or folder.resolve().parent != Path(__file__).resolve().parent:
+        raise ValueError('Unsupported algorithm directory')
+    shutil.rmtree(folder)
+    compiled_source.cache_clear()
+
+
 def get_available_algorithms():
     registry = getattr(state, 'registry', None)
     if registry is not None:

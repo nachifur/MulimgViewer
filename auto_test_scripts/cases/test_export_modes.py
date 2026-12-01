@@ -8,10 +8,58 @@ import wx
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
 from PIL import Image
+from concurrent.futures import CancelledError
+from mulimgviewer.src.export_controller import export_selection
 from mulimgviewer.src.utils_img import ImgManager
 from mulimgviewer.src.custom_func.runtime import capture_algorithms,AlgorithmSession
 from mulimgviewer.src.export_controller import export_page, selection_slots, source_slot
 from mulimgviewer.src.render_layout import gap_pair
+
+
+def save_viewer(viewer,event=None,*,selection_only=False,selected_grid=None):
+    """Drive the synchronous export engine with the cases' synthetic inputs."""
+    manager=viewer.ImgManager
+    if getattr(manager,'type',None) is None or not manager.layout_params:
+        viewer.SetStatusText_(['-1','-1','First select an input','-1'])
+        return
+    root=viewer.out_path_str
+    if not root or not Path(root).is_dir():
+        viewer.SetStatusText_(['-1','-1','First select the output directory','-1'])
+        viewer.out_path(event)
+        return
+    output=1 if selection_only else viewer.choice_output.GetSelection()
+    bulk=bool(viewer.auto_save_all.Value and not selection_only)
+    resume=getattr(viewer,'_export_resume',None) if bulk else None
+    painted = getattr(getattr(viewer, 'session', None), 'presented_batch', None)
+    if painted is None:
+        painted = manager.action_count
+    grid=getattr(viewer,'_status_selected_grid',0) if selected_grid is None else selected_grid
+    record=getattr(viewer,'_index_selection_record',None)
+    if selected_grid is None and record and (record.get('page') != painted
+            or record.get('context')!=viewer.session.index_context()):grid=0
+    try:
+        pages, clicked = export_selection(manager, output, viewer.xy_magnifier, bulk, painted, grid)
+    except ValueError as error:
+        viewer.SetStatusText_(['-1','-1',str(error),'-1'])
+        return
+    cancelled=getattr(viewer,'_export_cancelled',lambda:False)
+    checkpoint=getattr(viewer,'_export_checkpoint',lambda:None)
+    progress=getattr(viewer,'_export_progress',lambda value:None)
+    from mulimgviewer.src.viewer_backend import ViewerBackend
+
+    try:
+        ViewerBackend(manager, viewer.shared_config).export(
+            root, output, pages=pages, bulk=bulk, clicked=clicked, boxes=viewer.xy_magnifier,
+            save_format=viewer.save_format.GetSelection(), decoder=getattr(viewer, 'video_manager', None),
+            cancelled=cancelled, checkpoint=checkpoint, progress=progress, resume=resume,
+            reuse=getattr(viewer, '_export_reuse', None),
+            isolate_video=getattr(viewer, '_export_isolate_video', False))
+    except CancelledError:
+        raise
+    except Exception as error:
+        viewer.SetStatusText_(['-1','-1',f'Export failed: {error}','-1'])
+        return
+    viewer.SetStatusText_(['Save','-1','Save success!','-1'])
 
 
 class ExportModesTests(unittest.TestCase):
@@ -83,7 +131,7 @@ class ExportModesTests(unittest.TestCase):
                 return stitch(work,*args,**kwargs)
             finally:
                 with lock:active-=1
-        with patch.object(ImgManager,'stitch_images',concurrent):controller.save_viewer(job)
+        with patch.object(ImgManager,'stitch_images',concurrent):save_viewer(job)
         self.assertEqual(peak,2)
         self.assertEqual(len(budgets),1)
         out=Path(job.out_path_str)/'image'
@@ -137,7 +185,7 @@ class ExportModesTests(unittest.TestCase):
             pages.append(work.action_count);threads.add(threading.get_ident())
             return export(work,*args,**kwargs)
         with patch.object(controller,'current_only',return_value=True),patch.object(controller,'export_page',record):
-            controller.save_viewer(job)
+            save_viewer(job)
         self.assertEqual(pages,[0,1]);self.assertEqual(len(threads),1)
 
     def test_parallel_cancellation_commits_only_contiguous_pages_and_can_resume(self):
@@ -157,13 +205,13 @@ class ExportModesTests(unittest.TestCase):
                 if not release.wait(10):raise RuntimeError('First page was never committed')
             return export(work,*args,**kwargs)
         with patch.object(controller,'export_page',delayed),self.assertRaises(CancelledError):
-            controller.save_viewer(job)
+            save_viewer(job)
         self.assertEqual(job._export_resume['completed'],1)
         self.assertTrue(all(Path(path).is_file() for path in m.flist))
         cancel.clear();job._export_progress=lambda value:None;pages=[]
         def resumed(work,*args,**kwargs):
             pages.append(work.action_count);return export(work,*args,**kwargs)
-        with patch.object(controller,'export_page',resumed):controller.save_viewer(job)
+        with patch.object(controller,'export_page',resumed):save_viewer(job)
         self.assertEqual(pages,[1]);self.assertEqual(job._export_resume['completed'],2)
 
     def test_independent_video_sources_decode_in_parallel_before_rendering(self):
@@ -184,7 +232,7 @@ class ExportModesTests(unittest.TestCase):
         job.video_manager=SimpleNamespace(_save_frame=decode,
             _filename_converter=lambda index,vid,config:f'{index}.png',working_bytes=lambda path:8*1024**2)
         job._export_isolate_video=True
-        controller.save_viewer(job)
+        save_viewer(job)
         self.assertEqual(sorted(seen),[(0,0),(0,1),(1,0),(1,1)])
         self.assertEqual(len(list((Path(job.out_path_str)/'video/composed').glob('*.jpg'))),2)
 
@@ -213,7 +261,6 @@ class ExportModesTests(unittest.TestCase):
         self.assertEqual(selection_slots(manager,1),[1])
 
     def test_flattened_parallel_export_selects_one_source_and_preserves_stitch(self):
-        from mulimgviewer.src.export_controller import save_viewer
         for video in (False,True):
             for output in (1,2):
                 with self.subTest(video=video,output=output):
@@ -316,7 +363,7 @@ class ExportModesTests(unittest.TestCase):
                             xy_magnifier=[],shared_config=SimpleNamespace(video_mode=False,memory_budget=512*1024**2,thread=1),
                             SetStatusText_=statuses.append,_export_progress=progress.append)
                         with patch.object(controller,'CustomPipeline',wraps=CustomPipeline) as constructor:
-                            controller.save_viewer(viewer)
+                            save_viewer(viewer)
                             self.assertEqual(constructor.call_count,1)
                         self.assertEqual(statuses[-1][2],'Save success!')
                         self.assertEqual(len(list((out/'image/composed').glob('*.png'))),m.max_action_num)
@@ -365,7 +412,6 @@ class ExportModesTests(unittest.TestCase):
 
     def test_save_all_partial_last_page_and_empty_job(self):
         from types import SimpleNamespace
-        from mulimgviewer.src.export_controller import save_viewer
         Image.new('RGB',(24,16),'green').save(self.root/'a/2.png')
         m=self.manager(2,False,False,'single')
         out=self.root/'bulk_tail';out.mkdir();statuses=[]
@@ -397,7 +443,6 @@ class ExportModesTests(unittest.TestCase):
     def test_save_all_cancellation_keeps_sources_when_move_was_requested(self):
         from types import SimpleNamespace
         from concurrent.futures import CancelledError
-        from mulimgviewer.src.export_controller import save_viewer
         m=self.manager(1,False,False,'all');m.layout_params[11]=True
         sources=[path for folder in m.path_list for path in Path(folder).glob('*.png')]
         out=self.root/'cancel_bulk';out.mkdir();cancelled=[False]
@@ -419,7 +464,6 @@ class ExportModesTests(unittest.TestCase):
 
     def test_selection_only_viewer_action_uses_algorithm_pane_and_ignores_bulk_toggle(self):
         from types import SimpleNamespace
-        from mulimgviewer.src.export_controller import save_viewer
         for folder in ('a','b'):Image.new('RGB',(24,16),'green').save(self.root/folder/'2.png')
         m=self.manager(1,False,True,'single')
         m.layout_params[1]=[1,3];m.set_count_per_action(3);m.get_flist()
@@ -444,7 +488,6 @@ class ExportModesTests(unittest.TestCase):
         from types import SimpleNamespace
         from collections import Counter
         from PIL import ImageEnhance,ImageFilter
-        from mulimgviewer.src.export_controller import save_viewer
         from mulimgviewer.src.custom_func.contract import display_indices
         for source,folder in enumerate(('a','b')):
             for index in range(3):
@@ -517,7 +560,6 @@ class ExportModesTests(unittest.TestCase):
         self.assertEqual(number,96)
 
     def test_select_image_retains_original_and_only_exports_visible_algorithm(self):
-        from mulimgviewer.src.export_controller import save_viewer
         for mode,chosen in (('single','Gaussian Blur'),('all','Image Enhancement')):
             with self.subTest(custom=mode):
                 m=self.manager(1,False,False,mode)
@@ -533,7 +575,6 @@ class ExportModesTests(unittest.TestCase):
                     self.assertEqual(len(list((base/name/'select_images').rglob('*.jpg'))),2)
 
     def test_select_image_rejects_blank_algorithm_pane_without_saving_a_default(self):
-        from mulimgviewer.src.export_controller import save_viewer
         m=self.manager(1,False,False,'single')
         m.xy_grids_id_list=[0,1,2];m._status_source_slots=(0,1,-1)
         viewer=self.export_job(m);messages=[];viewer.SetStatusText_=messages.append

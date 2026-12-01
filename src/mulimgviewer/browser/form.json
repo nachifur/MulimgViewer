@@ -1,0 +1,1904 @@
+{
+  "panes": [
+    {
+      "name": "input_settings_pane",
+      "title": "Input & Playback",
+      "content": {
+        "kind": "group",
+        "name": "input_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "input_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "checkbox",
+                "name": "video_mode",
+                "label": "Video mode",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "playback_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "interval_label",
+                    "label": "Interval (s)",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "interval",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "skip_frames_label",
+                    "label": "Skip frames",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "skip_frames",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "checkbox",
+                "name": "parallel_sequential",
+                "label": "Multiple frames per source",
+                "children": []
+              },
+              {
+                "kind": "checkbox",
+                "name": "parallel_to_sequential",
+                "label": "Play sources sequentially",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "performance_settings_pane",
+      "title": "Performance & Cache",
+      "content": {
+        "kind": "group",
+        "name": "performance_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "performance_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "group",
+                "name": "performance_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "power_mode_label",
+                    "label": "Power mode",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "power_mode",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "cache_frames_label",
+                    "label": "Cache frames",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "cache_frames",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "cache_multiplier_label",
+                    "label": "Cache multiplier",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "cache_multiplier",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "cache_format_label",
+                    "label": "Cache format",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "cache_save_format",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "checkbox",
+                "name": "cache_quality_follow_save",
+                "label": "Use saved JPG quality",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "cache_quality_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "cache_jpg_quality_label",
+                    "label": "Cache JPG quality",
+                    "children": []
+                  },
+                  {
+                    "kind": "group",
+                    "name": "cache_jpg_quality_row",
+                    "label": "",
+                    "children": [
+                      {
+                        "kind": "slider",
+                        "name": "cache_jpg_quality",
+                        "label": "",
+                        "children": [],
+                        "minimum": "0",
+                        "maximum": "100"
+                      },
+                      {
+                        "kind": "label",
+                        "name": "cache_quality_value",
+                        "label": "100",
+                        "children": []
+                      }
+                    ],
+                    "horizontal": true
+                  }
+                ],
+                "columns": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "layout_settings_pane",
+      "title": "Layout & Display",
+      "content": {
+        "kind": "group",
+        "name": "layout_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "layout_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "group",
+                "name": "image_display_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "uniform_size_label",
+                    "label": "Size mode",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "choice_normalized_size",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "zoom_interpolation_label",
+                    "label": "Zoom interpolation",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "image_interp",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "checkbox",
+                "name": "auto_layout_check",
+                "label": "Fit window to image",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "layout_grid_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "layout_grid_label",
+                    "label": "Grid",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "grid_dimensions_label",
+                    "label": "Rows, cols",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "layout_vertical_label",
+                    "label": "Vertical",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "algorithm_grid_label",
+                    "label": "Algorithms",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "show_all_func_layout",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "func_layout_vertical",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "page_grid_label",
+                    "label": "Page",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "row_col",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "img_vertical",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "source_grid_label",
+                    "label": "Per source",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "row_col_one_img",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "one_img_vertical",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "image_unit_grid_label",
+                    "label": "Image unit",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "row_col_img_unit",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "img_unit_vertical",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "magnifier_grid_label",
+                    "label": "Magnifiers",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "magnifer_row_col",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "magnifer_vertical",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "columns": 3
+              },
+              {
+                "kind": "label",
+                "name": "layout_gaps_label",
+                "label": "Gaps (X,Y for each level)",
+                "children": []
+              },
+              {
+                "kind": "text",
+                "name": "gap",
+                "label": "",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "visible_content_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "checkbox",
+                    "name": "show_original",
+                    "label": "Image",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "show_magnifer",
+                    "label": "Magnifier",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "title_show",
+                    "label": "Title",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "one_img",
+                    "label": "Split image into units",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "onetitle",
+                    "label": "Shared title",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "group",
+                "name": "display_scale_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "display_scale_label",
+                    "label": "Display scale",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "show_scale",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "magnifier_scale_label",
+                    "label": "Zoom scale",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "magnifier_show_scale",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "image_resolution_label",
+                    "label": "Image size",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "img_resolution",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "magnifier_resolution_label",
+                    "label": "Zoom size",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "magnifer_resolution",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "group",
+                "name": "display_scale_options",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "checkbox",
+                    "name": "zoom_match_aspect",
+                    "label": "Match image ratio",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "follow_system_scale",
+                    "label": "Follow system scale",
+                    "children": []
+                  }
+                ],
+                "horizontal": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "custom_settings_pane",
+      "title": "Custom Functions",
+      "content": {
+        "kind": "group",
+        "name": "custom_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "custom_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "choice",
+                "name": "customfunc_choice",
+                "label": "",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "algorithm_display_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "checkbox",
+                    "name": "show_custom_func",
+                    "label": "Selected",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "show_all_func",
+                    "label": "All algorithms",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "checkbox",
+                "name": "show_original_panel",
+                "label": "Show original panel",
+                "children": []
+              },
+              {
+                "kind": "label",
+                "name": "custom_algorithm_input_label",
+                "label": "Add function (Enter)",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "algorithm_add_row",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "text",
+                    "name": "addfunc",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "button",
+                    "name": "delfunc",
+                    "label": "Remove",
+                    "children": []
+                  }
+                ],
+                "horizontal": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "magnifier_settings_pane",
+      "title": "Magnifier & Boxes",
+      "content": {
+        "kind": "group",
+        "name": "magnifier_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "magnifier_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "checkbox",
+                "name": "show_box",
+                "label": "Boxes on images",
+                "children": []
+              },
+              {
+                "kind": "checkbox",
+                "name": "show_box_in_crop",
+                "label": "Boxes on magnifiers",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "magnifier_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "box_line_width_label",
+                    "label": "Line widths",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "line_width",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "box_position_label",
+                    "label": "Position",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "box_position",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "magnifier_fit_label",
+                    "label": "Magnifier fit",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "Magnifier_format",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "checkbox",
+                "name": "select_img_box",
+                "label": "Select individual box",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "title_settings_pane",
+      "title": "Titles",
+      "content": {
+        "kind": "group",
+        "name": "title_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "title_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "checkbox",
+                "name": "title_auto",
+                "label": "Auto title",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "title_parts_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "checkbox",
+                    "name": "title_show_parent",
+                    "label": "Parent",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "title_show_prefix",
+                    "label": "Prefix",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "title_show_name",
+                    "label": "Name",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "title_show_suffix",
+                    "label": "Suffix",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "title_exif",
+                    "label": "EXIF",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "title_down_up",
+                    "label": "Below",
+                    "children": []
+                  }
+                ],
+                "columns": 3
+              },
+              {
+                "kind": "group",
+                "name": "title_format_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "title_alignment_label",
+                    "label": "Alignment",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "title_position",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "title_font_size_label",
+                    "label": "Font size",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "title_font_size",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "title_font_label",
+                    "label": "Font",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "title_font",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "group",
+                "name": "title_rename_row",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "checkbox",
+                    "name": "title_show_rename",
+                    "label": "Rename",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "title_rename_text",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "horizontal": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "save_settings_pane",
+      "title": "Save Settings",
+      "content": {
+        "kind": "group",
+        "name": "save_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "save_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "group",
+                "name": "output_folder_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "output_directory_label",
+                    "label": "Output folder",
+                    "children": []
+                  },
+                  {
+                    "kind": "button",
+                    "name": "out_path_button",
+                    "label": "Browse...",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "text",
+                "name": "output_directory",
+                "label": "",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "export_format_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "output_mode_label",
+                    "label": "Content",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "choice_output",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "save_format_label",
+                    "label": "Format",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "save_format",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "save_jpg_quality_label",
+                    "label": "JPG quality",
+                    "children": []
+                  },
+                  {
+                    "kind": "group",
+                    "name": "save_quality_row",
+                    "label": "",
+                    "children": [
+                      {
+                        "kind": "slider",
+                        "name": "save_quality",
+                        "label": "",
+                        "children": [],
+                        "minimum": "0",
+                        "maximum": "100"
+                      },
+                      {
+                        "kind": "label",
+                        "name": "save_quality_value",
+                        "label": "100",
+                        "children": []
+                      }
+                    ],
+                    "horizontal": true
+                  },
+                  {
+                    "kind": "label",
+                    "name": "png_compression_label",
+                    "label": "PNG compression",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "png_compression",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "pdf_compression_label",
+                    "label": "PDF compression",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "pdf_compression",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "output_scale_label",
+                    "label": "Output scale",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "output_scale",
+                    "label": "",
+                    "children": []
+                  },
+                  {
+                    "kind": "label",
+                    "name": "magnifier_output_scale_label",
+                    "label": "Zoom output scale",
+                    "children": []
+                  },
+                  {
+                    "kind": "text",
+                    "name": "magnifier_out_scale",
+                    "label": "",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              },
+              {
+                "kind": "group",
+                "name": "export_actions_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "checkbox",
+                    "name": "auto_save_all",
+                    "label": "Save all pages",
+                    "children": []
+                  },
+                  {
+                    "kind": "checkbox",
+                    "name": "move_file",
+                    "label": "Move files",
+                    "children": []
+                  }
+                ],
+                "columns": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "colour_settings_pane",
+      "title": "Colour & Transparency",
+      "content": {
+        "kind": "group",
+        "name": "colour_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "colour_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "group",
+                "name": "colour_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "group",
+                    "name": "colourPicker_draw_cell",
+                    "label": "",
+                    "children": [
+                      {
+                        "kind": "label",
+                        "name": "box_colour_label",
+                        "label": "Box",
+                        "children": []
+                      },
+                      {
+                        "kind": "colour",
+                        "name": "colourPicker_draw",
+                        "label": "",
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "group",
+                    "name": "colourPicker_gap_cell",
+                    "label": "",
+                    "children": [
+                      {
+                        "kind": "label",
+                        "name": "gap_colour_label",
+                        "label": "Gap",
+                        "children": []
+                      },
+                      {
+                        "kind": "colour",
+                        "name": "colourPicker_gap",
+                        "label": "",
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "group",
+                    "name": "font_color_cell",
+                    "label": "",
+                    "children": [
+                      {
+                        "kind": "label",
+                        "name": "font_colour_label",
+                        "label": "Font",
+                        "children": []
+                      },
+                      {
+                        "kind": "colour",
+                        "name": "font_color",
+                        "label": "",
+                        "children": []
+                      }
+                    ]
+                  }
+                ],
+                "columns": 3
+              },
+              {
+                "kind": "checkbox",
+                "name": "checkBox_auto_draw_color",
+                "label": "Automatic box colour",
+                "children": []
+              },
+              {
+                "kind": "group",
+                "name": "opacity_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "label",
+                    "name": "background_alpha_label",
+                    "label": "Background opacity",
+                    "children": []
+                  },
+                  {
+                    "kind": "slider",
+                    "name": "background_slider",
+                    "label": "",
+                    "children": [],
+                    "minimum": "0",
+                    "maximum": "255"
+                  },
+                  {
+                    "kind": "label",
+                    "name": "foreground_alpha_label",
+                    "label": "Image opacity",
+                    "children": []
+                  },
+                  {
+                    "kind": "slider",
+                    "name": "foreground_slider",
+                    "label": "",
+                    "children": [],
+                    "minimum": "0",
+                    "maximum": "255"
+                  }
+                ],
+                "columns": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "configuration_settings_pane",
+      "title": "Configuration",
+      "content": {
+        "kind": "group",
+        "name": "configuration_settings_pane_content",
+        "label": "",
+        "children": [
+          {
+            "kind": "group",
+            "name": "configuration_settings_pane_sizer",
+            "label": "",
+            "children": [
+              {
+                "kind": "group",
+                "name": "configuration_buttons",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "button",
+                    "name": "load_config_button",
+                    "label": "Load",
+                    "children": []
+                  },
+                  {
+                    "kind": "button",
+                    "name": "save_config_button",
+                    "label": "Save",
+                    "children": []
+                  },
+                  {
+                    "kind": "button",
+                    "name": "reset_config_button",
+                    "label": "Reset",
+                    "children": []
+                  },
+                  {
+                    "kind": "button",
+                    "name": "preferences_button",
+                    "label": "Shortcuts / EXIF",
+                    "children": []
+                  },
+                  {
+                    "kind": "button",
+                    "name": "import_config_button",
+                    "label": "Import",
+                    "children": []
+                  },
+                  {
+                    "kind": "button",
+                    "name": "export_config_button",
+                    "label": "Export",
+                    "children": []
+                  }
+                ],
+                "columns": 3
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "menus": [
+    {
+      "kind": "group",
+      "name": "file_menu",
+      "label": "File",
+      "children": [
+        {
+          "kind": "group",
+          "name": "open_menu",
+          "label": "Open",
+          "children": [
+            {
+              "kind": "group",
+              "name": "menu_open_sequential",
+              "label": "Sequential",
+              "children": [],
+              "shortcut": "Ctrl+E"
+            },
+            {
+              "kind": "group",
+              "name": "menu_open_auto",
+              "label": "Parallel auto",
+              "children": [],
+              "shortcut": "Ctrl+A"
+            },
+            {
+              "kind": "group",
+              "name": "menu_open_manual",
+              "label": "Parallel manual",
+              "children": [],
+              "shortcut": "Ctrl+M"
+            },
+            {
+              "kind": "group",
+              "name": "menu_open_filelist",
+              "label": "Image File List",
+              "children": [],
+              "shortcut": "Ctrl+F"
+            }
+          ]
+        },
+        {
+          "kind": "group",
+          "name": "menu_output",
+          "label": "Select output path",
+          "children": [],
+          "shortcut": "Ctrl+O"
+        },
+        {
+          "kind": "group",
+          "name": "load_parallel_file_list_menu_item",
+          "label": "Input flist - Parallel manual",
+          "children": [],
+          "shortcut": "Ctrl+I"
+        },
+        {
+          "kind": "group",
+          "name": "save_parallel_file_list_menu_item",
+          "label": "Save flist - Parallel manual",
+          "children": [],
+          "shortcut": "Ctrl+P"
+        }
+      ]
+    },
+    {
+      "kind": "group",
+      "name": "edit_menu",
+      "label": "Edit",
+      "children": [
+        {
+          "kind": "group",
+          "name": "menu_next",
+          "label": "Next",
+          "children": [],
+          "shortcut": "Ctrl+N"
+        },
+        {
+          "kind": "group",
+          "name": "menu_last",
+          "label": "Last",
+          "children": [],
+          "shortcut": "Ctrl+L"
+        },
+        {
+          "kind": "group",
+          "name": "menu_save",
+          "label": "Save",
+          "children": [],
+          "shortcut": "Ctrl+S"
+        },
+        {
+          "kind": "group",
+          "name": "menu_pause_tasks",
+          "label": "Pause saving / playback",
+          "children": [],
+          "shortcut": "Esc"
+        },
+        {
+          "kind": "group",
+          "name": "menu_cancel_save",
+          "label": "Cancel saving",
+          "children": []
+        },
+        {
+          "kind": "group",
+          "name": "menu_refresh",
+          "label": "Refresh",
+          "children": [],
+          "shortcut": "Ctrl+R"
+        },
+        {
+          "kind": "group",
+          "name": "menu_hidden",
+          "label": "hidden",
+          "children": [],
+          "shortcut": "Ctrl+H"
+        },
+        {
+          "kind": "group",
+          "name": "menu_up",
+          "label": "Up",
+          "children": []
+        },
+        {
+          "kind": "group",
+          "name": "menu_down",
+          "label": "Down",
+          "children": []
+        },
+        {
+          "kind": "group",
+          "name": "menu_right",
+          "label": "Right",
+          "children": []
+        },
+        {
+          "kind": "group",
+          "name": "menu_left",
+          "label": "left",
+          "children": []
+        },
+        {
+          "kind": "group",
+          "name": "menu_delete_box",
+          "label": "delete_box",
+          "children": []
+        }
+      ]
+    },
+    {
+      "kind": "group",
+      "name": "help_menu",
+      "label": "Help",
+      "children": [
+        {
+          "kind": "group",
+          "name": "index_table",
+          "label": "Index table",
+          "children": [],
+          "shortcut": "F2"
+        },
+        {
+          "kind": "group",
+          "name": "menu_about",
+          "label": "About",
+          "children": [],
+          "shortcut": "F1"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "label": "GitHub",
+      "url": "https://github.com/nachifur/MulimgViewer"
+    },
+    {
+      "label": "License",
+      "url": "https://github.com/nachifur/MulimgViewer/blob/master/LICENSE"
+    },
+    {
+      "label": "Releases",
+      "url": "https://github.com/nachifur/MulimgViewer/releases"
+    }
+  ],
+  "fields": [
+    {
+      "name": "choice_input_mode",
+      "group": "Input",
+      "label": "Input mode",
+      "choices": [
+        "Sequential",
+        "Parallel auto",
+        "Parallel manual",
+        "Image/Video File List"
+      ],
+      "hint": "Sequential: one source. Parallel auto: discover sources in a folder. Parallel manual: choose sources. File List: read paths from a text or CSV file."
+    },
+    {
+      "name": "video_mode",
+      "group": "Input & Playback",
+      "label": "Video mode",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "interval",
+      "group": "Input & Playback",
+      "label": "Interval",
+      "choices": [],
+      "hint": "Requested minimum page interval in seconds. Video playback may use a longer interval when supply is slower."
+    },
+    {
+      "name": "skip_frames",
+      "group": "Input & Playback",
+      "label": "Skip frames",
+      "choices": [],
+      "hint": "Number of video frames to skip between extracted frames. 0 keeps every frame. Refresh applies changes."
+    },
+    {
+      "name": "parallel_sequential",
+      "group": "Input & Playback",
+      "label": "Multiple frames per source",
+      "choices": [],
+      "hint": "Show multiple consecutive images or frames from each source, using the Per source grid. Refresh applies changes."
+    },
+    {
+      "name": "parallel_to_sequential",
+      "group": "Input & Playback",
+      "label": "Play sources sequentially",
+      "choices": [],
+      "hint": "Browse parallel sources one after another. Refresh applies changes."
+    },
+    {
+      "name": "power_mode",
+      "group": "Performance & Cache",
+      "label": "Power mode",
+      "choices": [
+        "1.Eco",
+        "2.Balanced",
+        "3.Performance",
+        "4.Maximum"
+      ],
+      "hint": ""
+    },
+    {
+      "name": "cache_frames",
+      "group": "Performance & Cache",
+      "label": "Cache frames",
+      "choices": [],
+      "hint": "Positive integer, minimum 1. Inner cache radius in pages; applies to images and videos. Refresh applies changes."
+    },
+    {
+      "name": "cache_multiplier",
+      "group": "Performance & Cache",
+      "label": "Cache multiplier",
+      "choices": [],
+      "hint": "Positive integer, minimum 1. Outer cache radius = Cache frames x multiplier. Larger windows use more disk space. Refresh applies changes."
+    },
+    {
+      "name": "cache_save_format",
+      "group": "Performance & Cache",
+      "label": "Cache save format",
+      "choices": [
+        "jpg",
+        "png",
+        "auto"
+      ],
+      "hint": "Cache format for all stages. auto: png for png/pdf export with both output scales >= 1; jpg otherwise. Refresh applies changes."
+    },
+    {
+      "name": "cache_quality_follow_save",
+      "group": "Performance & Cache",
+      "label": "Use saved JPG quality",
+      "choices": [],
+      "hint": "Use Save Settings JPG quality for caches. Refresh applies changes."
+    },
+    {
+      "name": "cache_jpg_quality",
+      "group": "Performance & Cache",
+      "label": "Cache jpg quality",
+      "choices": [],
+      "hint": "Independent cache JPG quality. Ignored while Follow saved JPG quality is enabled. Refresh applies changes."
+    },
+    {
+      "name": "choice_normalized_size",
+      "group": "Layout & Display",
+      "label": "Size mode",
+      "choices": [
+        "resize",
+        "crop",
+        "fill"
+      ],
+      "hint": ""
+    },
+    {
+      "name": "image_interp",
+      "group": "Layout & Display",
+      "label": "Zoom interpolation",
+      "choices": [
+        "nearest",
+        "cubic",
+        "linear"
+      ],
+      "hint": ""
+    },
+    {
+      "name": "auto_layout_check",
+      "group": "Layout & Display",
+      "label": "Fit window to image",
+      "choices": [],
+      "hint": "Resize the window to fit the composed image when Refresh is applied."
+    },
+    {
+      "name": "show_all_func_layout",
+      "group": "Layout & Display",
+      "label": "Algorithms",
+      "choices": [],
+      "hint": "Rows, columns for stitched algorithm images. Unused cells show the gap colour; algorithms beyond capacity are not processed. Refresh applies changes."
+    },
+    {
+      "name": "func_layout_vertical",
+      "group": "Layout & Display",
+      "label": "Func layout vertical",
+      "choices": [],
+      "hint": "Fill this grid vertically instead of horizontally"
+    },
+    {
+      "name": "row_col",
+      "group": "Layout & Display",
+      "label": "Page",
+      "choices": [],
+      "hint": "Rows, columns in the main page grid. -1,-1 chooses an automatic layout. Refresh applies changes."
+    },
+    {
+      "name": "img_vertical",
+      "group": "Layout & Display",
+      "label": "Img vertical",
+      "choices": [],
+      "hint": "Fill this grid vertically instead of horizontally"
+    },
+    {
+      "name": "row_col_one_img",
+      "group": "Layout & Display",
+      "label": "Per source",
+      "choices": [],
+      "hint": "Rows, columns of consecutive images or frames per source. Used by Multiple frames per source. Refresh applies changes."
+    },
+    {
+      "name": "one_img_vertical",
+      "group": "Layout & Display",
+      "label": "One img vertical",
+      "choices": [],
+      "hint": "Fill this grid vertically instead of horizontally"
+    },
+    {
+      "name": "row_col_img_unit",
+      "group": "Layout & Display",
+      "label": "Image unit",
+      "choices": [],
+      "hint": "Rows, columns for units within an image. Refresh applies changes."
+    },
+    {
+      "name": "img_unit_vertical",
+      "group": "Layout & Display",
+      "label": "Img unit vertical",
+      "choices": [],
+      "hint": "Fill this grid vertically instead of horizontally"
+    },
+    {
+      "name": "magnifer_row_col",
+      "group": "Layout & Display",
+      "label": "Magnifiers",
+      "choices": [],
+      "hint": "Rows, columns for magnified crops. Refresh applies changes."
+    },
+    {
+      "name": "magnifer_vertical",
+      "group": "Layout & Display",
+      "label": "Magnifer vertical",
+      "choices": [],
+      "hint": "Fill this grid vertically instead of horizontally"
+    },
+    {
+      "name": "gap",
+      "group": "Layout & Display",
+      "label": "Gaps (X,Y for each level)",
+      "choices": [],
+      "hint": "Five horizontal,vertical gap pairs: algorithms / page / source / unit / zoom. Example: 10,10,10,10,5,5,3,3,2,2. Refresh applies changes."
+    },
+    {
+      "name": "show_original",
+      "group": "Layout & Display",
+      "label": "Image",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "show_magnifer",
+      "group": "Layout & Display",
+      "label": "Magnifier",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_show",
+      "group": "Layout & Display",
+      "label": "Title",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "one_img",
+      "group": "Layout & Display",
+      "label": "Split image into units",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "onetitle",
+      "group": "Layout & Display",
+      "label": "Shared title",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "show_scale",
+      "group": "Layout & Display",
+      "label": "Display scale",
+      "choices": [],
+      "hint": "Display-only horizontal,vertical scale. Example: 0.5,0.5. Export uses Output scale independently. Refresh applies changes."
+    },
+    {
+      "name": "magnifier_show_scale",
+      "group": "Layout & Display",
+      "label": "Magnifier show scale",
+      "choices": [],
+      "hint": "Magnifier display scale: horizontal,vertical. -1,-1 uses automatic sizing. Refresh applies changes."
+    },
+    {
+      "name": "img_resolution",
+      "group": "Layout & Display",
+      "label": "Image size",
+      "choices": [],
+      "hint": "Image width,height in pixels. -1,-1 uses automatic sizing. Refresh applies changes."
+    },
+    {
+      "name": "magnifer_resolution",
+      "group": "Layout & Display",
+      "label": "Magnifer resolution",
+      "choices": [],
+      "hint": "Magnifier width,height in pixels. -1,-1 uses automatic sizing. Refresh applies changes."
+    },
+    {
+      "name": "zoom_match_aspect",
+      "group": "Layout & Display",
+      "label": "Match image ratio",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "follow_system_scale",
+      "group": "Layout & Display",
+      "label": "Follow system scale",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "customfunc_choice",
+      "group": "Custom Functions",
+      "label": "Algorithm",
+      "choices": [
+        "Image Enhancement",
+        "Image Darkening",
+        "Gaussian Blur"
+      ],
+      "hint": ""
+    },
+    {
+      "name": "show_custom_func",
+      "group": "Custom Functions",
+      "label": "Selected",
+      "choices": [],
+      "hint": "Display the selected algorithm. Original data is still cached. Refresh applies changes."
+    },
+    {
+      "name": "show_all_func",
+      "group": "Custom Functions",
+      "label": "All algorithms",
+      "choices": [],
+      "hint": "Display algorithms that fit the algorithm grid. Refresh applies changes."
+    },
+    {
+      "name": "show_original_panel",
+      "group": "Custom Functions",
+      "label": "Show original panel",
+      "choices": [],
+      "hint": "Include the unprocessed stitched image in custom algorithm comparisons. Applies when Selected or All algorithms is enabled. Refresh applies changes."
+    },
+    {
+      "name": "show_box",
+      "group": "Magnifier & Boxes",
+      "label": "Boxes on images",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "show_box_in_crop",
+      "group": "Magnifier & Boxes",
+      "label": "Boxes on magnifiers",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "line_width",
+      "group": "Magnifier & Boxes",
+      "label": "Line width",
+      "choices": [],
+      "hint": "Line widths for original images and magnifiers, separated by a comma."
+    },
+    {
+      "name": "box_position",
+      "group": "Magnifier & Boxes",
+      "label": "Box position",
+      "choices": [
+        "middle bottom",
+        "left bottom",
+        "right bottom",
+        "left top",
+        "right top"
+      ],
+      "hint": ""
+    },
+    {
+      "name": "Magnifier_format",
+      "group": "Magnifier & Boxes",
+      "label": "Magnifier format",
+      "choices": [
+        "equal width height",
+        "equal width",
+        "equal height "
+      ],
+      "hint": ""
+    },
+    {
+      "name": "select_img_box",
+      "group": "Magnifier & Boxes",
+      "label": "Select individual box",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_auto",
+      "group": "Titles",
+      "label": "Auto title",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_show_parent",
+      "group": "Titles",
+      "label": "Parent",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_show_prefix",
+      "group": "Titles",
+      "label": "Prefix",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_show_name",
+      "group": "Titles",
+      "label": "Name",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_show_suffix",
+      "group": "Titles",
+      "label": "Suffix",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_exif",
+      "group": "Titles",
+      "label": "EXIF",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_down_up",
+      "group": "Titles",
+      "label": "Below",
+      "choices": [],
+      "hint": "Place titles below images instead of above them. Refresh applies changes."
+    },
+    {
+      "name": "title_position",
+      "group": "Titles",
+      "label": "Title position",
+      "choices": [
+        "left",
+        "center",
+        "right"
+      ],
+      "hint": ""
+    },
+    {
+      "name": "title_font_size",
+      "group": "Titles",
+      "label": "Title font size",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_font",
+      "group": "Titles",
+      "label": "Title font",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_show_rename",
+      "group": "Titles",
+      "label": "Rename",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "title_rename_text",
+      "group": "Titles",
+      "label": "Title rename text",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "output_directory",
+      "group": "Save Settings",
+      "label": "Output directory",
+      "choices": [],
+      "hint": "Output directory; restored with your configuration"
+    },
+    {
+      "name": "choice_output",
+      "group": "Save Settings",
+      "label": "Output mode",
+      "choices": [
+        "Stitch",
+        "Selected images",
+        "Stitch + selection",
+        "Magnifiers",
+        "Stitch + zoom",
+        "Selection + zoom",
+        "Stitch + selection + zoom"
+      ],
+      "hint": "Choose what to export. Magnifiers are skipped when no zoom box exists; the other selected outputs are still saved."
+    },
+    {
+      "name": "save_format",
+      "group": "Save Settings",
+      "label": "Save format",
+      "choices": [
+        "jpg",
+        "png",
+        "pdf"
+      ],
+      "hint": ""
+    },
+    {
+      "name": "save_quality",
+      "group": "Save Settings",
+      "label": "Save quality",
+      "choices": [],
+      "hint": "JPG quality, 0-100. All generated JPGs use 4:4:4. Save captures the clicked value."
+    },
+    {
+      "name": "png_compression",
+      "group": "Save Settings",
+      "label": "Png compression",
+      "choices": [
+        "Fast",
+        "Balanced",
+        "Smaller file"
+      ],
+      "hint": "All levels preserve pixels. Fast=1, Balanced=6, Smaller file=9. This controls export compression only."
+    },
+    {
+      "name": "pdf_compression",
+      "group": "Save Settings",
+      "label": "Pdf compression",
+      "choices": [
+        "Lossless",
+        "Compact (JPG)"
+      ],
+      "hint": "Lossless adds no JPG encoding. Compact embeds JPG pictures using saved JPG quality; vector titles are preserved. PNG caches avoid upstream JPG loss."
+    },
+    {
+      "name": "output_scale",
+      "group": "Save Settings",
+      "label": "Output scale",
+      "choices": [],
+      "hint": "Export scale: horizontal,vertical. 1,1 preserves the configured image resolution. Save captures the values at click time."
+    },
+    {
+      "name": "magnifier_out_scale",
+      "group": "Save Settings",
+      "label": "Magnifier out scale",
+      "choices": [],
+      "hint": "Magnifier export scale: horizontal,vertical. Independent of display scale. Save captures the values at click time."
+    },
+    {
+      "name": "auto_save_all",
+      "group": "Save Settings",
+      "label": "Save all pages",
+      "choices": [],
+      "hint": "Save every page in the background. Esc pauses; click Save to continue. Changed parameters start a new export."
+    },
+    {
+      "name": "move_file",
+      "group": "Save Settings",
+      "label": "Move files",
+      "choices": [],
+      "hint": "Move selected source images instead of copying. Disabled for video inputs."
+    },
+    {
+      "name": "colourPicker_draw",
+      "group": "Colour & Transparency",
+      "label": "Colourpicker draw",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "colourPicker_gap",
+      "group": "Colour & Transparency",
+      "label": "Colourpicker gap",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "font_color",
+      "group": "Colour & Transparency",
+      "label": "Font color",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "checkBox_auto_draw_color",
+      "group": "Colour & Transparency",
+      "label": "Automatic box colour",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "background_slider",
+      "group": "Colour & Transparency",
+      "label": "Background slider",
+      "choices": [],
+      "hint": "Opacity of the canvas background: 0 transparent, 255 opaque. JPG export flattens transparency onto the chosen gap colour."
+    },
+    {
+      "name": "foreground_slider",
+      "group": "Colour & Transparency",
+      "label": "Foreground slider",
+      "choices": [],
+      "hint": "Opacity of image content: 0 transparent, 255 opaque."
+    }
+  ]
+}

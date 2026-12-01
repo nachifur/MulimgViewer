@@ -1,17 +1,16 @@
 """Image and video exports, from render snapshots to background save jobs."""
 import copy
+import math
 import hashlib
 import shutil
 import subprocess
 import threading
-import weakref
-import wx
 from PIL import Image
 from concurrent.futures import CancelledError, ThreadPoolExecutor, wait
+from dataclasses import dataclass
 from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
-from types import SimpleNamespace
 
 from .cache_layout import open_rendered_canvas, page_name, save_cache_image, source_names, write_source_catalog
 from .custom_func.contract import display_grid, display_indices, original_index, processing_indices
@@ -280,65 +279,51 @@ def _finish_moves(moves):
             Path(source).unlink()
 
 
-def save_viewer(viewer,event=None,*,selection_only=False,selected_grid=None):
-    manager=viewer.ImgManager
-    if getattr(manager,'type',None) is None or not manager.layout_params:
-        viewer.SetStatusText_(['-1','-1','First select an input','-1'])
-        return
-    root=viewer.out_path_str
-    if not root or not Path(root).is_dir():
-        viewer.SetStatusText_(['-1','-1','First select the output directory','-1'])
-        viewer.out_path(event)
-        return
-    output=1 if selection_only else viewer.choice_output.GetSelection()
-    if output==3 and not viewer.xy_magnifier:
-        viewer.SetStatusText_(['-1','-1','Skipped: no magnification boxes','-1']);return
-    bulk=bool(viewer.auto_save_all.Value and not selection_only)
-    pages=range(manager.max_action_num) if bulk else [manager.action_count]
+def export_selection(manager, output, boxes, bulk, painted, grid):
+    if output == 3 and not boxes:
+        raise ValueError('Skipped: no magnification boxes')
+    pages = range(manager.max_action_num) if bulk else [manager.action_count]
     if not pages:
-        viewer.SetStatusText_(['-1','-1','Skipped: no pages to save','-1']);return
-    resume=getattr(viewer,'_export_resume',None) if bulk else None
+        raise ValueError('Skipped: no pages to save')
+    if not bulk and painted != manager.action_count:
+        raise ValueError('Wait for the requested page before selecting images')
+    clicked = source_slot(manager, grid)
+    if not bulk and (output + 1) & 2 and clicked is None:
+        raise ValueError('Select a source image before saving')
+    return pages, clicked
+
+
+def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, boxes, save_format,
+                   decoder, cancelled, checkpoint, progress, resume=None, reuse=None, isolate_video=False):
+    """Run a snapshot export without reading controls or posting GUI events."""
     completed=min(len(pages),max(0,int(resume.get('completed',0)))) if resume is not None else 0
-    moves=list(resume.get('moves',())) if resume is not None and not viewer.shared_config.video_mode else []
-    painted=getattr(viewer,'_status_display_batch',manager.action_count)
-    if not bulk and painted!=manager.action_count:
-        viewer.SetStatusText_(['-1','-1','Wait for the requested page before selecting images','-1']);return
-    grid=getattr(viewer,'_status_selected_grid',0) if selected_grid is None else selected_grid
-    record=getattr(viewer,'_index_selection_record',None)
-    if selected_grid is None and record and (record.get('page')!=getattr(viewer,'_status_display_batch',manager.action_count)
-            or record.get('context')!=viewer._index_context()):grid=0
-    clicked=source_slot(manager,grid)
-    if not bulk and (output+1)&2 and clicked is None:
-        viewer.SetStatusText_(['-1','-1','Select a source image before saving','-1']);return
-    cancelled=getattr(viewer,'_export_cancelled',lambda:False)
-    checkpoint=getattr(viewer,'_export_checkpoint',lambda:None)
-    progress=getattr(viewer,'_export_progress',lambda value:None)
+    moves=list(resume.get('moves',())) if resume is not None and not job_config.video_mode else []
     with ExitStack() as resources:
         source=manager;manager=source.video_stitch_snapshot()
-        manager.video_mode=bool(viewer.shared_config.video_mode)
+        manager.video_mode=bool(job_config.video_mode)
         if manager.video_mode:
             manager.layout_params[11]=False
-            manager._cache_original_paths=list(getattr(viewer.shared_config,'real_video_path',
+            manager._cache_original_paths=list(getattr(job_config,'real_video_path',
                 getattr(manager,'_cache_original_paths',())))
         manager.flist=list(getattr(source,'flist',()))
         manager._flist_groups=copy.deepcopy(getattr(source,'_flist_groups',None))
         manager._export_checkpoint=checkpoint
         manager._export_writers=resources.enter_context(ThreadPoolExecutor(
-            max(1,int(viewer.shared_config.thread)),thread_name_prefix='export-file'))
+            max(1,int(job_config.thread)),thread_name_prefix='export-file'))
         manager._export_cancelled=cancelled
         # All ready kernels (decode/process/stitch/compose/file encoding) borrow
         # the same permits. Coordinators never hold a permit while awaiting children.
         budget=WorkBudget()
-        budget.configure(viewer.shared_config.thread,viewer.shared_config.memory_budget,
+        budget.configure(job_config.thread,job_config.memory_budget,
             capacity=getattr(manager,'_export_capacity',None),reservation=getattr(manager,'_export_reservation',None))
         manager._export_budget=budget
         getattr(manager,'_export_set_budget',lambda value:None)(budget)
-        manager._export_image_pool=ImageWorkers(viewer.shared_config.thread,thread_name_prefix='export-process')
+        manager._export_image_pool=ImageWorkers(job_config.thread,thread_name_prefix='export-process')
         resources.callback(manager._export_image_pool.shutdown,wait=True,cancel_futures=True)
-        page_workers=min(max(1,int(viewer.shared_config.thread)),len(pages)) if bulk else 1
+        page_workers=min(max(1,int(job_config.thread)),len(pages)) if bulk else 1
         if current_only(manager):page_workers=1  # Stateful plugins require page order.
         renderers=resources.enter_context(ThreadPoolExecutor(page_workers,thread_name_prefix='export-page'))
-        decoders=resources.enter_context(ThreadPoolExecutor(max(1,int(viewer.shared_config.thread)),thread_name_prefix='export-decode'))
+        decoders=resources.enter_context(ThreadPoolExecutor(max(1,int(job_config.thread)),thread_name_prefix='export-decode'))
         processing=None
         if page_workers==1:
             directory=resources.enter_context(TemporaryDirectory(prefix='mulimg-export-processing-'))
@@ -356,7 +341,7 @@ def save_viewer(viewer,event=None,*,selection_only=False,selected_grid=None):
 
         def render(work,slots,number):
             try:
-                return export_page(work,root,output,viewer.shared_config.memory_budget,viewer.shared_config.thread,
+                return export_page(work,root,output,job_config.memory_budget,job_config.thread,
                     defer_moves=True,selected_slots=slots,cancelled=cancelled,processing=processing,
                     write_catalog=number==completed)
             finally:work.clear_cache()
@@ -365,7 +350,6 @@ def save_viewer(viewer,event=None,*,selection_only=False,selected_grid=None):
             checkpoint()
             # Codec reference frames and one decoded output, in addition to the
             # separately reserved resident decoder cache. Never queue pixels.
-            decoder=viewer.video_manager
             charge=getattr(decoder,'working_bytes',lambda path:64*1024**2)(path)
             with budget.acquire(charge,cancelled):
                 decoder._save_frame(path,first,last,vid,config=config)
@@ -378,13 +362,13 @@ def save_viewer(viewer,event=None,*,selection_only=False,selected_grid=None):
                 if len(pending)>=page_workers:commit()
                 work=manager.video_stitch_snapshot()
                 work.set_action_count(page)
-                work.layout_params[35]=viewer.save_format.GetSelection()
-                work.draw_points=copy.deepcopy(viewer.xy_magnifier)
+                work.layout_params[35]=save_format
+                work.draw_points=copy.deepcopy(boxes)
                 work.show_box=bool(work.layout_params[14])
-                if viewer.shared_config.video_mode:
-                    cfg=viewer.shared_config
+                if job_config.video_mode:
+                    cfg=job_config
                     spans=page_segments(cfg.video_num_list,cfg.count_per_action,page,cfg.parallel_to_sequential)
-                    work.flist=[str(Path(cfg.video_path[vid])/viewer.video_manager._filename_converter(index,vid,cfg))
+                    work.flist=[str(Path(cfg.video_path[vid])/decoder._filename_converter(index,vid,cfg))
                                 for vid,first,stop in spans for index in range(first,stop)]
                 elif page==manager.action_count and getattr(manager,'flist',None):
                     work.flist=list(manager.flist)
@@ -393,13 +377,12 @@ def save_viewer(viewer,event=None,*,selection_only=False,selected_grid=None):
                 slots=list(range(len(work.flist))) if bulk else selection_slots(work,clicked)
                 leases=ExitStack()
                 try:
-                    reuse=getattr(viewer,'_export_reuse',None)
                     cached=leases.enter_context(reuse(work,list(work.flist),page) if reuse else nullcontext({}))
                     work._export_reused_results={i:value for i,value in cached.items() if i!='_mosaics'}
                     work._export_reused_mosaics=cached.get('_mosaics',{})
-                    if viewer.shared_config.video_mode and (getattr(viewer,'_export_isolate_video',False) or not all(Path(p).is_file() for p in work.flist)):
+                    if job_config.video_mode and (isolate_video or not all(Path(p).is_file() for p in work.flist)):
                         raw=leases.enter_context(TemporaryDirectory(prefix='mulimg-export-frames-'))
-                        config=copy.copy(viewer.shared_config)
+                        config=copy.copy(job_config)
                         config.video_path=[str(Path(raw)/f'source_{i+1:03d}') for i in range(len(config.real_video_path))]
                         for vid,_,_ in spans:Path(config.video_path[vid]).mkdir(exist_ok=True)
                         jobs=[decoders.submit(decode,config.real_video_path[vid],first,stop-1,vid,config)
@@ -409,7 +392,7 @@ def save_viewer(viewer,event=None,*,selection_only=False,selected_grid=None):
                         finally:
                             for job in jobs:job.cancel()
                             wait(jobs)  # Readers finish before private frame directories disappear.
-                        work.flist=[str(Path(config.video_path[vid])/viewer.video_manager._filename_converter(index,vid,config))
+                        work.flist=[str(Path(config.video_path[vid])/decoder._filename_converter(index,vid,config))
                                     for vid,first,stop in spans for index in range(first,stop)]
                         work.path_list=list(config.video_path)
                         work._status_source_index=None
@@ -418,19 +401,15 @@ def save_viewer(viewer,event=None,*,selection_only=False,selected_grid=None):
                 except BaseException:
                     leases.close();work.clear_cache();raise
             while pending:commit()
-        except BaseException as error:
+        except BaseException:
             # Drain every reader before releasing leases or temporary directories.
             for _,_,future,_ in pending:future.cancel()
             wait([item[2] for item in pending])
             for _,_,_,leases in pending:leases.close()
-            if isinstance(error,CancelledError):raise
-            if not isinstance(error,Exception):raise
-            viewer.SetStatusText_(['-1','-1',f'Export failed: {error}','-1'])
-            return
+            raise
     checkpoint()
     if cancelled():raise CancelledError()
-    if not viewer.shared_config.video_mode:_finish_moves(moves)
-    viewer.SetStatusText_(['Save','-1','Save success!','-1'])
+    if not job_config.video_mode:_finish_moves(moves)
 
 
 # Background export and private video decoding
@@ -486,25 +465,6 @@ class ExportControl:
                 self.ready.wait(.1)
         finally:
             with self.lock:self.waiting_threads.discard(thread)
-
-
-
-def toggle_save_pause(viewer,event=None):
-    control=getattr(viewer,'_export_control',None)
-    if control is None or not getattr(viewer,'_export_active',False):return
-    paused=control.toggle()
-    viewer._export_status='Save: pausing...' if paused else 'Saving: resumed'
-    viewer.save_butoon.Enable(paused)
-    viewer.save_butoon.SetToolTip('Continue saving' if paused else 'Save')
-    viewer.SetStatusText_(['-1','-1','-1',viewer._export_status])
-
-
-def cancel_current_save(viewer,event=None):
-    if not getattr(viewer,'_export_active',False):return
-    cancel_save(viewer,shutdown=False)
-    viewer._export_status='Save: cancelling...'
-    viewer.save_butoon.Enable(False)
-    viewer.SetStatusText_(['-1','-1','-1',viewer._export_status])
 
 
 class ExportDecoder:
@@ -603,15 +563,6 @@ class ExportDecoder:
             (folder/f'export_{index:09d}.{extension}').replace(folder/self._filename_converter(index,video,config))
 
 
-def cancel_save(viewer,*,shutdown=True):
-    event=getattr(viewer,'_export_cancel_event',None)
-    if event is not None:event.set()
-    control=getattr(viewer,'_export_control',None)
-    if control is not None:control.ready.set()
-    pool=getattr(viewer,'_export_pool',None)
-    if shutdown and pool is not None:pool.shutdown(wait=False,cancel_futures=True)
-
-
 def _input_stamp(manager,config,checkpoint):
     """Check input versions on the worker before resuming, using bounded metadata."""
     if config.video_mode:paths=iter(config.real_video_path)
@@ -629,69 +580,51 @@ def _input_stamp(manager,config,checkpoint):
     return digest.hexdigest()
 
 
-def start_save(viewer,event=None,*,selection_only=False,selected_grid=None):
-    """Capture wx values only here on the GUI thread, then submit pure work."""
-    if getattr(viewer,'_is_closing',False):return
-    previous=getattr(viewer,'_export_future',None)
-    if previous is not None and not previous.done():
-        control=getattr(viewer,'_export_control',None)
-        if control is not None and control.paused and not control.cancel.is_set():toggle_save_pause(viewer)
-        return
-    if getattr(viewer.ImgManager,'type',None) is None:
-        viewer.SetStatusText_(['-1','-1','-1','Save: first select an input']);return
-    if not viewer.out_path_str or not Path(viewer.out_path_str).is_dir():
-        viewer.out_path(event)
-        if not viewer.out_path_str or not Path(viewer.out_path_str).is_dir():return
-    cancel=threading.Event();viewer._export_cancel_event=cancel
-    control=ExportControl(cancel);viewer._export_control=control
-    reference=weakref.ref(viewer)
-    serial=getattr(viewer,'_export_serial',0)+1;viewer._export_serial=serial
-    def deliver(text,final=False):
-        def apply():
-            owner=reference()
-            if owner is None or getattr(owner,'_is_closing',False) or serial!=owner._export_serial:return
-            if not final and (cancel.is_set() or not getattr(owner,'_export_active',False)):return
-            if not final and text.startswith('Saving:') and control.paused:return
-            if not final and text=='Save: paused' and not control.paused:return
-            owner._export_status=text
-            owner._export_active=not final
-            owner.SetStatusText_(['-1','-1','-1',text])
-            if final or control.paused:owner.save_butoon.Enable(True)
-            if final:owner.save_butoon.SetToolTip('Save')
-        owner=reference()
-        if owner is None or getattr(owner,'_is_closing',False):return
-        try:wx.CallAfter(apply)
-        except (RuntimeError,AssertionError):pass  # wx application already exited.
-    control.on_paused=lambda:deliver('Save: paused')
-    last=[-1]
-    def progress(value):
-        percent=min(99,int(value*100))
-        if percent!=last[0]:last[0]=percent;deliver(f'Saving: {percent}%')
-    terminal=[None]
-    def status(values):
-        message=str(values[2]) if len(values)>2 else ''
-        terminal[0]='Save: success' if message=='Save success!' else 'Save: '+message
-    context=viewer._index_context()
-    manager=viewer.ImgManager.video_stitch_snapshot()
+EXPORT_SETTINGS = (
+    'auto_save_all', 'move_file', 'output_scale', 'magnifier_out_scale',
+    'save_format', 'save_quality', 'cache_save_format', 'png_compression', 'pdf_compression',
+)
+
+
+@dataclass(frozen=True)
+class ExportRequest:
+    settings: dict
+    directory: str
+    mode: int
+    boxes: list
+    grid: int
+    painted_page: int
+    selection_only: bool = False
+
+
+def prepare_export(session, settings, boxes, control):
+    """Freeze source identity, encoding and resource limits before queuing an export."""
+    manager=session.manager.video_stitch_snapshot()
     # Rendering snapshots deliberately drop pixel and painted source state.
     # Export must retain the displayed cell -> original source mapping.
     manager._export_checkpoint=control.checkpoint
     manager._export_working=control.working
     manager._export_set_budget=control.set_budget
-    manager.flist=list(getattr(viewer.ImgManager,'flist',()))
-    manager._flist_groups=copy.deepcopy(getattr(viewer.ImgManager,'_flist_groups',None))
-    manager._status_source_slots=copy.deepcopy(getattr(viewer.ImgManager,'_status_source_slots',None))
-    viewer_format=viewer.save_format.GetSelection()
-    # Export's clicked format can differ from the last refreshed playback policy.
-    # Resolve auto against this immutable export snapshot before looking up caches.
-    manager.layout_params[35]=viewer_format
-    quality=viewer.save_quality.GetValue() if hasattr(viewer,'save_quality') else jpeg_quality(manager)
-    if len(manager.layout_params)<=42:manager.layout_params.extend([None]*(43-len(manager.layout_params)))
-    manager.layout_params[42]=quality
-    manager.cache_jpeg_quality=quality
-    from .image_encoding import capture_export_encoding
-    capture_export_encoding(viewer,manager)
-    config=copy.copy(viewer.shared_config)
+    manager.flist=list(getattr(session.manager,'flist',()))
+    manager._flist_groups=copy.deepcopy(getattr(session.manager,'_flist_groups',None))
+    manager._status_source_slots=copy.deepcopy(getattr(session.manager,'_status_source_slots',None))
+    params = manager.layout_params
+    for index, name in ((5, 'output_scale'), (31, 'magnifier_out_scale')):
+        pair = [float(value) for value in settings[name].split(',')]
+        if len(pair) != 2 or not all(math.isfinite(value) for value in pair):
+            raise ValueError(f'Invalid {name}')
+        params[index] = pair
+    viewer_format = params[35] = settings['save_format']
+    if len(params) < 43:
+        params.extend([None] * (43 - len(params)))
+    params[41] = settings['cache_save_format']
+    quality = params[42] = settings['save_quality']
+    params[11] = settings['move_file']
+    manager.draw_points = copy.deepcopy(boxes)
+    manager.png_compression_level = (1, 6, 9)[settings['png_compression']]
+    manager.pdf_compression = settings['pdf_compression']
+    manager.cache_jpeg_quality = quality
+    config=copy.copy(session.cfg)
     for name in ('video_path','real_video_path','video_fps_list','video_num_list'):
         setattr(config,name,list(getattr(config,name)))
     manager.video_mode=bool(config.video_mode)
@@ -703,14 +636,14 @@ def start_save(viewer,event=None,*,selection_only=False,selected_grid=None):
     if config.memory_budget is not None:config.memory_budget-=decoder_budget
     config.thread=max(1,int(config.thread))
     if config.is_playing:config.thread=max(1,config.thread//4)  # Prioritize playback while it runs.
-    vm=viewer.video_manager
-    token=vm._window_token
+    vm=session.video_pipeline
+    token=vm._window_token if vm else None
     def cached(index,video,target):
-        if cancel.is_set():raise CancelledError()
-        if token!=vm._window_token or jpeg_quality(config)!=jpeg_quality(viewer.shared_config):return False
+        if control.cancel.is_set():raise CancelledError()
+        if vm is None or token!=vm._window_token or jpeg_quality(config)!=jpeg_quality(session.cfg):return False
         try:
             with vm._raw_io_lock(video,config):
-                if token!=vm._window_token or jpeg_quality(config)!=jpeg_quality(viewer.shared_config):return False
+                if token!=vm._window_token or jpeg_quality(config)!=jpeg_quality(session.cfg):return False
                 source=Path(config.video_path[video])/frame_filename(index,config.video_fps_list[video],config.skip_frames+1,cache_extension(config))
                 if lossless_export(manager,viewer_format) :
                     from PIL import Image
@@ -721,53 +654,90 @@ def start_save(viewer,event=None,*,selection_only=False,selected_grid=None):
                 target.unlink(missing_ok=True)
         except OSError:pass
         return False
-    processing=viewer.image_pipeline.processing
+    processing=session.image_pipeline.processing
     # Managed video playback and export atomically share its downstream CPU/RAM permits.
     if config.is_playing and config.video_mode and processing.budget.reservation is not None:
         manager._export_capacity=processing.budget.capacity
         manager._export_reservation=processing.budget.reservation
-    from .configuration import settings_controls,control_value
-    settings={name:control_value(name,widget) for name,widget in settings_controls(viewer).items() if name!='interval'}
-    bulk=bool(viewer.auto_save_all.Value and not selection_only)
-    key=repr((settings,str(viewer.out_path_str),manager.layout_params,tuple(manager.gap_color),manager.img_alpha,
+    manager.cache_save_format = config.cache_save_format
+    decoder = ExportDecoder(control.cancel.is_set, cached, decoder_budget, control.checkpoint, control.working)
+    return manager, config, decoder
+
+
+@dataclass
+class ExportSnapshot:
+    manager: object
+    config: object
+    directory: str
+    mode: int
+    bulk: bool
+    painted: int
+    grid: int
+    decoder: ExportDecoder
+    control: ExportControl
+    progress: object
+    resume: dict
+    reuse: object
+
+
+def write_snapshot(job):
+    from .viewer_backend import ViewerBackend
+    manager = job.manager
+    try:
+        pages, clicked = export_selection(manager, job.mode, manager.draw_points,
+                                          job.bulk, job.painted, job.grid)
+    except ValueError as error:
+        return 'Save: ' + str(error)
+    ViewerBackend(manager, job.config).export(
+        job.directory, job.mode, pages=pages, bulk=job.bulk, clicked=clicked, boxes=manager.draw_points,
+        save_format=manager.layout_params[35], decoder=job.decoder, cancelled=job.control.cancel.is_set,
+        checkpoint=job.control.checkpoint, progress=job.progress, resume=job.resume,
+        reuse=job.reuse, isolate_video=True)
+    return 'Save: success'
+
+
+def start_session_export(session, request, control, deliver, *, prepared=None):
+    """Submit a click-time snapshot. Notifications run on the worker thread."""
+    settings, directory, mode = request.settings, request.directory, request.mode
+    boxes, selected_grid = request.boxes, request.grid
+    painted, selection_only = request.painted_page, request.selection_only
+    control.on_paused=lambda:deliver('Save: paused')
+    last=[-1]
+    def progress(value):
+        percent=min(99,int(value*100))
+        if percent!=last[0]:last[0]=percent;deliver(f'Saving: {percent}%')
+    manager, config, decoder = prepared if prepared is not None else prepare_export(session, settings, boxes, control)
+    processing = session.processing
+    bulk=bool(settings['auto_save_all'] and not selection_only)
+    key=repr((settings,mode,boxes,str(directory),manager.layout_params,tuple(manager.gap_color),manager.img_alpha,
         manager._custom_algorithm_registry,manager.input_path,manager.type,manager.count_per_action,manager.max_action_num,
-        tuple(config.real_video_path),tuple(config.video_num_list),config.skip_frames,
+        tuple(config.real_video_path),tuple(config.video_num_list),config.skip_frames,manager.exif_cache_key,
         id(manager.name_list) if not config.video_mode else None))
-    resume=getattr(viewer,'_export_resume_state',None)
+    resume=session.export_resume
     if not bulk or resume is None or resume.get('key')!=key or resume.get('finished'):
         resume=dict(key=key,completed=0,moves=[],stamp=None,finished=False)
-    viewer._export_resume_state=resume
-    job=SimpleNamespace(ImgManager=manager,out_path_str=str(viewer.out_path_str),
-        shared_config=config,xy_magnifier=copy.deepcopy(viewer.xy_magnifier),
-        choice_output=SimpleNamespace(GetSelection=lambda value=viewer.choice_output.GetSelection():value),
-        save_format=SimpleNamespace(GetSelection=lambda value=viewer.save_format.GetSelection():value),
-        auto_save_all=SimpleNamespace(Value=bool(viewer.auto_save_all.Value)),
-        _status_selected_grid=getattr(viewer,'_status_selected_grid',0),
-        _status_display_batch=getattr(viewer,'_status_display_batch',viewer.ImgManager.action_count),
-        _index_selection_record=copy.deepcopy(getattr(viewer,'_index_selection_record',None)),
-        _index_context=lambda:context,SetStatusText_=status,
-        _export_reuse=processing.lease_export_results,
-        _export_resume=resume if bulk else None,
-        _export_cancelled=cancel.is_set,_export_checkpoint=control.checkpoint,_export_progress=progress,_export_isolate_video=True,
-        video_manager=ExportDecoder(cancel.is_set,cached,decoder_budget,control.checkpoint))
+    session.export_resume=resume
+    job = ExportSnapshot(manager, config, str(directory), 1 if selection_only else mode, bulk,
+                         painted, selected_grid, decoder, control, progress, resume if bulk else None,
+                         processing.lease_export_results)
     def run():
         try:
+            Path(directory).mkdir(parents=True, exist_ok=True)
             if bulk:
                 with control.working():stamp=_input_stamp(manager,config,control.checkpoint)
                 if resume['stamp'] is not None and stamp!=resume['stamp']:
                     resume.update(completed=0,moves=[])
                 resume['stamp']=stamp
-            save_viewer(job,selection_only=selection_only,selected_grid=selected_grid)
-            if terminal[0]=='Save: success':resume['finished']=True
-            outcome=terminal[0] or 'Save: success'
+            outcome = write_snapshot(job)
+            if outcome == 'Save: success':
+                resume['finished'] = True
         except CancelledError:outcome='Save: cancelled'
         except Exception as error:outcome=f'Save failed: {error}'
-        try:job.video_manager.close()
+        try:decoder.close()
         except Exception as error:outcome=f'Save failed during cleanup: {error}'
         deliver(outcome,True)  # Re-enable Save only after file/codec handles are released.
-    if getattr(viewer,'_export_pool',None) is None:
-        viewer._export_pool=ThreadPoolExecutor(1,thread_name_prefix='viewer-export')
-    viewer._export_active=True;viewer._export_status='Saving: 0%'
-    viewer.save_butoon.Enable(False)
-    viewer.SetStatusText_(['-1','-1','-1',viewer._export_status])
-    viewer._export_future=viewer._export_pool.submit(run)
+    try:
+        return session.submit_export(control, run)
+    except BaseException:
+        decoder.close()
+        raise

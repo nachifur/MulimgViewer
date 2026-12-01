@@ -15,8 +15,8 @@ msgstr "L'interface utilisateur de bureau et les manuels utilisent les codes lin
 msgid "修改界面译文"
 msgstr "Modifier les messages de bureau"
 
-msgid "以英文界面文字为键更新译表。中、西文分别在 `translations_zh.py`、`translations_es.py`，其他语言位于 `src/mulimgviewer/src/locales/<code>.json`。"
-msgstr "Utilisez le texte de l'interface en anglais comme clé. Utilisation en chinois et en espagnol `translations_zh.py` et `translations_es.py`. Autres catalogues en direct `src/mulimgviewer/src/locales/<code>.json`."
+msgid "以英文界面文字为键更新译表。其余 14 种界面语言统一使用 `src/mulimgviewer/src/locales/<code>.json`，英文直接使用界面原文。"
+msgstr "Utilisez le texte anglais de l’interface comme clé de traduction. Les 14 autres langues utilisent `src/mulimgviewer/src/locales/<code>.json`. L’anglais utilise le texte original de l’interface."
 
 msgid "保留格式占位符、快捷键、算法名和文件名。菜单名称使用目标语言自己的文字。新增语言时，在语言清单中登记代码、名称和手册地址。"
 msgstr "Préserver les champs de format, raccourcis, noms d'algorithmes et noms de fichiers. Utilisez le nom de la langue maternelle dans le menu. Enregistrez le code, le nom natif et l'URL manuelle lors de l'ajout d'une langue."

@@ -1,9 +1,10 @@
 """Settings sidebar, collapsible sections and width preferences."""
-import json
+from ..src.config_values import sidebar_width_dip
 import wx
 
-from .localization import tr
-from .resources import positive_cache_integer
+from ..src.localization import tr
+from ..src.image_encoding import SAVE_CONTROL_CONDITIONS
+from ..src.resources import positive_cache_integer
 
 
 # Collapsible section widget
@@ -119,7 +120,11 @@ class SettingsPanelMixin:
         for widget in (self.save_format,self.pdf_compression,self.cache_save_format):
             widget.Bind(wx.EVT_CHOICE,self._on_save_encoding_change)
         self.cache_quality_follow_save.Bind(wx.EVT_CHECKBOX,self._on_save_encoding_change)
-        self.output_directory.Bind(wx.EVT_TEXT,self._on_output_directory_change)
+        directory = self.output_directory
+        directory.SetWindowStyleFlag(directory.GetWindowStyleFlag() | wx.TE_PROCESS_ENTER)
+        directory.Bind(wx.EVT_TEXT, self._on_output_directory_edit)
+        directory.Bind(wx.EVT_KILL_FOCUS, self._commit_output_directory)
+        directory.Bind(wx.EVT_TEXT_ENTER, self._commit_output_directory)
         for widget in (self.save_quality,self.cache_jpg_quality):
             widget.Bind(wx.EVT_SLIDER,self._on_quality_slider)
         for widget in (self.cache_frames,self.cache_multiplier):
@@ -168,27 +173,36 @@ class SettingsPanelMixin:
         if event is not None:event.Skip()
 
     def _sync_save_controls(self):
-        fmt=self.save_format.GetSelection()
-        self.png_compression.Enable(fmt==1)
-        self.pdf_compression.Enable(fmt==2)
-        self.save_quality.Enable(fmt==0 or (fmt==2 and self.pdf_compression.GetSelection()==1))
-        self.cache_jpg_quality.Enable(not self.cache_quality_follow_save.GetValue()
-                                      and self.cache_save_format.GetSelection()!=1)
-        if hasattr(self,'shared_config'):self.move_file.Enable(not self.video_mode.GetValue())
+        values = dict(save_format=self.save_format.GetSelection(),
+                      pdf_compression=self.pdf_compression.GetSelection(),
+                      cache_quality_follow_save=self.cache_quality_follow_save.GetValue(),
+                      cache_save_format=self.cache_save_format.GetSelection(),
+                      video_mode=self.video_mode.GetValue(), loaded_video=self.session.video_mode)
+        for name, alternatives in SAVE_CONTROL_CONDITIONS.items():
+            getattr(self, name).Enable(any(all(values[key] == value for key, value in condition.items())
+                                          for condition in alternatives))
         self._sync_quality_labels()
 
     def _effective_cache_quality(self):
         return self.save_quality.GetValue() if self.cache_quality_follow_save.GetValue() else self.cache_jpg_quality.GetValue()
 
-    def _set_output_directory(self,value):
-        self.out_path_str=str(value).strip()
-        if self.output_directory.GetValue()!=self.out_path_str:
+    def _set_output_directory(self, value):
+        self.out_path_str = str(value).strip()
+        self.session.set_export_directory(self.out_path_str)
+        if self.output_directory.GetValue() != self.out_path_str:
             self.output_directory.ChangeValue(self.out_path_str)
-        self.SetStatusText_(['-1','-1','-1','Output: '+(self.out_path_str or 'not set')])
+        self._present_export_feedback()
 
-    def _on_output_directory_change(self,event):
-        self._set_output_directory(self.output_directory.GetValue())
-        if event is not None:event.Skip()
+    def _on_output_directory_edit(self, event):
+        # Keep the text as typed, including spaces within directory names.
+        self.out_path_str = self.output_directory.GetValue().strip()
+        event.Skip()
+
+    def _commit_output_directory(self, event):
+        if not self._is_closing:
+            self._set_output_directory(self.output_directory.GetValue())
+        if event is not None:
+            event.Skip()
 
     def on_settings_section_changed(self,event):
         if event is not None:
@@ -255,7 +269,7 @@ class SettingsPanelMixin:
         scrollbar=wx.SystemSettings.GetMetric(wx.SYS_VSCROLL_X,self.scrolledWindow_set)
         preferred=max(self.FromDIP(260),content+max(0,scrollbar)+self.FromDIP(8))
         available,minimum,maximum=self._sidebar_bounds()
-        return min(maximum,max(minimum,min(preferred,max(minimum,int(available*.45)))))
+        return min(maximum,max(minimum,min(preferred,self.FromDIP(300),max(minimum,int(available*.45)))))
 
     def _apply_sidebar_width(self):
         if (not getattr(self,'_sidebar_ready',False) or self._sidebar_applying
@@ -334,14 +348,7 @@ class SettingsPanelMixin:
             state['sidebar_width_dip']=int(self._sidebar_preferred_dip)
         elif isinstance(state,dict):state['sidebar_width_dip']=None
 
-    def _restore_sidebar_width(self):
-        self._sidebar_preferred_dip=None
-        try:
-            data=json.loads(self.output_config_path.read_text(encoding='utf-8'))
-            state=data.get('window_state',{})
-            value=state.get('sidebar_width_dip') if isinstance(state,dict) else None
-            if isinstance(value,int) and not isinstance(value,bool) and 0<value<=32767:
-                self._sidebar_preferred_dip=value
-        except (OSError,ValueError,TypeError,AttributeError):pass
+    def _restore_sidebar_width(self, window_state):
+        self._sidebar_preferred_dip=sidebar_width_dip(window_state)
         self.Layout()
         self._apply_sidebar_width()

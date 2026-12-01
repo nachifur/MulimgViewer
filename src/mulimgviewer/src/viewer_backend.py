@@ -1,0 +1,354 @@
+"""Shared operations on the currently loaded dataset, independent of GUI widgets.
+
+Native controls and browser forms supply configuration values (one-based power
+modes, zero-based choices, RGBA colours). Geometry is expressed in canvas
+pixels; navigation uses one-based pages. For a client without a GUI loop:
+
+    with contextlib.closing(ViewerBackend.open_session()) as session:
+        options = session.configure({"row_col": "1,2", "choice_input_mode": 1})
+        page = session.load([source_directory], options)
+        # Read page.path before navigating again or closing the session.
+        session.handle({"action": "seek", "page": 2})
+"""
+from concurrent.futures import CancelledError
+from copy import deepcopy
+from dataclasses import dataclass
+from math import prod
+from pathlib import Path
+from types import MappingProxyType
+from typing import Mapping, NamedTuple
+
+from .image_encoding import resolve_cache_format
+
+from .pipeline_executor import gather, prepared
+
+from .data import seek_page
+from .render_layout import layout_parameters
+from .status_bar import painted_grid_at
+
+
+class Colour(NamedTuple):
+    red: int
+    green: int
+    blue: int
+    alpha: int = 255
+
+
+@dataclass(frozen=True)
+class ViewerParameters:
+    """One applied settings snapshot in the same units as the configuration file."""
+    options: Mapping[str, object]
+    boxes: tuple
+    colours: tuple
+    fonts: tuple
+    magnifier: bool
+
+    @classmethod
+    def capture(cls, options, boxes, colours, fonts, magnifier):
+        values = {key: tuple(value) if isinstance(value, list) else value
+                  for key, value in options.items()}
+        return cls(MappingProxyType(values), tuple(tuple(box) for box in boxes),
+                   tuple(Colour(*colour) for colour in colours), tuple(fonts), bool(magnifier))
+
+
+@dataclass(frozen=True)
+class PublishedPage:
+    """Path and render metadata published together for a zero-based page."""
+    batch: int
+    token: object
+    path: str
+    state: dict
+
+
+class ViewerBackend:
+    @staticmethod
+    def open_session(**callbacks):
+        """Create an independent headless session. Call close() to release its workers."""
+        from .viewer_session import ViewerSession
+        return ViewerSession(**callbacks)
+
+    def __init__(self, manager=None, config=None, *, request_page=None):
+        if manager is None:
+            from .utils_img import ImgManager
+            manager = ImgManager()
+        if config is None:
+            from .data import SharedConfig
+            config = SharedConfig()
+        self.manager = manager
+        self.config = config
+        self._request_page = request_page
+
+    def export(self, root, output, **job):
+        from .export_controller import execute_export
+
+        return execute_export(self.manager, self.config, root, output, **job)
+
+    def open_images(self, paths, kind, sequential_sources):
+        self.manager.init(paths,type=kind,parallel_to_sequential=bool(
+            kind in (0,1) and sequential_sources))
+        if not self.manager.img_num:
+            raise ValueError('No supported image files found; enable Video mode to open videos')
+
+    @staticmethod
+    def image_folder_signature(manager):
+        directories = list(manager.input_path) if manager.type == 1 else [manager.input_path]
+        if manager.type == 0:
+            directories.extend(manager.path_list)
+        stamps = []
+        for directory in dict.fromkeys(map(str, directories)):
+            try:
+                stamp = Path(directory).stat().st_mtime_ns
+            except OSError:
+                stamp = None
+            stamps.append((directory, stamp))
+        return tuple(stamps)
+
+    def stage_images(self, paths, kind, sequential_sources):
+        """Validate a selection before replacing the live manager used by workers."""
+        from copy import copy
+        candidate = copy(self.manager)
+        ViewerBackend(candidate, self.config).open_images(paths, kind, sequential_sources)
+        if kind != 3:
+            candidate._folder_signature = self.image_folder_signature(candidate)
+        candidate._list_signature = None
+        previous = vars(self.manager).copy()
+        position = self.config.batch_idx, self.config.input_mode
+        vars(self.manager).update(vars(candidate))
+        self.config.input_mode = 1 if kind in (0, 1) else kind
+        self.config.batch_idx = 0
+
+        def restore():
+            vars(self.manager).clear()
+            vars(self.manager).update(previous)
+            self.config.batch_idx, self.config.input_mode = position
+
+        return restore
+
+    @staticmethod
+    def video_index_key(paths, skip_frames):
+        """Identify inputs to frame numbering without opening any decoder."""
+        files = []
+        for path in paths:
+            try:
+                info = Path(path).stat()
+                stamp = (info.st_size, info.st_mtime_ns)
+            except OSError:
+                stamp = None
+            files.append((str(path), stamp))
+        return int(skip_frames), tuple(files)
+
+    def install_video_index(self, key, metadata):
+        """Publish already-probed measurements together with their sample step."""
+        cfg = self.config
+        cfg.video_fps_list = [fps for fps, _, _ in metadata]
+        cfg.video_num_list = [count for _, count, _ in metadata]
+        self.manager.video_num_list = list(cfg.video_num_list)
+        self.manager.video_fps_list = list(cfg.video_fps_list)
+        self.manager.img_num_list = list(cfg.video_num_list)
+        self.manager.name_list = self.manager.video_name_list()
+        if all(cfg.video_num_list):
+            self.loaded_video_index = key
+
+    def sync_video_length(self):
+        manager, cfg = self.manager, self.config
+        lengths = cfg.video_num_list
+        manager.img_num = sum(lengths) if cfg.parallel_to_sequential else max(lengths, default=0)
+
+    def select_refresh_page(self, page):
+        """Commit a one-based page after a layout edit, without scheduling two renders."""
+        self.manager.set_count_per_action(max(1, self.config.count_per_action))
+        return seek_page(self.manager, self.config, page, self.manager.max_action_num) - 1
+
+    def apply_source_order(self, sequential):
+        cfg, manager = self.config, self.manager
+        cfg.parallel_to_sequential = bool(sequential)
+        if cfg.video_mode:
+            manager.parallel_to_sequential = bool(sequential)
+            self.sync_video_length()
+            self.select_refresh_page(cfg.batch_idx + 1)
+            cfg.cache_img = []
+        elif getattr(manager, 'input_path', None) and manager.type in (0, 1):
+            self.stage_images(manager.input_path, manager.type, sequential)
+            cfg.image_cache_img = []
+            cfg.image_cache_paths = []
+
+    def prepare_video_sources(self, pipeline, paths):
+        """Probe on an unpublished pipeline without clearing active frame directories."""
+        error = pipeline._validate_video_inputs(paths)
+        if error:
+            raise ValueError(error)
+        from .video_source import resolve_video_tools
+        pipeline._video_tools, pipeline._video_tools_env = resolve_video_tools()
+        cfg = self.config
+        cfg.real_video_path = list(paths)
+        pipeline._load_selection_metadata(cfg.real_video_path)
+        if not any(cfg.video_num_list):
+            raise ValueError(cfg.video_last_message or 'Video meta invalid: no decodable frames')
+        cfg.video_path = pipeline.video_frame_directories(paths)
+        for directory in cfg.video_path:
+            Path(directory).mkdir(parents=True, exist_ok=True)
+        self.open_video_frames()
+        self.loaded_video_index = self.video_index_key(paths, cfg.skip_frames)
+
+    def open_video_frames(self):
+        cfg = self.config
+        single = len(cfg.video_path) == 1
+        self.manager.init(cfg.video_path[0] if single else cfg.video_path,
+                          type=2 if single else 1,parallel_to_sequential=cfg.parallel_to_sequential,
+                          video_mode=True,video_fps_list=cfg.video_fps_list,
+                          video_num_list=cfg.video_num_list,skip=cfg.skip_frames)
+
+    def request_image(self, pipeline, template, boxes, context, batch):
+        cfg = self.config
+        pipeline.request(template, deepcopy(boxes), bool(template.layout_params[32]),
+                         context, batch, self.manager.max_action_num, cfg.cache_num,
+                         cfg.cache_multiplier, cfg.thread, cfg.memory_budget, cfg.play_direction)
+        cfg.thread_allocation = dict(budget=cfg.thread, extract=0,
+                                     stitch=pipeline.workers or pipeline.desired_workers)
+
+    def capture_video(self, pipeline, boxes):
+        manager = self.manager
+        custom = bool(manager.layout_params[32])
+        key = (repr(manager.layout_params), tuple(manager.gap_color), repr(boxes), custom,
+               manager.img_alpha, manager.img_stitch_mode, manager.exif_cache_key,
+               pipeline._cache_context_token(), hash(getattr(manager, '_custom_algorithm_registry', None)),
+               tuple(getattr(manager, '_cache_original_paths', ())), getattr(manager, '_cache_input_mode', ''))
+        if pipeline._render_snapshot is None or key != getattr(pipeline, '_render_snapshot_key', None):
+            pipeline._render_snapshot = (manager.video_stitch_snapshot(), deepcopy(boxes), custom)
+            pipeline._render_snapshot_key = key
+
+    @staticmethod
+    def resource_tip(cfg, video, images, translate, save, usage, playing):
+        from .resources import power_tooltip
+
+        group = getattr(video, '_pipeline_workers', None) if cfg.video_mode else None
+        budget = images.processing.budget
+        with budget.condition:
+            stages = dict(budget.active_by_stage)
+            admitted, decode = cfg.thread, 0
+            if group is not None:
+                with group.lock:
+                    admitted, decode = group.total_budget, group.active[0]
+        period = None
+        if playing:
+            period = video.supply_period() if cfg.video_mode and video else images.supply_pacer.supply_period()
+        return power_tooltip(translate, cfg.thread, admitted, getattr(cfg, 'memory_budget', None),
+                             decode, stages, save, usage, playing, period)
+
+    @staticmethod
+    def prepare_page(stack, processing, manager, paths, batch, owner, epoch,
+                     boxes, cancelled, *, defer_prune=True):
+        """Lease algorithm results and stitched layers until the caller publishes the page.
+
+        The desktop scheduler resumes this generator when dependencies finish.
+        A synchronous consumer can drive the identical graph with run_inline().
+        """
+        plan = stack.enter_context(processing.mosaic_stage.plan(
+            manager, paths, batch, owner, epoch, boxes, cancelled,
+            defer_prune=defer_prune))
+        steps = processing.prepare_steps(manager, paths, batch, owner, epoch,
+                                         cancelled, on_ready=plan.ready,
+                                         defer_prune=defer_prune)
+        results = yield from prepared(steps, stack)
+        yield gather(plan.dependencies(results))
+        if cancelled():
+            raise CancelledError()
+        return plan, results
+
+    def apply_parameters(self, snapshot):
+        """Apply render and encoding settings without reading any frontend controls."""
+        opts = snapshot.options
+        params = layout_parameters(opts.__getitem__, self.manager, self.config,
+                                   snapshot.boxes, list(snapshot.colours), list(snapshot.fonts),
+                                   opts['output_directory'], Colour, magnifier=snapshot.magnifier)
+        if not 0 <= opts['png_compression'] < 3:
+            raise ValueError('Invalid setting: png_compression')
+        compression = (1, 6, 9)[opts['png_compression']]
+        gap_colour = (*opts['colourPicker_gap'][:3], opts['background_slider'])
+        cache_format = resolve_cache_format(params[41], params[35], params[5])
+        manager = self.manager
+        manager.gap_alpha = opts['background_slider']
+        manager.gap_color = gap_colour
+        manager.img_alpha = opts['foreground_slider']
+        manager.img_stitch_mode = opts['choice_normalized_size']
+        manager.png_compression_level = compression
+        manager.pdf_compression = opts['pdf_compression']
+        manager.cache_save_format = opts['cache_save_format']
+        self.config.cache_save_format = cache_format
+        self.config.save_quality = (opts['save_quality'] if opts['cache_quality_follow_save']
+                                    else opts['cache_jpg_quality'])
+        manager.cache_jpeg_quality = self.config.save_quality
+        return params
+
+    def install_layout(self, params):
+        """Commit layout and pagination together before scheduling the next page."""
+        self.manager.layout_params = params
+        self.manager._show_all_func_expanded_row_col = None
+        self.install_page_size(params)
+
+    def install_page_size(self, params):
+        count = self.page_size(params[0], params[1], params[19], params[22])
+        self.manager.set_count_per_action(count)
+        self.config.count_per_action = count
+        return count
+
+    def page_size(self, page_grid, source_grid, sequential_sources, multiple_frames):
+        cfg = self.config
+        parallel = (len(cfg.video_path)>1 if cfg.video_mode else self.manager.type in (0,1))
+        per_source = prod(source_grid)
+        if parallel and not sequential_sources:
+            return per_source if multiple_frames else 1
+        if cfg.video_mode and not sequential_sources and cfg.input_mode not in (2,3):
+            return per_source
+        return prod(page_grid)*per_source
+
+    def advance(self, direction, *, timer=False):
+        """Step once. Manual arrows set the direction of the next playback tick."""
+        cfg = self.config
+        if not timer:
+            cfg.play_direction = direction
+            if cfg.is_playing:
+                return False
+        target = cfg.batch_idx + direction
+        if not 0 <= target < self.manager.max_action_num:
+            cfg.is_playing = False
+            return False
+        self.seek(target + 1, self.manager.max_action_num)
+        return True
+
+    def seek(self, page, total):
+        previous = self.config.batch_idx
+        selected = seek_page(self.manager, self.config, page, total)
+        if self._request_page is not None:
+            try:
+                self._request_page()
+            except Exception:
+                seek_page(self.manager, self.config, previous + 1, total)
+                raise
+        return selected
+
+    def grid_at(self, x, y):
+        return painted_grid_at(self.manager,x,y)
+
+    def nearest_box(self, x, y, count):
+        crops = self.manager.crop_points[:count]
+        return min(range(len(crops)),key=lambda i:
+                   ((crops[i][0]+(crops[i][2]-crops[i][0])//2)-x)**2+
+                   ((crops[i][1]+(crops[i][3]-crops[i][1])//2)-y)**2,default=-1)
+
+    def drag_box(self, points, scale):
+        return self.manager.ImgF.sort_box_point(list(points),scale,self.manager.img_resolution_origin,first_point=True)
+
+    def place_box(self, x, y, scale, boxes):
+        if not boxes:
+            return self.drag_box([x-25,y-25,x+25,y+25],scale)
+        template = boxes[0]
+        bounds = [max(1,int(extent*factor)) for extent,factor in zip(self.manager.img_resolution_origin,scale)]
+        offsets, ends = [], []
+        for axis,center in enumerate((x,y)):
+            ratio = scale[axis]/template[4+axis]
+            size = min(bounds[axis],max(1,int(template[axis+2]*ratio)-int(template[axis]*ratio)))
+            start = max(0,min(bounds[axis]-size,center-size//2))
+            offsets.append(start)
+            ends.append(start+size)
+        return offsets+ends

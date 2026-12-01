@@ -58,12 +58,12 @@ def probe_manifest(folder):
 def worker(args):
     import psutil
     import wx
-    from mulimgviewer.src.main import MulimgViewer
+    from mulimgviewer.desktop.main import MulimgViewer
     from mulimgviewer.src.resources import CHILD_CPU
     from mulimgviewer.src.video_source import resolve_video_tools
 
     loaded=Path(sys.modules[MulimgViewer.__module__].__file__).resolve()
-    expected=(ROOT/'src/mulimgviewer/src/main.py').resolve()
+    expected=(ROOT/'src/mulimgviewer/desktop/main.py').resolve()
     if loaded!=expected:
         raise RuntimeError(f'Comparison loaded wrong source: {loaded}; expected {expected}')
 
@@ -81,9 +81,9 @@ def worker(args):
     run_dir.mkdir(parents=True, exist_ok=True)
     os.chdir(run_dir)
     app = wx.App(False)
-    viewer = Viewer(None, lambda *a, **k: None, lambda *a, **k: None)
+    viewer = Viewer(None)
     viewer.Hide()
-    cfg, vm = viewer.shared_config, viewer.video_manager
+    cfg, vm = viewer.session.cfg, viewer.session.video_pipeline
     if getattr(args,'unpaced',False):
         vm._refresh_playback_interval=lambda *a,**k:None
     sequence = getattr(args, 'sequence', None)
@@ -170,9 +170,9 @@ def worker(args):
     cfg.video_fps_list = [fps for fps, frames in metadata]
     for path in cfg.video_path:
         Path(path).mkdir(parents=True, exist_ok=True)
-    viewer.ImgManager.init(cfg.video_path, type=1, video_mode=True,
+    viewer.session.manager.init(cfg.video_path, type=1, video_mode=True,
         video_fps_list=cfg.video_fps_list, video_num_list=cfg.video_num_list, skip=0)
-    viewer._resource_memory_reference = manifest['memory_reference']
+    viewer.session._resource_memory_reference = manifest['memory_reference']
     viewer.row_col.ChangeValue(manifest['layout'])
     viewer.row_col_one_img.ChangeValue('1,1')
     viewer.img_resolution.ChangeValue(manifest['preview'])
@@ -207,11 +207,11 @@ def worker(args):
     if cfg.manual_interval is None or abs(cfg.manual_interval-requested_interval)>0.001:
         raise RuntimeError('Benchmark manual interval was not applied')
     if manifest.get('magnifier_points'):
-        viewer.xy_magnifier=manifest['magnifier_points']
-        viewer.color_list=[wx.Colour(255,0,0) for _ in viewer.xy_magnifier]
+        viewer.session.boxes=manifest['magnifier_points']
+        viewer.session.box_colours=[tuple(wx.Colour(255,0,0)) for _ in viewer.session.boxes]
     viewer.show_img_init()
     cfg.batch_idx = manifest['start_frame']
-    viewer.ImgManager.set_action_count(cfg.batch_idx)
+    viewer.session.manager.set_action_count(cfg.batch_idx)
 
     state = dict(initial=False, warm=0, start=None, cpu_start=None, cpu_end=None,
                  done=False, timeout=False, frames=[], end=None, output_size=None)
@@ -286,7 +286,7 @@ def worker(args):
             # pools and all real policy/reclaim state between modes.
             state.update(initial=False,warm=0,start=None,cpu_start=None,frames=[])
             cfg.batch_idx=manifest['start_frame']
-            viewer.ImgManager.set_action_count(cfg.batch_idx)
+            viewer.session.manager.set_action_count(cfg.batch_idx)
             viewer.power_mode.SetSelection(sequence[phase['index']]-1)
             viewer.on_power_mode_changed(None)
         wx.CallAfter(restart)
@@ -396,14 +396,14 @@ def worker(args):
             decoder_state_limit=vm._decoder_bank.limit,
             active_stage_counts=list(vm._pipeline_workers.active),
             decoder_activity=vm._pipeline_workers.activity_snapshot(),
-            downstream_activity=viewer.image_pipeline.processing.snapshot(),
+            downstream_activity=viewer.session.image_pipeline.processing.snapshot(),
             admission=vm._admission_optimizer.snapshot(),
             effective_cpu_budget=vm._pipeline_workers.total_budget,
             stage_target=getattr(cfg,'stage_allocation_target',None)),
         source_hashes={name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in (
-            'src/mulimgviewer/src/main.py', 'src/mulimgviewer/src/video_manager.py',
-            'src/mulimgviewer/src/playback_controls.py', 'src/mulimgviewer/src/data.py',
-            'src/mulimgviewer/src/configuration.py', 'src/mulimgviewer/src/playback_policy.py',
+            'src/mulimgviewer/desktop/main.py', 'src/mulimgviewer/src/video_manager.py',
+            'src/mulimgviewer/desktop/playback_controls.py', 'src/mulimgviewer/src/data.py',
+            'src/mulimgviewer/desktop/configuration.py', 'src/mulimgviewer/src/playback_policy.py',
             'src/mulimgviewer/src/utils_img.py', 'src/mulimgviewer/src/pipeline_executor.py',
             'src/mulimgviewer/src/video_decoder.py', 'src/mulimgviewer/src/canvas.py',
             'src/mulimgviewer/src/custom_pipeline.py', 'src/mulimgviewer/src/image_pipeline.py',
@@ -436,9 +436,9 @@ def worker(args):
     print(json.dumps({k:v for k,v in result.items() if k not in ('allocation_samples','paints')}), flush=True)
     viewer._is_closing = True
     viewer._cancel_pending_frame_wait()
-    viewer.resource_monitor.close()
-    viewer.memory_reclaimer.close()
-    viewer.image_pipeline.close()
+    viewer.session.resource_monitor.close()
+    viewer.session.memory_reclaimer.close()
+    viewer.session.image_pipeline.close()
     vm.shutdown()
     for pool in (vm._cache_executor, vm.executor, vm.stitch_executor, vm._maintenance_executor, vm._display_executor):
         pool.shutdown(wait=True)
@@ -493,8 +493,8 @@ def power_matrix(args):
     destination=Path(args.output).resolve()
     destination.mkdir(parents=True,exist_ok=True)
     manifest=Path(args.manifest).resolve()
-    names=('main','thread_optimizer','playback_pacer','utils_img','pipeline_executor','video_decoder','video_memory','admission_optimizer')
-    initial={name:hashlib.sha256((ROOT/'src/mulimgviewer/src'/f'{name}.py').read_bytes()).hexdigest() for name in names}
+    names=('desktop/main','src/playback_policy','src/utils_img','src/pipeline_executor','src/video_decoder','src/resources')
+    initial={name:hashlib.sha256((ROOT/'src/mulimgviewer'/f'{name}.py').read_bytes()).hexdigest() for name in names}
     input_hash=hashlib.sha256(manifest.read_bytes()).hexdigest()
     results=[]
     for repeat,order in enumerate(((1,2,3,4),(4,3,2,1)),1):
@@ -517,7 +517,7 @@ def power_matrix(args):
             results.append(row)
             (destination/'results.json').write_text(json.dumps(results,indent=2),encoding='utf-8')
             print(json.dumps({key:row[key] for key in ('mode','repeat','fps','cpu_percent','rss_avg_mib','p95_gap_ms')}),flush=True)
-    final={name:hashlib.sha256((ROOT/'src/mulimgviewer/src'/f'{name}.py').read_bytes()).hexdigest() for name in names}
+    final={name:hashlib.sha256((ROOT/'src/mulimgviewer'/f'{name}.py').read_bytes()).hexdigest() for name in names}
     assert initial==final,'Production source changed during comparison'
     assert input_hash==hashlib.sha256(manifest.read_bytes()).hexdigest(),'Input manifest changed'
     (destination/'source_snapshot.json').write_text(json.dumps(dict(source_hashes=final,input_sha256=input_hash),indent=2),encoding='utf-8')
@@ -553,7 +553,7 @@ def main():
     if args.config:args.config=str(Path(args.config).resolve())
     if args.source_root:
         ROOT=args.source_root.resolve()
-        if not (ROOT/'src/mulimgviewer/src/main.py').is_file():
+        if not (ROOT/'src/mulimgviewer/desktop/main.py').is_file():
             parser.error('Comparison source root is missing main.py; refusing installed-source fallback')
         sys.path.insert(0,str(ROOT/'src'))
     if args.folder:

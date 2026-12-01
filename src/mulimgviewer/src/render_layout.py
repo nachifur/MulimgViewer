@@ -1,5 +1,9 @@
 """Layout spacing and bounded text measurement for rendered pages."""
+import os
+import platform
 import threading
+from functools import lru_cache
+from pathlib import Path
 from PIL import ImageFont
 from collections import OrderedDict
 
@@ -24,6 +28,158 @@ def normalize_gaps(values):
 def gap_pair(values, group):
     start = GROUPS.index(group) * 2
     return normalize_gaps(values)[start:start + 2]
+
+
+def _windows_font_families():
+    # EnumFontFamiliesExW returns the localized face names used in saved wx choices.
+    import ctypes as ct
+    from ctypes import wintypes as wt
+
+    class LogFont(ct.Structure):
+        _fields_ = [(name, wt.LONG) for name in ('height', 'width', 'escapement', 'orientation', 'weight')] + [
+            (name, wt.BYTE) for name in ('italic', 'underline', 'strikeout', 'charset', 'out_precision',
+                                        'clip_precision', 'quality', 'pitch_and_family')] + [('face', wt.WCHAR * 32)]
+
+    callback = ct.WINFUNCTYPE(ct.c_int, ct.POINTER(LogFont), ct.c_void_p, wt.DWORD, wt.LPARAM)
+    names = set()
+
+    @callback
+    def collect(font, metrics, font_type, param):
+        names.add(font.contents.face.casefold())
+        return 1
+
+    user = ct.WinDLL('user32')
+    user.GetDC.argtypes, user.GetDC.restype = [wt.HWND], wt.HDC
+    user.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
+    enum = ct.WinDLL('gdi32').EnumFontFamiliesExW
+    enum.argtypes = [wt.HDC, ct.POINTER(LogFont), callback, wt.LPARAM, wt.DWORD]
+    dc = user.GetDC(None)
+    if dc:
+        try:
+            query = LogFont()
+            query.charset = 1  # DEFAULT_CHARSET includes all installed writing systems.
+            enum(dc, ct.byref(query), collect, 0, 0)
+        finally:
+            user.ReleaseDC(None, dc)
+    return names
+
+
+
+def _get_system_font_display_name(font_path):
+    try:
+        font = ImageFont.truetype(str(font_path), 12)
+        family, style = font.getname()
+    except Exception:
+        return None
+    family = family.strip() if family else ""
+    style = style.strip() if style else ""
+    if not family:
+        family = font_path.stem.replace("-", " ").replace("_", " ")
+    if style and style.lower() not in ["regular", "normal", "roman"]:
+        return f"{family} {style}"
+    return family
+
+def _collect_font_items_from_dirs(font_dirs):
+    font_items = []
+    seen_names = set()
+    seen_paths = set()
+    valid_suffixes = {".ttf", ".otf", ".ttc"}
+    for font_dir in font_dirs:
+        font_dir = Path(font_dir)
+        if not font_dir.exists():
+            continue
+        try:
+            for font_path in font_dir.rglob("*"):
+                if not font_path.is_file():
+                    continue
+                if font_path.suffix.lower() not in valid_suffixes:
+                    continue
+                path_str = str(font_path)
+                path_key = path_str.lower()
+                if path_key in seen_paths:
+                    continue
+                display_name = _get_system_font_display_name(font_path)
+                if not display_name:
+                    continue
+                name_key = display_name.lower()
+                if name_key in seen_names:
+                    continue
+                seen_paths.add(path_key)
+                seen_names.add(name_key)
+                font_items.append((display_name, path_str))
+        except Exception:
+            continue
+    return sorted(font_items, key=lambda item: item[0].lower())
+
+
+@lru_cache(maxsize=1)
+def title_font_catalog():
+    """Ordered display names and font files shared by controls and renderers."""
+    sys_platform = platform.system()
+    font_items = []
+    if sys_platform == "Windows":
+        import winreg
+        font_dir = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts"
+        font_names = sorted(_windows_font_families())
+        registry_fonts = {}
+        reg_path = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, reg_path) as key:
+                i = 0
+                while True:
+                    try:
+                        display_name, font_file, _ = winreg.EnumValue(key, i)
+                        i += 1
+                        if not isinstance(font_file, str):
+                            continue
+                        font_path = font_dir / font_file
+                        if not font_path.is_file():
+                            continue
+                        if font_path.suffix.lower() not in [".ttf", ".otf", ".ttc"]:
+                            continue
+                        clean_name = display_name.replace(" (TrueType)", "").replace(" (OpenType)", "")
+                        registry_fonts[clean_name.lower()] = (clean_name, str(font_path))
+                    except OSError:
+                        break
+        except Exception:
+            registry_fonts = {}
+        for name in font_names:
+            item = registry_fonts.get(name.lower())
+            if item:
+                font_items.append(item)
+    elif sys_platform == "Linux":
+        font_dirs = [
+            Path("/usr/share/fonts"),
+            Path("/usr/local/share/fonts"),
+            Path.home() / ".fonts",
+            Path.home() / ".local" / "share" / "fonts",
+        ]
+        font_items = _collect_font_items_from_dirs(font_dirs)
+    elif sys_platform == "Darwin":
+        font_dirs = [
+            Path("/System/Library/Fonts"),
+            Path("/Library/Fonts"),
+            Path.home() / "Library" / "Fonts",
+        ]
+        font_items = _collect_font_items_from_dirs(font_dirs)
+    # Keep native indices stable. Append bundled files for older browser preferences.
+    known_paths = {os.path.normcase(path) for _, path in font_items}
+    names = {label.casefold() for label, _ in font_items}
+    for path in bundled_title_fonts():
+        if os.path.normcase(str(path)) in known_paths:
+            continue
+        prefix, _, name = path.stem.partition('_')
+        label = (name if prefix.isdecimal() and name else path.stem).replace('-', ' ')
+        if label.casefold() in names:
+            label += ' (bundled)'
+        names.add(label.casefold())
+        font_items.append((label, str(path)))
+    return tuple(font_items)
+
+
+def bundled_title_fonts():
+    directory = Path(__file__).resolve().parents[1] / 'font' / 'using'
+    return sorted(p for p in directory.iterdir() if p.suffix.lower() in {'.ttf', '.otf', '.ttc'})
 
 
 # Font measurements and masks
@@ -100,3 +256,128 @@ class MeasuredFont(ImageFont.FreeTypeFont):
             while _mask_bytes>_mask_limit or len(_masks)>_limit:
                 _,(_,removed)=_masks.popitem(last=False);_mask_bytes-=removed
         return result
+
+
+def layout_parameters(value, manager, config, points, colors, fonts, output, make_colour, *, magnifier):
+    """Build the common image layout from either frontend's setting values."""
+    import math
+    from .data import auto_title_fields
+
+    def pair(name, convert):
+        text = value(name)
+        try:
+            values = [convert(value) for value in text.split(',')]
+            if len(values) != 2 or not all(math.isfinite(value) for value in values):
+                raise ValueError()
+        except (ValueError, TypeError, OverflowError):
+            raise ValueError(f'{name}: expected two comma-separated numbers; received {text!r}') from None
+        return values
+    row_col = pair('row_col', int)
+    row_col_one_img = pair('row_col_one_img', int)
+
+    automatic_row_col=row_col==[-1,-1]
+    if automatic_row_col:row_col=list(manager.layout_advice())
+    if len(row_col)!=2 or any(value<=0 for value in row_col):
+        raise ValueError('row_col: use two positive integers or -1,-1 for automatic layout')
+    if any(value<=0 for value in row_col_one_img):
+        raise ValueError('row_col_one_img: use two positive integers')
+
+    row_col_img_unit = pair('row_col_img_unit', int)
+    magnifer_row_col = pair('magnifer_row_col', int)
+
+    gap = normalize_gaps(value('gap'))
+
+    show_scale = pair('show_scale', float)
+    output_scale = pair('output_scale', float)
+    img_resolution = pair('img_resolution', int)
+    magnifer_resolution = pair('magnifer_resolution', int)
+    magnifier_show_scale = pair('magnifier_show_scale', float)
+    magnifier_out_scale = pair('magnifier_out_scale', float)
+
+    if value('checkBox_auto_draw_color'):
+        # 10 colors built into the software
+        color_list = [
+            make_colour(217, 26, 42, int(85/100*255)),
+            make_colour(147, 81, 166, int(65/100*255)),
+            make_colour(85, 166, 73, int(65/100*255)),
+            make_colour(242, 229, 48, int(95/100*255)),
+            make_colour(242, 116, 5, int(95/100*255)),
+            make_colour(242, 201, 224, int(95/100*255)),
+            make_colour(36, 132, 191, int(75/100*255)),
+            make_colour(65, 166, 90, int(65/100*255)),
+            make_colour(214, 242, 206, int(95/100*255)),
+            make_colour(242, 163, 94, int(95/100*255))]
+        num_box = len(points)
+        if num_box <= len(color_list):
+            colors = color_list[0:num_box]
+        else:
+            colors = [color_list[i % len(color_list)] for i in range(num_box)]
+
+    color = colors
+
+    line_width = pair('line_width', int)
+
+    title_setting = [value('title_auto'),                     # 0
+                     value('title_show'),                     # 1
+                     value('title_down_up'),                  # 2
+                     value('title_show_parent'),              # 3
+                     value('title_show_prefix'),              # 4
+                     value('title_show_name'),                # 5
+                     value('title_show_suffix'),              # 6
+                     value('title_font'),            # 7
+                     value('title_font_size'),                # 8
+                     fonts,                           # 9
+                     value('title_position'),        # 10
+                     value('title_exif'),                     # 11
+                     value('title_show_rename'),              # 12
+                     list(value('font_color'))] # 13
+
+    if title_setting[0]:
+        title_setting[2:7] = auto_title_fields(
+            manager.type, config.video_mode,
+            len(config.real_video_path),
+            value('parallel_to_sequential'), value('parallel_sequential'))
+    params=[row_col,                                # 0
+            row_col_one_img,                        # 1
+            row_col_img_unit,                       # 2
+            gap,                                    # 3
+            show_scale,                             # 4
+            output_scale,                           # 5
+            img_resolution,                         # 6
+            int(magnifier),       # 7
+            magnifier_show_scale,                   # 8
+            color,                                  # 9
+            line_width,                             # 10
+            value('move_file') and not config.video_mode, # 11: video export always copies
+            value('zoom_match_aspect'),          # 12
+            value('image_interp'),       # 13
+            value('show_box'),                    # 14
+            value('show_box_in_crop'),            # 15
+            value('show_original'),               # 16
+            title_setting,                          # 17
+            value('show_magnifer'),               # 18
+            value('parallel_to_sequential'),      # 19
+            value('one_img'),                     # 20
+            value('box_position'),       # 21
+            value('parallel_sequential'),         # 22
+            value('auto_save_all'),               # 23
+            value('img_vertical'),                # 24
+            value('one_img_vertical'),            # 25
+            value('img_unit_vertical'),           # 26
+            value('magnifer_vertical'),           # 27
+            magnifer_resolution,                    # 28
+            magnifer_row_col,                       # 29
+            value('onetitle'),                    # 30
+            magnifier_out_scale,                    # 31
+            value('show_custom_func'),            # 32
+            output,                      # 33
+            value('Magnifier_format'),   # 34
+            value('save_format'),        # 35
+            value('show_original_panel'),                   # 36
+            value('customfunc_choice'),  # 37
+            value('show_all_func'),               # 38
+            value('show_all_func_layout'),        # 39
+            value('func_layout_vertical'),        # 40
+            value('cache_save_format'), # 41
+            value('save_quality')] # 42
+    return params

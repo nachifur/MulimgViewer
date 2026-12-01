@@ -29,6 +29,14 @@ python MulimgViewer.py
 
 已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。
 
+### 本机浏览器视图
+
+```sh
+python MulimgViewer.py --web
+```
+
+先在工具栏选择输入模式，再点击文件夹按钮浏览本机文件或目录。Parallel manual 可按显示顺序添加多个来源。Refresh 应用设置；启用放大镜后拖动画框；Save 导出。在终端按 Ctrl+C 结束服务。
+
 ## 验证安装
 
 | 检查 | 怎么做 | 应该看到什么 |

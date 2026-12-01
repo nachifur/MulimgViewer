@@ -86,3 +86,9 @@ msgstr "যদি FFmpeg বা FFprobe অনুপস্থিত থাকে
 
 msgid "如果 Linux 上安装 wxPython 时提示缺少 GTK，先确认已用仓库的 Conda 环境安装原生依赖。macOS 如提示 wxPython 需要框架启动器，可在该环境安装 `conda install -c conda-forge python.app`，然后用 `pythonw MulimgViewer.py` 启动。"
 msgstr "যদি লিনাক্সে wxPython ইনস্টলেশন GTK লাইব্রেরি অনুপস্থিত রিপোর্ট করে, তাহলে নিশ্চিত করুন যে আপনি Conda পরিবেশের সাথে রেপোজিটরিতে নেটিভ নির্ভরতা ইনস্টল করেছেন। যদি macOS একটি ফ্রেমওয়ার্ক লঞ্চার অনুরোধ করে, এটি ইনস্টল করুন `conda install -c conda-forge python.app` এবং লঞ্চ সঙ্গে `pythonw MulimgViewer.py`."
+
+msgid "本机浏览器视图"
+msgstr "স্থানীয় ব্রাউজারে প্রদর্শন"
+
+msgid "先在工具栏选择输入模式，再点击文件夹按钮浏览本机文件或目录。Parallel manual 可按显示顺序添加多个来源。Refresh 应用设置；启用放大镜后拖动画框；Save 导出。在终端按 Ctrl+C 结束服务。"
+msgstr "টুলবারে ইনপুট মোড বেছে ফোল্ডার বোতামে ক্লিক করুন। Parallel manual মোডে উৎসগুলি প্রদর্শনের ক্রমে যোগ করুন। সেটিং প্রয়োগ করতে Refresh চাপুন। বাক্স আঁকার আগে বিবর্ধক চালু করুন এবং রপ্তানি করতে Save চাপুন। সার্ভার বন্ধ করতে টার্মিনালে Ctrl+C চাপুন।"

@@ -34,7 +34,7 @@ from .custom_func.contract import (
 )
 from .custom_pipeline import CustomPipeline, current_only
 from .image_encoding import cache_quality, manager_cache_format
-from .pipeline_executor import gather, prepared
+from .viewer_backend import ViewerBackend
 from .playback_policy import PlaybackPacer, available_memory_bytes
 from .render_layout import gap_pair
 from .resources import cache_window, composition_workers
@@ -50,7 +50,7 @@ def mosaic_request_key(manager,index,inputs,points,batch):
         info = os.stat(path)
         signature.append((str(path), info.st_size, info.st_mtime_ns))
     key='mosaic:'+hashlib.sha256(repr((params,cache_quality(manager),tuple(manager.gap_color),int(getattr(manager,'img_alpha',255)),signature,points,batch,
-        repr(getattr(manager,'exif_display_config',None)))).encode('utf-8')).hexdigest()
+        getattr(manager,'exif_cache_key',None))).encode('utf-8')).hexdigest()
     algorithm='original' if index is None else specification(manager._custom_algorithm_registry,index).get(
         'cache_name',manager._custom_algorithm_registry[index][0])
     # Distinguish an identity algorithm from original even when input paths match.
@@ -588,10 +588,8 @@ class ImagePipeline:
         def cancelled():return self.closed or generation!=self.generation
         started=time.perf_counter();paths=manager.get_flist()
         with ExitStack() as stack:
-            plan=stack.enter_context(self.processing.mosaic_stage.plan(manager,paths,batch,'image',epoch,points,cancelled,defer_prune=True))
-            results=yield from prepared(self.processing.prepare_steps(manager,paths,batch,'image',epoch,cancelled,on_ready=plan.ready,defer_prune=True),stack)
-            yield gather(plan.dependencies(results))
-            if cancelled():raise CancelledError()
+            plan, results = yield from ViewerBackend.prepare_page(
+                stack, self.processing, manager, paths, batch, 'image', epoch, points, cancelled)
             def render():
                 if cancelled():raise CancelledError()
                 with plan.composed(results) as (image,state):
@@ -643,6 +641,8 @@ class ImagePipeline:
 
     def prepare_display(self, batch, deliver):
         with self.lock:
+            if self.closed:
+                return False
             entry = self.cache.get(batch)
             if not entry:
                 return False
@@ -654,11 +654,14 @@ class ImagePipeline:
             self.display_key = key
             if self.display_future is not None:
                 self.display_future.cancel()
-        def prepare():
-            with open_rendered_canvas(entry[0],entry[1].get('_rendered_canvas_size')) as source:
-                return rgba_display(source)
-        future = self.display.submit(prepare)
-        self.display_future = future
+
+            def prepare():
+                with open_rendered_canvas(entry[0], entry[1].get('_rendered_canvas_size')) as source:
+                    return rgba_display(source)
+
+            future = self.display.submit(prepare)
+            self.display_future = future
+
         def done(f):
             if f.cancelled():
                 return

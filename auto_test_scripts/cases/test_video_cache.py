@@ -26,7 +26,7 @@ from fractions import Fraction
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import ffmpeg
 import numpy as np
@@ -38,7 +38,7 @@ source = Path(__file__).resolve().parents[2] / 'src/mulimgviewer/src/video_manag
 sys.path.insert(0, str(source.parent))
 from pipeline_executor import prepared, gather, run_inline
 from mulimgviewer.src.data import SharedConfig
-from video_source import page_count, page_segments, raw_dependencies
+from video_source import VIDEO_EXTENSIONS, folder_videos, page_count, page_segments, raw_dependencies, stream_metadata
 from image_encoding import jpeg_quality, ffmpeg_jpeg_args, ffmpeg_jpeg_options
 from video_source import frame_filename, video_source_names
 from image_encoding import cache_extension
@@ -86,7 +86,7 @@ class VideoCacheTests(unittest.TestCase):
         self.owner = Owner()
         self.owner.ImgManager = manager
         self.owner.compose_current_frame = lambda *a, **k: (Image.new('RGB', (80, 48)), 0)
-        self.vm = VideoManager(self.owner, self.cfg, manager)
+        self.vm = VideoManager(self.owner, self.cfg, manager, frame_renderer=self.owner.compose_current_frame)
         self.vm._mark_batch_processed = lambda: None
         self.vm._set_video_status = lambda message: None
 
@@ -513,14 +513,14 @@ class VideoCacheTests(unittest.TestCase):
 
     def test_stitch_does_not_hold_cache_guard(self):
         entered, release = threading.Event(), threading.Event()
-        compose = self.owner.compose_current_frame
+        compose = self.vm._frame_renderer
         def slow_compose(*args, **kwargs):
             entered.set()
             if not release.wait(5):
                 raise TimeoutError('Test did not release compositor')
             return compose(*args, **kwargs)
         try:
-            self.owner.compose_current_frame = slow_compose
+            self.vm._frame_renderer = slow_compose
             self.vm.update_cache()
             self.assertTrue(entered.wait(3))
             self.assertTrue(self.vm._cache_guard.acquire(timeout=0.2))
@@ -661,14 +661,14 @@ class VideoCacheTests(unittest.TestCase):
             release.set()
 
     def test_missing_source_after_readiness_is_revalidated_on_retry(self):
-        original=self.owner.compose_current_frame
+        original=self.vm._frame_renderer
         def verify_sources(*args,**kwargs):
             for group in kwargs['flist']:
                 for path in group:
                     with Image.open(path) as opened:
                         opened.load()
             return original(*args,**kwargs)
-        self.owner.compose_current_frame=verify_sources
+        self.vm._frame_renderer=verify_sources
         self.vm.update_cache()
         self.assert_window(14,26)
         raw=Path(self.cfg.video_path[0])/self.vm._filename_converter(20,0)
@@ -809,6 +809,23 @@ class VideoCacheTests(unittest.TestCase):
         with Image.open(path) as cached:
             self.assertEqual(cached.size,image.size)
             self.assertEqual(cached.tobytes(),image.tobytes())
+
+    def test_probe_retries_incomplete_json_only_once(self):
+        from subprocess import CompletedProcess
+
+        incomplete = CompletedProcess([], 0, stdout='{"streams": [', stderr='')
+        valid = CompletedProcess([], 0, stdout='{"streams": []}', stderr='')
+        for outputs, succeeds in (((incomplete, valid), True), ((incomplete, incomplete), False)):
+            run = Mock(side_effect=outputs)
+            with self.subTest(succeeds=succeeds), patch.dict(
+                self.vm._probe_json.__func__.__globals__, run_video_process=run,
+            ):
+                if succeeds:
+                    self.assertEqual(self.vm._probe_json(['clip.mp4']), {'streams': []})
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'ffprobe json parse failed'):
+                        self.vm._probe_json(['clip.mp4'])
+                self.assertEqual(run.call_count, 2)
 
     def test_parallel_header_probe_commits_in_order_and_preserves_failed_slots(self):
         self.cfg.video_num_list = []

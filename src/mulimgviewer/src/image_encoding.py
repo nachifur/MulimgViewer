@@ -7,6 +7,17 @@ JPG = 0
 PNG = 1
 PDF = 2
 ORDER = 'jpg,png,pdf'
+
+# Alternative input combinations that make each setting applicable.
+SAVE_CONTROL_CONDITIONS = {
+    'png_compression': ({'save_format': 1},),
+    'pdf_compression': ({'save_format': 2},),
+    'save_quality': ({'save_format': 0}, {'save_format': 2, 'pdf_compression': 1}),
+    'cache_jpg_quality': ({'cache_quality_follow_save': False, 'cache_save_format': 0},
+                          {'cache_quality_follow_save': False, 'cache_save_format': 2}),
+    'move_file': ({'video_mode': False, 'loaded_video': False},),
+}
+
 LEGACY_TO_CURRENT = {0: PNG, 1: PDF, 2: JPG}
 
 

@@ -361,10 +361,10 @@ class VideoIntervalTests(unittest.TestCase):
             monitor.push_render_event(31)
             self.assertAlmostEqual(monitor.get_fps(), 50.0)
 
-    def test_recommendation_does_not_overwrite_an_edited_field(self):
-        self.owner.interval = SimpleNamespace(HasFocus=lambda: True)
+    def test_recommendation_updates_timing_independently_of_view_focus(self):
+        self.owner.accepts_playback_interval = lambda: False
         self.vm._apply_interval_recommendation(0.005)
-        self.assertEqual(self.cfg.interval, 1.0)
+        self.assertEqual(self.cfg.interval, 0.005)
 
     def test_measurements_from_different_allocations_are_not_mixed(self):
         monitor = PerformanceMonitor()

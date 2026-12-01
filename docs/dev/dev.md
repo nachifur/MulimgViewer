@@ -4,22 +4,26 @@
 
 ## 从功能找到入口
 
-下表中的实现文件位于 `src/mulimgviewer/src/`，界面定义位于同级的 `gui/`。
+下表中的实现文件位于 `src/mulimgviewer/`，界面定义位于同级的 `desktop/`。
 
 | 要修改的行为 | 从这里读起 |
 | --- | --- |
-| 主窗口、打开来源、按钮和绘图交互 | `main.py`；图像来源与索引数据见 `data.py` |
-| 拆帧、长视频寻帧、视频缓存调度 | `video_source.py`、`video_decoder.py`、`video_manager.py` |
-| 图像异步显示、播放节奏、任务预算 | `image_pipeline.py`、`playback_controls.py`、`playback_policy.py`、`pipeline_executor.py` |
-| 算法执行、布局、缓存路径 | `custom_pipeline.py`、`render_layout.py`、`cache_layout.py` |
-| 后台保存与编码 | `export_controller.py`、`image_encoding.py` |
-| 配置、右侧设置栏、状态栏和索引表 | `configuration.py`、`settings_panel.py`、`status_bar.py`、`index_table.py` |
+| Web GUI | `browser/browser.html` · `browser/browser_controls.py` · `browser/web_view.py` |
+| ViewerSession | `src/viewer_session.py` · `src/viewer_backend.py` |
+| 主窗口、打开来源、按钮和绘图交互 | `desktop/main.py`；图像来源与索引数据见 `src/data.py` |
+| 拆帧、长视频寻帧、视频缓存调度 | `src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py` |
+| 图像异步显示、播放节奏、任务预算 | `src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py` |
+| 算法执行、布局、缓存路径 | `src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py` |
+| 后台保存与编码 | `src/export_controller.py`、`src/image_encoding.py` |
+| 配置、右侧设置栏、状态栏和索引表 | `desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py` |
 
 ### 修改 GUI
 
-1. 用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/gui/main_gui.fbp`，修改控件和事件绑定。
+1. 用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/main_gui.fbp`，修改控件和事件绑定。
 2. 运行 `python tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator "可执行文件的完整路径"`。用 `--check` 检查生成文件与定义是否匹配。
 3. 在实现层连接回调。布局参数沿用“修改多项后手动刷新”的交互；后台任务使用应用后的设置，保存使用点击时的参数。新增设置需检查加载、保存、重置和旧配置兼容。
+
+网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。
 4. 打开主窗口实际操作一次，覆盖图像和视频两条入口，再执行对应测试。
 
 新增界面语言时，在 `src/mulimgviewer/src/languages.py` 登记稳定的语言代码、菜单名称和手册路径，在 `src/mulimgviewer/src/locales/<code>.json` 添加 UTF-8 译表。参考已有译表，保留英文键、格式占位符、快捷键和技术参数。运行配置回归测试，核对语言切换、设置保存与重置。

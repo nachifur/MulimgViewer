@@ -173,6 +173,29 @@ def run_video_process(command, **kwargs):
     return result
 
 
+def power_tooltip(tr, workers, admitted, memory_budget, decode, stages, save, stats, playing, period):
+    text=tr("Budget: {n} CPU slots").format(n=workers)
+    if admitted!=workers:text+=tr(" (limit: {n})").format(n=admitted)
+    if memory_budget is not None:text+=f" | RAM: {memory_budget/1024**3:.2f} GiB"
+    text+="\n"+tr("Active: Decode: {d} | Process: {p} | Stitch: {s} | Compose: {c} | Save: {w}").format(
+        d=decode, p=stages.get(0,0), s=stages.get(1,0), c=stages.get(2,0), w=save)
+    cpu, memory, fps = stats.get('cpu'), stats.get('memory'), stats.get('fps')
+    if cpu is None or memory is None:
+        text += ('\n'+tr('Average (10s): sampling...')) if stats.get('available', True) else ('\n'+tr('CPU / RAM: unavailable'))
+    else:
+        usage = f'{memory / 1024**3:.2f} GiB' if memory >= 1024**3 else f'{memory / 1024**2:.0f} MiB'
+        text += '\n'+tr('Average (10s): CPU {cpu:.1f}% | RAM {ram}').format(cpu=cpu, ram=usage)
+        current = stats.get('memory_now')
+        if memory_budget and current is not None and max(current, memory) > memory_budget:
+            text += f' (now {current / 1024**3:.2f} GiB)'
+    text += (('\n'+tr('Playback: paused')) if not playing else
+             '\n'+tr('Playback: {fps:.1f} FPS').format(fps=fps) if fps is not None else ('\n'+tr('Playback: sampling...')))
+    if playing:
+        text+=(" | "+tr("Supply: {fps:.2f} FPS").format(fps=1/period) if period is not None and period>0
+               else " | "+tr("Supply: sampling..."))
+    return text
+
+
 class ResourceMonitor:
     def __init__(self, notify=None, window=10., interval=1., start=True):
         self.notify = notify
@@ -189,6 +212,10 @@ class ResourceMonitor:
         self.process = psutil.Process() if psutil is not None else None
         self.latest = self.snapshot()
         if start:
+            self.start()
+
+    def start(self):
+        if self.thread is None:
             self.thread = threading.Thread(target=self._run, name='resource-monitor', daemon=True)
             self.thread.start()
 

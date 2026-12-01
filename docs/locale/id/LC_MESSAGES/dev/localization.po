@@ -15,8 +15,8 @@ msgstr "UI desktop dan manual menggunakan kode bahasa di `src/mulimgviewer/src/l
 msgid "修改界面译文"
 msgstr "Mengedit pesan desktop"
 
-msgid "以英文界面文字为键更新译表。中、西文分别在 `translations_zh.py`、`translations_es.py`，其他语言位于 `src/mulimgviewer/src/locales/<code>.json`。"
-msgstr "Gunakan teks antarmuka bahasa Inggris sebagai kunci. Penggunaan bahasa Cina dan Spanyol `translations_zh.py` dan `translations_es.py`. Katalog lain hidup di `src/mulimgviewer/src/locales/<code>.json`."
+msgid "以英文界面文字为键更新译表。其余 14 种界面语言统一使用 `src/mulimgviewer/src/locales/<code>.json`，英文直接使用界面原文。"
+msgstr "Gunakan teks antarmuka bahasa Inggris sebagai kunci terjemahan. Ke-14 bahasa lainnya menggunakan `src/mulimgviewer/src/locales/<code>.json`. Bahasa Inggris menggunakan teks antarmuka asli."
 
 msgid "保留格式占位符、快捷键、算法名和文件名。菜单名称使用目标语言自己的文字。新增语言时，在语言清单中登记代码、名称和手册地址。"
 msgstr "Simpan bidang format, jalan pintas, nama algoritma dan nama file. Gunakan nama bahasa asli di menu. Catat kode, nama asli dan URL manual saat menambahkan bahasa."

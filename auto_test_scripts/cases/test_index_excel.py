@@ -8,8 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from concurrent.futures import CancelledError
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
-from mulimgviewer.src.index_table import write_index_xlsx
-from mulimgviewer.src.index_table import view_columns, export_filename
+from mulimgviewer.src.index_model import write_index_xlsx
+from mulimgviewer.src.index_model import view_columns, export_filename
 import test_browsing_index as index_fixtures
 
 NS={'m':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
@@ -57,7 +57,7 @@ class ExcelIndexTests(unittest.TestCase):
 
     def test_algorithm_columns_export_the_processed_path_and_plugin_entry(self):
         import json
-        from mulimgviewer.src.index_table import IndexCatalog
+        from mulimgviewer.src.index_model import IndexCatalog
         layout=[None]*41
         layout[0]=[1,2];layout[1]=[1,1];layout[22]=False
         layout[24]=layout[25]=False;layout[32]=True;layout[36]=True;layout[37]=0
@@ -113,6 +113,25 @@ class ExcelIndexTests(unittest.TestCase):
         self.assertIsNone(root.find('.//m:f',NS))
         cell=root.find('m:sheetData/m:row[@r="2"]/m:c',NS)
         self.assertNotEqual(cell.get('t'),'inlineStr')
+
+    def test_export_probes_cache_without_relying_on_visible_rows(self):
+        from mulimgviewer.src.index_model import IndexCatalog
+
+        directories = [self.root / 'one', self.root / 'two']
+        manager = SimpleNamespace(type=1, path_list=directories, count_per_action=1)
+        config = SimpleNamespace(video_mode=True, parallel_to_sequential=False,
+                                 real_video_path=['one.mp4', 'two.mp4'],
+                                 video_num_list=[60, 60], video_fps_list=[30., 30.], skip_frames=0)
+        model = IndexCatalog(manager, config)
+        last = model.rows(2) - 1
+        cached = Path(model.visual_entry(last)['path'])
+        cached.parent.mkdir()
+        cached.touch()
+        path = self.root / 'all_states.xlsx'
+        write_index_xlsx(path, model, 2)
+        rows, _ = sheets(path)['Visual items 1']
+        self.assertEqual(rows[1][-1], 'Virtual / not cached')
+        self.assertEqual(rows[last + 1][-1], 'Cached')
 
     def test_cache_snapshot_distinguishes_unknown_virtual_and_cached(self):
         model=index_fixtures.TimelineTests().model();path=self.root/'states.xlsx'

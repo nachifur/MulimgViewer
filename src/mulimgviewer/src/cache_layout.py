@@ -435,8 +435,14 @@ def clear_cache_on_startup(root):
             time.sleep(.05*(attempt+1))
 
 
-def schedule_cache_removal(root,pools=(),futures=()):
-    root=_cache_root(root)
+def schedule_cache_removal(root,pools=(),futures=(), *, temporary=None):
+    if temporary is None:
+        root = _cache_root(root)
+    else:
+        owned = Path(temporary.name).absolute()
+        root = owned.parent.resolve() / owned.name
+        if root.is_symlink() or root.resolve() != root:
+            raise ValueError('Temporary cache directory was replaced')
     try:
         info=root.stat();identity=(info.st_dev,info.st_ino)
     except FileNotFoundError:identity=None
@@ -451,7 +457,10 @@ def schedule_cache_removal(root,pools=(),futures=()):
                 info=root.stat()
                 if root.resolve()!=root or (identity is not None and (info.st_dev,info.st_ino)!=identity):
                     raise ValueError('Cache directory was replaced; refusing to delete its replacement')
-                shutil.rmtree(root)
+                if temporary is None:
+                    shutil.rmtree(root)
+                else:
+                    temporary.cleanup()
                 return
             except FileNotFoundError:return
             except OSError:

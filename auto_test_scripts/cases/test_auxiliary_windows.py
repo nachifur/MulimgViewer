@@ -1,18 +1,16 @@
 """About and manual-source windows: layout, editing, apply/cancel and mode safety."""
-import copy
 import platform
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 import wx
-from mulimgviewer.src.about import About
-from mulimgviewer.src.path_select import PathSelectFrame, _PATH_SELECT_STATE, on_video_mode_change
-from mulimgviewer.gui.virtual_index_list import VirtualIndexList
+from mulimgviewer.desktop.about import About
+from mulimgviewer.desktop.path_select import PathSelectFrame
+from mulimgviewer.desktop.virtual_index_list import VirtualIndexList
 
 
 class AuxiliaryWindowTests(unittest.TestCase):
@@ -21,8 +19,6 @@ class AuxiliaryWindowTests(unittest.TestCase):
         cls.app = wx.App.Get() or wx.App(False)
 
     def setUp(self):
-        self.state = copy.deepcopy(_PATH_SELECT_STATE)
-        _PATH_SELECT_STATE.update(video_mode=False, last_manual_paths=[])
         self.windows = []
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
@@ -32,13 +28,11 @@ class AuxiliaryWindowTests(unittest.TestCase):
             if not window.IsBeingDeleted():
                 window.Destroy()
         self.app.Yield(True)
-        _PATH_SELECT_STATE.clear()
-        _PATH_SELECT_STATE.update(self.state)
         self.temporary.cleanup()
 
-    def selector(self, **kwargs):
-        callback = Mock()
-        frame = PathSelectFrame(None, callback, lambda: 1, **kwargs)
+    def selector(self, *, video=False, paths=()):
+        callback = Mock(side_effect=lambda paths, completed: completed(True))
+        frame = PathSelectFrame(None, video=video, paths=paths, open_sources=callback)
         self.windows.append(frame)
         return frame, callback
 
@@ -77,18 +71,12 @@ class AuxiliaryWindowTests(unittest.TestCase):
         for name in ('source_heading', 'selection_feedback', 'selection_menu_bar'):
             self.assertFalse(hasattr(frame, name))
         self.assertIn('folder per line', frame.source_hint.GetLabel())
-        frame.refresh_txt([str(self.root / 'missing')])
-        self.assertFalse(frame._finalize_and_return())
-        self.assertIn('existing image folder', frame.source_hint.GetLabel())
-        frame.refresh_txt([])
-        self.assertIn('folder per line', frame.source_hint.GetLabel())
-        on_video_mode_change(True)
-        frame.set_video_manager(Mock(), SimpleNamespace(video_mode=True))
-        self.assertIn('video per line', frame.source_hint.GetLabel())
+        video_frame, callback = self.selector(video=True)
+        self.assertIn('video per line', video_frame.source_hint.GetLabel())
         # An accelerator must not apply or close an empty list.
-        event = wx.CommandEvent(wx.wxEVT_MENU, frame.apply_button.GetId())
-        event.SetEventObject(frame)
-        frame.GetEventHandler().ProcessEvent(event)
+        event = wx.CommandEvent(wx.wxEVT_MENU, video_frame.apply_button.GetId())
+        event.SetEventObject(video_frame)
+        video_frame.GetEventHandler().ProcessEvent(event)
         callback.assert_not_called()
 
     def test_about_title_style_and_compact_size_follow_fbp(self):
@@ -146,15 +134,13 @@ class AuxiliaryWindowTests(unittest.TestCase):
         first, second = self.folder('first'), self.folder('second')
         frame.paths_text.SetValue(f'  "{second}"  \n\n{first}\n{second}\n')
         self.assertEqual(frame._paths(), [second, first, second])
-        self.assertTrue(frame._finalize_and_return())
-        callback.assert_called_once_with(0, input_path=[second, first, second])
-        self.assertEqual(_PATH_SELECT_STATE['last_manual_paths'], [second, first, second])
+        frame.on_apply(None)
+        self.assertEqual(callback.call_args.args[0], [second, first, second])
 
     def test_browse_appends_and_cancel_does_not_apply_or_change_last_selection(self):
         original = self.folder('original')
         added = self.folder('added')
-        _PATH_SELECT_STATE['last_manual_paths'] = [original]
-        frame, callback = self.selector()
+        frame, callback = self.selector(paths=[original])
         with patch.object(wx, 'DirDialog') as dialog:
             dialog.return_value.ShowModal.return_value = wx.ID_OK
             dialog.return_value.GetPath.return_value = added
@@ -163,14 +149,11 @@ class AuxiliaryWindowTests(unittest.TestCase):
             frame.browse_button.GetEventHandler().ProcessEvent(event)
             dialog.return_value.Destroy.assert_called_once()
         self.assertEqual(frame._paths(), [original, added])
-        self.assertEqual(_PATH_SELECT_STATE['last_manual_paths'], [original])
         frame.on_cancel(None)
-        callback.assert_called_once_with(0)
-        self.assertEqual(_PATH_SELECT_STATE['last_manual_paths'], [original])
+        callback.assert_not_called()
 
     def test_video_browse_supports_all_decoder_extensions_and_remembers_folder(self):
-        on_video_mode_change(True)
-        frame, _ = self.selector()
+        frame, _ = self.selector(video=True)
         paths = [str(self.root / 'one.webm'), str(self.root / 'two.rmvb')]
         with patch.object(wx, 'FileDialog') as dialog:
             dialog.return_value.ShowModal.return_value = wx.ID_OK
@@ -183,37 +166,29 @@ class AuxiliaryWindowTests(unittest.TestCase):
         self.assertEqual(frame._last_video_dir, str(self.root))
         self.assertEqual(frame.GetTitle(), 'Parallel video sources')
 
-    def test_invalid_image_folder_is_explained_and_does_not_replace_input(self):
-        frame, callback = self.selector()
-        frame.refresh_txt([str(self.root / 'missing')])
-        self.assertFalse(frame._finalize_and_return())
-        callback.assert_not_called()
-        self.assertIn('existing image folder', frame.source_hint.GetLabel())
-        self.assertFalse(frame.IsBeingDeleted())
-
-    def test_video_apply_waits_for_manager_and_keeps_rejected_selection_editable(self):
-        on_video_mode_change(True)
-        frame, callback = self.selector()
-        frame.refresh_txt(['clip.mp4'])
-        self.assertFalse(frame._finalize_and_return())
-        manager = Mock();manager.select_video.return_value = []
-        frame.set_video_manager(manager, SimpleNamespace(video_mode=True))
-        self.assertFalse(frame._finalize_and_return())
-        self.assertEqual(frame._paths(), ['clip.mp4'])
-        callback.assert_not_called()
-        manager.select_video.assert_called_once_with(type=-1, paths=['clip.mp4'])
-        self.assertFalse(frame.IsBeingDeleted())
+    def test_rejected_selection_stays_editable_with_the_backend_error(self):
+        for video in (False, True):
+            with self.subTest(video=video):
+                frame, callback = self.selector(video=video)
+                paths = [str(self.root / 'missing')]
+                frame.refresh_txt(paths)
+                frame.on_apply(None)
+                self.assertFalse(frame.IsEnabled())
+                submitted, completed = callback.call_args.args
+                self.assertEqual(submitted, paths)
+                frame.on_cancel(None)
+                completed(False, 'Source does not exist')
+                self.assertTrue(frame.IsEnabled())
+                self.assertIn('Source does not exist', frame.source_hint.GetLabel())
+                self.assertEqual(frame._paths(), paths)
 
     def test_existing_repeated_video_sources_remain_separate_sources(self):
-        on_video_mode_change(True)
-        frame, _ = self.selector()
         paths = ['clip.mp4', 'clip.mp4']
-        manager = Mock();manager.select_video.return_value = paths
-        frame.set_video_manager(manager, SimpleNamespace(video_mode=True, real_video_path=paths))
+        frame, callback = self.selector(video=True, paths=paths)
         self.assertEqual(frame._paths(), paths)
         self.assertEqual(frame.source_count.GetLabel(), '2 sources')
-        self.assertTrue(frame._finalize_and_return())
-        manager.select_video.assert_called_once_with(type=-1, paths=paths)
+        frame.on_apply(None)
+        self.assertEqual(callback.call_args.args[0], paths)
 
     def test_clear_shortcuts_preserve_standard_text_selection_and_undo(self):
         frame, _ = self.selector()
@@ -237,9 +212,9 @@ class AuxiliaryWindowTests(unittest.TestCase):
                 event.SetEventObject(button)
                 button.GetEventHandler().ProcessEvent(event)
                 if button_name == 'apply_button':
-                    callback.assert_called_once_with(0, input_path=[folder])
+                    self.assertEqual(callback.call_args.args[0], [folder])
                 else:
-                    callback.assert_called_once_with(0)
+                    callback.assert_not_called()
 
     def test_force_close_does_not_get_stuck_on_invalid_paths(self):
         frame, callback = self.selector()
@@ -249,12 +224,14 @@ class AuxiliaryWindowTests(unittest.TestCase):
             destroy.assert_called_once()
         callback.assert_not_called()
 
-    def test_native_close_still_applies_existing_manual_workflow(self):
+    def test_native_close_cancels_the_pending_manual_selection(self):
         frame, callback = self.selector()
-        folder = self.folder('close')
-        frame.refresh_txt([folder])
+        frame.cancel_selection = Mock()
+        cancelled = frame.cancel_selection
+        frame.refresh_txt([self.folder('close')])
         frame.Close()
-        callback.assert_called_once_with(0, input_path=[folder])
+        callback.assert_not_called()
+        cancelled.assert_called_once_with()
 
     def test_virtual_index_list_fetches_only_requested_row(self):
         frame = wx.Frame(None)

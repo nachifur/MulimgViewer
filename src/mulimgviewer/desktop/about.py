@@ -1,9 +1,8 @@
 """About-window content; layout and events are owned by about_gui.fbp."""
-import platform
 import wx
-from ..gui.about_gui import AboutGui
+from .about_gui import AboutGui
 from .localization import bind_window, tr
-from .utils import get_resource_path
+from ..src.utils import about_details, get_resource_path
 
 
 class About(AboutGui):
@@ -24,19 +23,7 @@ class About(AboutGui):
             self.about_txt.WriteText(tr("New version available: {version}").format(version=new_version) + "\n\n")
             self.about_txt.EndBold()
             self.releases_link.SetLabel(tr("Get new version"))
-        details = (
-            ("Version", str(version)),
-            ("Maintainer", "nachifur"),
-            ("Contact", "1476879092@qq.com"),
-            ("Python", platform.python_version()),
-            ("System", f"{platform.system()} {platform.release()}"),
-            ("Architecture", platform.machine() or "Unknown"),
-            ("wxPython", wx.VERSION_STRING),
-            ("Description", "Image/video comparison, magnifiers, custom algorithms and stitch export."),
-            ("Image formats", "PNG, JPG, BMP and TIFF."),
-            ("Video decoding", "FFmpeg."),
-        )
-        for label, value in details:
+        for label, value in about_details(version):
             self.about_txt.BeginBold()
             self.about_txt.WriteText(tr(label) + ": ")
             self.about_txt.EndBold()

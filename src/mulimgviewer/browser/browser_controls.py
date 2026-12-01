@@ -1,0 +1,257 @@
+"""Browser preferences, form metadata and presentation for a viewer session."""
+from ..src.viewer_session import ViewerSession
+import json
+from functools import lru_cache
+from pathlib import Path
+from ..src.config_values import (CONFIGURATION_DRAFT_DELAY_MS, EDIT_MENU_ACTIONS, format_hotkey_for_menu,
+                                 EDITOR_NAVIGATION_KEYS, STAGED_VIEW_CONTROLS, STATIC_MENU_HOTKEYS,
+                                 hotkey_parts, sidebar_width_dip)
+from ..src.custom_func.main import get_available_algorithms
+from ..src.index_model import INDEX_CACHE_PROBE_INTERVAL_MS, INDEX_CACHE_PROBE_LIMIT, INDEX_COPY_ERROR
+from ..src.image_encoding import SAVE_CONTROL_CONDITIONS
+from ..src.render_layout import bundled_title_fonts
+from ..src.utils import browse_local_sources, local_file_destination
+
+PACKAGE = Path(__file__).resolve().parents[1]
+
+
+@lru_cache(maxsize=1)
+def _browser_form():
+    with Path(__file__).with_name('form.json').open(encoding='utf-8') as source:
+        return json.load(source)
+
+
+class BrowserSession(ViewerSession):
+    def __init__(self, config_path=None, *, asynchronous=False, configuration_directory=None, session_profile=None):
+        super().__init__(asynchronous=asynchronous)
+        base = json.loads((PACKAGE / 'configs/default_config.json').read_text(encoding='utf8'))
+        self._session_profile = session_profile
+        config_path = self.config_path = session_profile.path if session_profile is not None else config_path
+        self.default_sections = base['settings_sections']
+        self.sections = dict(self.default_sections)
+        self.configuration_directory = (configuration_directory if configuration_directory is not None
+                                        else config_path.parent if config_path else self.root)
+        self.sidebar_width = None
+        self.hotkeys = dict(self.default_hotkeys)
+        self.default_exif = dict(self.exif)
+        self.language = 'en'
+        self._draft_revisions = {}
+        if config_path:
+            try:
+                config = self._restore_configuration('session')
+                self.options.update(config['output'])
+            except (OSError,ValueError,KeyError,TypeError) as error:
+                self.status = f'Could not restore settings: {error}'
+        self.apply_budget(self.options['power_mode'])
+
+
+    def _configuration_store(self):
+        legacy = self.config_path.parent / 'web-userdef.json' if self.config_path else None
+        return self.configuration_store(self.configuration_directory, session_path=self.config_path,
+                                        seed=PACKAGE / 'configs', legacy_saved=legacy, profile=self._session_profile)
+
+    @staticmethod
+    def _legacy_fonts():
+        return [path for path in bundled_title_fonts() if path.suffix == '.ttf']
+
+    def call(self, callback):
+        with self.lock:
+            return callback()
+
+    def _configuration_snapshot(self, options, *, role='session'):
+        document = self.capture_configuration(
+            self._configuration_store(), options, role=role,
+            presentation=dict(language=self.language, hotkeys=self.hotkeys, settings_sections=self.sections))
+        window_state = document.get('window_state')
+        document['window_state'] = {**(window_state if isinstance(window_state, dict) else {}),
+                                    'sidebar_width_dip': self.sidebar_width}
+        return document
+
+    def _restore_configuration(self, role, document=None, *, path=None):
+        config, _ = self.restore_configuration(
+            self._configuration_store(), role, document=document, path=path, legacy_fonts=self._legacy_fonts(),
+            persist=bool(self.config_path))
+        self.sidebar_width = sidebar_width_dip(config.get('window_state'))
+        self.hotkeys = config['hotkeys']
+        self.language = config['language']
+        sections = config.get('settings_sections', {})
+        self.sections = {key: sections.get(key, default) if type(sections.get(key)) is bool else default
+                         for key, default in self.default_sections.items()} if isinstance(sections, dict) else dict(self.default_sections)
+        return config
+
+    def persist(self):
+        if self.config_path:
+            options = self.configuration_values()
+            self._configuration_store().save('session', self._configuration_snapshot(options))
+
+    def update_sections(self, sections):
+        if not isinstance(sections, dict) or any(
+                key not in self.default_sections or type(value) is not bool for key, value in sections.items()):
+            raise ValueError('Invalid settings sections')
+        self.sections.update(sections)
+
+    def configuration(self, data, *, tab=None):
+        with self.configuration_feedback():
+            return self._configuration_command(data, tab)
+
+    def _configuration_command(self, data, tab):
+        action = data.get('action')
+        if action == 'sidebar-width':
+            requested = data['width']
+            width = sidebar_width_dip({'sidebar_width_dip': requested})
+            if requested is not None and width is None:
+                raise ValueError('Invalid settings sidebar width')
+            self.sidebar_width = width
+            self.persist()
+            return {}
+        if action == 'sections':
+            self.update_sections(data['sections'])
+            self.persist()
+            return {}
+        if action == 'draft':
+            revision = data.get('revision') if tab else None
+            if revision is not None:
+                if type(revision) is not int or revision < 1:
+                    raise ValueError('Invalid configuration draft revision')
+                latest, saved = self._draft_revisions.get(tab, (0, False))
+                if revision < latest or (revision == latest and saved):
+                    return {}
+            options = self.configure(data['output'])
+            document = self._configuration_snapshot(options)
+            if revision is not None:
+                self._draft_revisions[tab] = (revision, False)
+            self.save_configuration_draft(self._configuration_store(), document, persist=bool(self.config_path))
+            if revision is not None:
+                self._draft_revisions[tab] = (revision, True)
+            return {}
+        store = self._configuration_store()
+        if action in ('save', 'export', 'export-file'):
+            options = self.configure(data['output'])
+            self.update_sections(data['settings_sections'])
+            document = self._configuration_snapshot(options, role='load' if action == 'save' else 'session')
+            if action == 'export-file':
+                path = local_file_destination(data['directory'], data['name'], '.json', 'JSON (*.json)')
+                try:
+                    self.export_configuration_file(store, path, document, overwrite=data.get('overwrite') is True)
+                except FileExistsError:
+                    return {'path': str(path), 'exists': True}
+                return {'path': str(path), 'exists': False}
+            if action == 'export':
+                return document
+            self.save_manual_configuration(store, document)
+            return {}
+        if action in ('load', 'reset', 'import', 'import-file'):
+            revision = data.get('revision') if tab else None
+            if revision is not None:
+                latest, _ = self._draft_revisions.get(tab, (0, False))
+                if type(revision) is not int or revision <= latest:
+                    raise ValueError('Invalid configuration draft revision')
+            if action == 'import-file':
+                config = self._restore_configuration('import', path=data['path'])
+            else:
+                config = self._restore_configuration(action, data.get('document'))
+            if revision is not None:
+                self._draft_revisions[tab] = revision, True
+            return config
+        raise ValueError('Unknown configuration action')
+
+    def preferences(self,data):
+        self.hotkeys = self.update_preferences(data, self.hotkeys, self.default_hotkeys)
+        menu = {}
+        for action, (name, label) in EDIT_MENU_ACTIONS.items():
+            modifiers, key = hotkey_parts(self.hotkeys[action])
+            menu[name] = dict(action=action, label=label, shortcut=format_hotkey_for_menu(self.hotkeys[action]),
+                              modifiers=modifiers, key=key)
+        return dict(hotkeys=self.hotkeys, edit_menu=menu, settings_sections=self.sections, sidebar_width=self.sidebar_width, exif_display=self.exif, defaults=dict(hotkeys=self.default_hotkeys,exif_display=self.default_exif))
+
+    def translations(self,code=None):
+        from ..src.languages import LANGUAGE_INFO
+        from ..src.localization import CANVAS_MENU_LABELS, catalog
+        if code is not None:
+            if code not in LANGUAGE_INFO:
+                raise ValueError('Unknown language')
+            previous = self.language
+            with self.configuration_feedback():
+                self.language = code
+                try:
+                    self.persist()
+                except (OSError, TypeError, ValueError):
+                    self.language = previous
+                    raise
+        code = self.language if self.language in LANGUAGE_INFO else 'en'
+        messages = catalog(code)
+        canvas_menu = {action: messages.get(label, label) for action, label in CANVAS_MENU_LABELS.items()}
+        return dict(code=code,languages={k:v[0] for k,v in LANGUAGE_INFO.items()},
+                    messages=messages,canvas_menu=canvas_menu,manual=LANGUAGE_INFO[code][1])
+
+    files = staticmethod(browse_local_sources)
+
+    @staticmethod
+    def form_layout():
+        from .. import __version__
+        from ..src.utils import about_details
+
+        shortcuts = {
+            name: dict(modifiers=modifiers, key=key)
+            for name, shortcut in STATIC_MENU_HOTKEYS.items()
+            for modifiers, key in [hotkey_parts(shortcut)]
+        }
+        form = _browser_form()
+        return dict(panes=form['panes'], menus=form['menus'], draft_delay_ms=CONFIGURATION_DRAFT_DELAY_MS,
+                    menu_shortcuts=shortcuts, editor_navigation_keys=EDITOR_NAVIGATION_KEYS,
+                    index_probe={'interval_ms': INDEX_CACHE_PROBE_INTERVAL_MS, 'limit': INDEX_CACHE_PROBE_LIMIT},
+                    index_copy_error=INDEX_COPY_ERROR, staged_view_controls=STAGED_VIEW_CONTROLS,
+                    save_control_conditions=SAVE_CONTROL_CONDITIONS,
+                    viewport_steps={'normal': ViewerSession.canvas_viewport_step(),
+                                    'accelerated': ViewerSession.canvas_viewport_step(True)},
+                    about=dict(details=about_details(__version__), links=form['links']))
+
+    def fields(self):
+        options = self.configuration_values()
+        fields = []
+        for field in _browser_form()['fields']:
+            name = field['name']
+            choices = field['choices']
+            if name == 'customfunc_choice':
+                choices = get_available_algorithms()
+            if name == 'title_font':
+                choices = [title for title, _ in self.font_catalog]
+            fields.append(dict(field, choices=choices, value=options[name], default=self.defaults[name]))
+        return fields
+
+    def playback_feedback(self, result, translate=None):
+        from ..src.localization import catalog
+
+        messages = catalog(self.language)
+        return super().playback_feedback(result, translate or (lambda text: messages.get(text, text)))
+
+    def resource_tip(self):
+        from ..src.localization import catalog
+
+        messages = catalog(self.language)
+        return self.performance_tooltip(lambda key: messages.get(key, key))
+
+    def _translate(self):
+        from ..src.localization import catalog
+
+        messages = catalog(self.language)
+        return lambda text: messages.get(text, text)
+
+    def status_fields(self, translate=None):
+        return super().status_fields(translate or self._translate())
+
+    def localized_export_state(self):
+        return self.export_feedback(self._translate())
+
+    def index(self, data, *, export_directory=None, cancel=None):
+        return super().index(data, export_directory=export_directory, translate=self._translate(), cancel=cancel)
+
+    def snapshot(self):
+        return self.presentation_snapshot(self._translate()), self.frame
+
+    def presented_state(self, revision, *, display_seconds=None):
+        return self.poll_presentation(revision, self._translate(), display_seconds=display_seconds)
+
+    def settings_changed(self, *fields):
+        super().settings_changed(*fields)
+        self.persist()

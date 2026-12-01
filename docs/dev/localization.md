@@ -6,7 +6,7 @@
 
 ## 修改界面译文
 
-1. 以英文界面文字为键更新译表。中、西文分别在 `translations_zh.py`、`translations_es.py`，其他语言位于 `src/mulimgviewer/src/locales/<code>.json`。
+1. 以英文界面文字为键更新译表。其余 14 种界面语言统一使用 `src/mulimgviewer/src/locales/<code>.json`，英文直接使用界面原文。
 2. 保留格式占位符、快捷键、算法名和文件名。菜单名称使用目标语言自己的文字。新增语言时，在语言清单中登记代码、名称和手册地址。
 3. 运行配置回归测试。启动程序，切换语言，保存配置，重新打开并加载，再点击 Reset 核对英文默认值。
 

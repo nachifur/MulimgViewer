@@ -57,6 +57,18 @@ class SharedConfig:
 INPUT_NAMES = ('Sequential', 'Parallel auto', 'Parallel manual', 'Image File List')
 
 
+def seek_page(manager, config, value, total):
+    """Select a one-based page and update both the source cursor and playback state."""
+    try:
+        page = int(str(value).strip())
+    except (ValueError, TypeError):
+        page = config.batch_idx + 1
+    page = max(1, min(total, page))
+    manager.set_action_count(page - 1)
+    config.batch_idx = page - 1
+    return page
+
+
 def loaded_input_mode(manager, config, painted=False):
     fallback = {2: 0, 0: 1, 1: 2, 3: 3}.get(manager.type, -1)
     choice = getattr(config, 'status_input_mode', fallback) if config.video_mode else fallback

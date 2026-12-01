@@ -10,11 +10,10 @@ import subprocess
 from fractions import Fraction
 from collections import deque
 import numpy as np
-import wx
 from PIL import Image
 from concurrent.futures import wait
 from .utils_img import ImgManager
-from .video_source import resolve_video_tools
+from .video_source import VIDEO_EXTENSIONS, folder_videos, resolve_video_tools, stream_metadata
 from .video_source import frame_filename, page_count, page_segments, raw_dependencies, video_source_names
 from .resources import run_video_process
 from .pipeline_executor import PipelineWorkers
@@ -32,7 +31,8 @@ import json
 import shutil
 import copy
 from contextlib import ExitStack
-from .pipeline_executor import prepared, gather, run_inline
+from .viewer_backend import PublishedPage, ViewerBackend
+from .pipeline_executor import run_inline
 
 
 class PerformanceMonitor:
@@ -269,13 +269,21 @@ class PerformanceMonitor:
 
 
 class VideoManager:
-    VIDEO_EXTENSIONS=('.mp4','.avi','.mov','.mkv','.webm','.m4v','.mpg','.mpeg','.ts','.mts','.m2ts','.wmv','.flv','.rm','.rmvb','.vob','.ogv','.3gp')
+    VIDEO_EXTENSIONS = VIDEO_EXTENSIONS
 
-    def __init__(self, owner, shared_config=None, ImgManager=None):
+
+    def __init__(self, owner, shared_config=None, ImgManager=None, *, cache_dir="cache_frames", page_event=None,
+                 notify=None, frame_renderer=None, capture=None):
         self._owner = weakref.ref(owner)
+        self._notify = notify
+        self._capture = capture
+        self._frame_renderer = frame_renderer
+        self._presented_token = None
+        self._presented_size = None
         self.shared_config = shared_config
         self.ImgManager = ImgManager
-        self.cache_dir = Path("cache_frames")
+        self.cache_dir = Path(cache_dir)
+        self.page_event = page_event
         # 新增：磁盘缓存目录
         self.disk_cache_dir = self.cache_dir / "composed" / "frames"
         self.disk_cache_dir.mkdir(parents=True, exist_ok=True)
@@ -397,7 +405,7 @@ class VideoManager:
 
         这里只包含"会改变某个 batch 拼接成什么图"的参数:
         视频列表、每视频帧数、每批帧数、并行转串行、抽帧步长。
-        布局(放大框/行列/间距等)由 show_img_init() 的 layout_token 单独负责作废。
+        布局(放大框/行列/间距等)由会话的渲染上下文负责作废。
         """
         config = self.shared_config if config is None else config
         try:
@@ -416,6 +424,13 @@ class VideoManager:
             bool(getattr(config, "parallel_to_sequential", False)),
             int(getattr(config, "skip_frames", 0) or 0),
         )
+
+    def change_sample_step(self, skip_frames):
+        """Retire old page tasks before publishing a new source-frame numbering."""
+        with self._cache_guard:
+            if self.shared_config.skip_frames != skip_frames:
+                self._invalidate_stitch_cache_locked()
+                self.shared_config.skip_frames = skip_frames
 
     def _cache_context_changed(self):
         """拼接上下文是否变化。变化时旧的拼接结果全部作废。"""
@@ -492,6 +507,31 @@ class VideoManager:
             return None
         return entry
 
+    def published_page(self, batch):
+        """Read one generation's path and geometry without doing disk I/O."""
+        with self._cache_guard:
+            if getattr(self, '_closed', False):
+                return None
+            path = self._cached_batch_path(batch, validate=False)
+            if path is not None:
+                return PublishedPage(batch, self._window_token, path,
+                                     self._batch_render_states.get(batch, {}))
+        return None
+
+    def submit_display_preparation(self, prepare):
+        """Submit only while the same lock still permits this pipeline to accept work."""
+        with self._cache_guard:
+            if getattr(self, '_closed', False):
+                return None
+            return self._display_executor.submit(prepare)
+
+    def _notify_page(self, batch, token):
+        listener = self._event_handler('video_page_published')
+        if listener is not None:
+            page = self.published_page(batch)
+            if page is not None and page.token == token:
+                listener(page)
+
     def _display_cache_ready(self, local_b, base_global, radius, max_batch):
         """窗口 [b-R, b+R] 内的批次是否都已经有可用的拼接缓存。
 
@@ -531,6 +571,26 @@ class VideoManager:
     def _ui(self):
         return self._owner()
 
+    def _event_handler(self, event):
+        notify = getattr(self, '_notify', None)
+        if notify is not None:
+            return lambda *args: notify(self, event, *args)
+        return getattr(self._owner(), event, None)
+
+    def acknowledge_page(self, token, size, *, batch=None, direction=1, display_seconds=None):
+        """Use actual presentation geometry for admission and expand the startup window."""
+        if token != self._window_token:
+            return
+        first = token != self._presented_token
+        self._presented_token = token
+        self._presented_size = tuple(size)
+        if first:
+            self.update_cache()
+        if display_seconds is not None:
+            self.perf_monitor.record_display(display_seconds)
+        if batch is not None and self.perf_monitor.push_render_event(batch, direction):
+            self._mark_batch_processed()
+
     def _set_video_message(self, message):
         try:
             self.shared_config.video_last_message = str(message or "")
@@ -540,20 +600,16 @@ class VideoManager:
     def _set_video_status(self, message):
         msg = str(message or "")
         self._set_video_message(msg)
+        if getattr(self, "page_event", None):
+            self.page_event.set()
         if msg:
             print(f"[VideoStatus] {msg}")
-        ui = self._ui()
-        if ui:
-            try:
-                if hasattr(ui,'_show_input_status'):
-                    if wx.IsMainThread():ui._show_input_status(msg,'Error')
-                    else:wx.CallAfter(ui._show_input_status,msg,'Error')
-                else:
-                    values=["-1","-1",f"***{msg}***","-1"]
-                    if wx.IsMainThread():ui.SetStatusText_(values)
-                    else:wx.CallAfter(ui.SetStatusText_,values)
-            except Exception:
-                pass
+        self._notify_owner('video_status_changed', msg)
+
+    def _notify_owner(self, event, *args):
+        callback = self._event_handler(event)
+        if callback is not None:
+            callback(*args)
 
     def _clear_video_status(self):
         self._set_video_message("")
@@ -645,18 +701,48 @@ class VideoManager:
         self.shared_config.thread_allocation = dict(
             budget=max(2, int(self.shared_config.thread)),
             extract=self._extract_threads, stitch=self._stitch_threads)
-        ui = self._ui()
-        if ui is not None and hasattr(ui, 'power_mode') and self.shared_config.video_mode:
-            def show_allocation():
-                owner = self._ui()
-                if owner is not None and not getattr(owner, '_is_closing', False):
-                    owner._refresh_power_tooltip()
-            if wx.IsMainThread():
-                show_allocation()
-            else:
-                wx.CallAfter(show_allocation)
+        if self.shared_config.video_mode:
+            self._notify_owner('video_allocation_changed')
         if getattr(self.shared_config, 'debug_thread', False):
             print(f"[ThreadAllocation] {self.shared_config.thread_allocation}")
+
+    def playback_changed(self, playing):
+        """Reset timing at the playback boundary and admit work for the new state."""
+        self.perf_monitor.reset_render_clock()
+        self.perf_monitor.render_history.clear()
+        if playing:
+            # A preceding seek may include codec startup and user idle time.
+            self._playback_pacer.reset()
+        self.update_cache()
+        if playing:
+            self._admission_limit()
+            self._admission_optimizer.restart_observation()
+            self._initialize_thread_pools()
+            self._maybe_evaluate_performance(force=True)
+
+    def release_sources(self):
+        """Retire this selection's workers and frame references on a media switch."""
+        cfg = self.shared_config
+        with self._cache_guard:
+            for future in tuple(self._pending_extract.values()):
+                future.cancel()
+            self._pending_extract.clear()
+            self._pending_stitch_async = 0
+            self._last_batch = None
+            self._meta_cache.clear()
+            self._video_dimensions.clear()
+            self._fast_seek_paths.clear()
+            cfg.real_video_path = []
+            cfg.video_path = []
+            cfg.video_num_list = []
+            cfg.video_fps_list = []
+            cfg.batch_idx = 0
+            cfg.current_video_index = 0
+            cfg.video_last_message = ""
+            cfg.interval_recommend = None
+            self._invalidate_stitch_cache_locked()
+        self._decoder_bank.configure(0)
+        self._maintenance_executor.submit(self._decoder_bank.trim)
 
     def _reset_for_new_selection(self):
         with self._cache_guard:
@@ -840,7 +926,6 @@ class VideoManager:
         self._rebalance_queued = False
 
     def _apply_interval_recommendation(self, recommended, reschedule=True):
-        ui = self._ui()
         try:
             if not math.isfinite(recommended):
                 return
@@ -848,19 +933,11 @@ class VideoManager:
             manual = getattr(self.shared_config, 'manual_interval', None)
             if manual is not None:
                 recommended = max(recommended, manual)
-            field = getattr(ui, 'interval', None) if ui else None
-            if field is not None and field.HasFocus():
-                return
             current = float(getattr(self.shared_config, "interval", recommended) or recommended)
             if abs(current - recommended) < 1e-9:
                 return
             self.shared_config.interval = recommended
-            if ui:
-                if field is not None:
-                    field.ChangeValue(f"{recommended:.3f}")
-                if (reschedule and getattr(ui.shared_config, "is_playing", False)
-                        and not getattr(ui, '_play_timer_suspended', False)):
-                    ui._schedule_next_video_tick()
+            self._notify_owner('playback_interval_changed', recommended, reschedule)
         except Exception as exc:
             pass
 
@@ -1089,8 +1166,7 @@ class VideoManager:
         return max(1, (memory - composition) // self._decoder_working_set())
 
     def _estimated_stitch_pixels(self):
-        ui = self._ui()
-        size = getattr(ui, 'img_size', None) if ui is not None else None
+        size = getattr(self, '_presented_size', None)
         dimensions = getattr(self, '_video_dimensions', {})
         areas = [int(dimensions.get(str(path), (0, 0))[0]) * int(dimensions.get(str(path), (0, 0))[1])
                  for path in self.shared_config.real_video_path]
@@ -1104,8 +1180,8 @@ class VideoManager:
             # A previous layout's measured size is also not evidence for the
             # new layout. Use geometry until a page from THIS context paints.
             pixels = max(areas, default=0)
-            display_key = getattr(ui, '_video_display_key', None)
-            same_layout = display_key is not None and getattr(self,'_window_token',None) is not None and display_key[-1] == self._window_token
+            same_layout = (getattr(self, '_presented_token', None) is not None
+                           and self._presented_token == self._window_token)
             if not valid_size or not same_layout:
                 params = snapshot[0].layout_params
                 resolution = params[6]
@@ -1341,10 +1417,10 @@ class VideoManager:
         self.shared_config.video_fps_list.append(fps)
         self.shared_config.video_num_list.append(viewable)
 
-    def _load_selection_metadata(self, paths):
-        """Probe independent headers concurrently and commit results in input order."""
+    def probe_selection_metadata(self, paths, skip_frames, workers):
+        """Prepare frame counts without changing the active playback configuration."""
         unique = list(dict.fromkeys(paths))
-        workers = min(len(unique), 4, max(1, int(self.shared_config.thread or 1)))
+        workers = min(len(unique), 4, max(1, int(workers or 1)))
         def probe(path):
             try:
                 return self._get_meta(path), None
@@ -1356,13 +1432,17 @@ class VideoManager:
                 metadata = dict(zip(unique, pool.map(probe, unique)))
         else:
             metadata = {path: probe(path) for path in unique}
-        step = self.shared_config.skip_frames + 1
-        for path in paths:
-            (fps, total), error = metadata[path]
+        step = skip_frames + 1
+        return [(fps, 0 if error is not None else max(1, (total + step - 1) // step), error)
+                for (fps, total), error in (metadata[path] for path in paths)]
+
+    def _load_selection_metadata(self, paths):
+        metadata = self.probe_selection_metadata(paths, self.shared_config.skip_frames, self.shared_config.thread)
+        for path, (fps, count, error) in zip(paths, metadata):
             if error is not None:
                 self._set_video_status(f"Video meta failed: {Path(path).name}: {error}")
             self.shared_config.video_fps_list.append(fps)
-            self.shared_config.video_num_list.append(0 if error is not None else max(1, (total+step-1)//step))
+            self.shared_config.video_num_list.append(count)
 
     def _video_command(self, name):
         return getattr(self, '_video_tools', {}).get(name, name)
@@ -1379,23 +1459,18 @@ class VideoManager:
         inside its reader thread, which leaves stdout as None and used to
         surface as a bogus "no video stream found".
         '''
-        cp = run_video_process(
-            [self._video_command('ffprobe'), "-v", "error"] + [str(a) for a in args],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=15,
-            **self._video_process_options(),
-        )
-        if cp.returncode != 0:
-            raise RuntimeError(
-                f"{what} failed (code={cp.returncode}): {(cp.stderr or '').strip()}"
-            )
-        try:
-            return json.loads(cp.stdout or "{}")
-        except Exception as ex:
-            raise RuntimeError(f"{what} json parse failed: {ex}")
+        command = [self._video_command('ffprobe'), "-v", "error", *map(str, args)]
+        for attempt in range(2):
+            cp = run_video_process(command, capture_output=True, encoding="utf-8",
+                                   errors="replace", timeout=15, **self._video_process_options())
+            if cp.returncode != 0:
+                raise RuntimeError(f"{what} failed (code={cp.returncode}): {(cp.stderr or '').strip()}")
+            try:
+                return json.loads(cp.stdout or "")
+            except json.JSONDecodeError as error:
+                # A successful process can still leave incomplete output.
+                if attempt:
+                    raise RuntimeError(f"{what} json parse failed: {error}") from error
 
     def _get_meta(self, video_path):
         '''How to get the FPS and total frame count of a video using FFmpeg'''
@@ -1408,44 +1483,8 @@ class VideoManager:
             "-print_format", "json", "-show_streams", "-show_format", str(video_path),
         ], what="ffprobe")
 
-        streams = p.get("streams", []) if isinstance(p, dict) else []
-        vs = next((s for s in streams if s.get('codec_type') == 'video'), None)
-        if vs is None:
-            raise RuntimeError("no video stream found")
+        vs, fps, total = stream_metadata(p)
         self._video_dimensions[str(video_path)] = (int(vs.get('width') or 0), int(vs.get('height') or 0))
-
-        rate = vs.get('avg_frame_rate') or vs.get('r_frame_rate') or '0/1'
-        fps = float(Fraction(rate)) if rate not in ('0/0', '0/1', None, '') else 0.0
-
-        total = 0
-        nb = vs.get('nb_frames')
-        try:
-            if nb is not None:
-                total = int(nb)
-        except Exception:
-            total = 0
-
-        if total <= 0:
-            tags = vs.get("tags", {}) or {}
-            for key in ("NUMBER_OF_FRAMES", "NUMBER_OF_FRAMES-eng", "number_of_frames"):
-                value = tags.get(key)
-                if value:
-                    try:
-                        total = int(value)
-                        break
-                    except Exception:
-                        pass
-
-        dur = float(vs.get('duration') or p.get('format', {}).get('duration') or 0)
-        if total <= 0 and fps > 0 and dur > 0:
-            total = int(round(dur * fps))
-
-        if fps <= 0 and total > 0 and dur > 0:
-            fps = total / dur
-
-        if total <= 0:
-            # At least allow the first frame to be rendered to prevent the UI from remaining in a permanent "Waiting" state
-            total = 1
 
         # Seeking by timestamp is reliable for ordinary CFR streams whose
         # reported frame rates and duration agree. Keep uncertain streams on
@@ -1479,25 +1518,23 @@ class VideoManager:
         with self._cache_io_lock:
             return self._init_video_frame_cache_locked()
 
-    def _init_video_frame_cache_locked(self):
-        '''Initialize video cache directories (folders only).'''
-        video_paths = self.shared_config.real_video_path
-        output_list = []
+    def video_frame_directories(self, paths):
+        root = self.cache_dir / "sources" / "frames" / "video"
+        return [str(root / name) for name in video_source_names(paths)]
 
-        for name, video_path in zip(video_source_names(video_paths),video_paths):
-            video_path = Path(video_path)
-            out_dir = self.cache_dir / "sources" / "frames" / "video" / name
+    def _init_video_frame_cache_locked(self):
+        """Initialize source directories and discard frames from the previous selection."""
+        output_list = self.video_frame_directories(self.shared_config.real_video_path)
+        for directory in output_list:
+            out_dir = Path(directory)
             out_dir.mkdir(parents=True, exist_ok=True)
-            # Clean stale cache to avoid reading old frames when names/settings change
             try:
-                for name in os.listdir(out_dir):
-                    if name.endswith((".jpeg",".png")) or name.startswith("__tmp_"):
-                        p = out_dir / name
-                        if p.is_file():
-                            p.unlink()
-            except Exception as ex:
-                self._debug_video(f"[CacheDir] cleanup failed {out_dir}: {ex}")
-            output_list.append(str(out_dir))
+                for path in out_dir.iterdir():
+                    if path.name.endswith((".jpeg", ".png")) or path.name.startswith("__tmp_"):
+                        if path.is_file():
+                            path.unlink()
+            except OSError as error:
+                self._debug_video(f"[CacheDir] cleanup failed {out_dir}: {error}")
         self.shared_config.video_path = output_list
 
     def update_thread_count(self, frame_num=-1):
@@ -1521,11 +1558,9 @@ class VideoManager:
                 or not self.shared_config.video_path):
             return
         self._cache_context_changed()
-        ui = self._ui()
-        if (ui is not None and hasattr(ui, '_capture_video_render_snapshot')
-                and self.shared_config.video_num_list and self.shared_config.video_fps_list):
-            if ui._capture_video_render_snapshot() is False:
-                return
+        capture = getattr(self, "_capture", None)
+        if capture is not None and not capture(self):
+            return
         config = copy.copy(self.shared_config)
         for name in ('video_path', 'real_video_path', 'video_num_list', 'video_fps_list'):
             setattr(config, name, tuple(getattr(config, name)))
@@ -1599,9 +1634,7 @@ class VideoManager:
         if not cfg.video_num_list or not cfg.video_fps_list:
             for path in cfg.real_video_path:
                 self.calc_max_extractable_frames_single(path)
-            ui = self._ui()
-            if ui is not None and hasattr(ui, '_rebuild_video_cache_and_show'):
-                wx.CallAfter(ui._rebuild_video_cache_and_show)
+            self._notify_owner('video_layout_required')
             return
         if not self._prepare_raw_quality(cfg):return
         output, inputs = self._estimated_stitch_pixels()
@@ -1669,10 +1702,7 @@ class VideoManager:
                     and old_lo <= max(0, b - inner)
                     and min(total - 1, b + inner) <= old_hi):
                 lo, hi = old_lo, old_hi
-            ui = self._ui()
-            presented = getattr(ui, '_video_display_key', None)
-            if (hasattr(ui, '_request_video_display') and
-                    (presented is None or presented[-1] != token)):
+            if self._frame_renderer is None and self._presented_token != token:
                 # Plan just the requested page until the GUI has installed
                 # its bitmap. Even enumerating a large outer window here
                 # competes with decoding and presenting the first page.
@@ -1840,11 +1870,8 @@ class VideoManager:
                     self._queue_window_stitch(batch, sources(batch), token,
                                               refill if batch == pages[0] else None)
         self._last_batch = b
-        ui = self._ui()
-        if (ui is not None and hasattr(ui, '_video_frame_ready')
-                and serial == self._cache_request_serial and int(self.shared_config.batch_idx) == b
-                and self._cached_batch_path(b, validate=False) is not None):
-            wx.CallAfter(ui._video_frame_ready, b, token)
+        if serial == self._cache_request_serial and int(self.shared_config.batch_idx) == b:
+            self._notify_page(b, token)
 
     def _trim_video_window(self):
         """Scan and mutate files on workers; state locks never span file I/O."""
@@ -2167,10 +2194,8 @@ class VideoManager:
                     or not self._stitch_window[0]<=batch<=self._stitch_window[1])
                 processing_started=time.perf_counter()
                 with ExitStack() as stack:
-                    mosaic_plan=stack.enter_context(processing.mosaic_stage.plan(template,flist,batch,'video',epoch,snapshot[1],cancelled,defer_prune=True))
-                    results=yield from prepared(processing.prepare_steps(template,flist,batch,'video',epoch,cancelled,on_ready=mosaic_plan.ready,defer_prune=True),stack)
-                    yield gather(mosaic_plan.dependencies(results))
-                    if cancelled():raise CancelledError()
+                    mosaic_plan, results = yield from ViewerBackend.prepare_page(
+                        stack, processing, template, flist, batch, 'video', epoch, snapshot[1], cancelled)
                     def compose():
                         single_original = not (params[32] or params[38])
                         started = time.perf_counter() if single_original else processing_started
@@ -2185,9 +2210,9 @@ class VideoManager:
         # No cache guard spans pixel processing or PNG compression.
         started = time.perf_counter()
         if snapshot is None:
-            # Compatibility for headless owners providing a pure compose method.
-            ui = self._ui()
-            pil_img, flag = ui.compose_current_frame(batch, flist=groups[0] if single else groups)
+            if self._frame_renderer is None:
+                return  # Settings have not supplied a render snapshot yet.
+            pil_img, flag = self._frame_renderer(batch, flist=groups[0] if single else groups)
             state = {}
         else:
             template, points, custom = snapshot
@@ -2271,17 +2296,17 @@ class VideoManager:
                     destination.unlink()
                     remove_page_catalog(destination)
                     return
-            ui = self._ui()
-            if (ui is not None and hasattr(ui, '_video_buffer_changed')
-                    and self.shared_config.is_playing):
+            if getattr(self, "page_event", None):
+                self.page_event.set()
+            buffer_ready = self._event_handler('video_buffer_changed')
+            if buffer_ready is not None and self.shared_config.is_playing:
                 with self._cache_guard:
                     notify_pacing = not self._pacing_notification_pending
                     self._pacing_notification_pending = True
                 if notify_pacing:
-                    wx.CallAfter(ui._video_buffer_changed, token)
-            if (ui is not None and hasattr(ui, "_video_frame_ready")
-                    and int(self.shared_config.batch_idx) == batch):
-                wx.CallAfter(ui._video_frame_ready, batch, token)
+                    buffer_ready(token)
+            if int(self.shared_config.batch_idx) == batch:
+                self._notify_page(batch, token)
         finally:
             try:
                 temporary.unlink()
@@ -2359,8 +2384,7 @@ class VideoManager:
                 def finished(future):
                     try:future.result()  # Completion callback, never waits.
                     except BaseException as ex:
-                        if (token!=self._window_token or getattr(self,'_closed',False)
-                                or getattr(self._ui(),'_is_closing',False)):
+                        if token != self._window_token or getattr(self, '_closed', False):
                             ex=CancelledError()
                         snapshot=getattr(self,'_render_snapshot',None)
                         params=snapshot[0].layout_params if snapshot is not None else ()
@@ -2414,21 +2438,24 @@ class VideoManager:
         # them loses blank algorithm panes and invalidates hit-test coordinates.
         return original, original, rgba
 
-    def shutdown(self):
+    def shutdown(self, wait=False):
         """Invalidate callbacks and stop accepting work without waiting on the GUI."""
         with self._cache_guard:
-            self._window_token = None
-            self._display_serial += 1
-            self._closed = True
-        self._decoder_bank.configure(0)
-        self._maintenance_executor.submit(self._decoder_bank.close)
-        kwargs = {'wait': False}
+            if not getattr(self, '_closed', False):
+                self._window_token = None
+                self._display_serial += 1
+                self._display_delivery_pending = False
+                self._display_key = None
+                self._closed = True
+                self._decoder_bank.configure(0)
+                self._maintenance_executor.submit(self._decoder_bank.close)
+        kwargs = {'wait': wait}
         if sys.version_info >= (3, 9):
             kwargs['cancel_futures'] = True
         for pool in (self._cache_executor, self.executor, self.stitch_executor, self._maintenance_executor, self._display_executor):
             if pool is not None:
                 if pool is self._maintenance_executor:
-                    pool.shutdown(wait=False)
+                    pool.shutdown(wait=wait)
                 else:
                     pool.shutdown(**kwargs)
 
@@ -3056,12 +3083,6 @@ class VideoManager:
                                              requested_batches, video_idx,
                                              plan=getattr(self._worker_context, 'plan', None))
 
-    def _input_validation_error(self, message, path=None):
-        self._set_video_status(message)
-        ui=self._ui()
-        if ui is not None and hasattr(ui,'_show_input_status'):
-            ui._show_input_status(message,'Input error',path,persistent=True)
-
     def _validate_video_inputs(self, paths):
         # Selection filters are only hints; manual paths may be image folders.
         if not paths:return 'No video files selected; choose video files or turn off Video mode for images'
@@ -3071,123 +3092,6 @@ class VideoManager:
             if not valid:
                 return tr('Not a supported video file: {path}. Turn off Video mode to open image directories').format(path=path)
         return None
-
-    def collect_video_paths(self, dlg, selection_type):
-        '''Collect video file paths for different selection modes.'''
-        video_paths = []
-        self._selection_cancelled=False
-        self._selection_input=None
-        try:
-            if dlg.ShowModal() != wx.ID_OK:
-                self._selection_cancelled=True
-                return video_paths
-
-            if selection_type == 1:
-                selected_path = dlg.GetPath()
-                self._selection_input=selected_path
-                for root, dirs, files in os.walk(selected_path):
-                    for file in files:
-                        if file.lower().endswith(self.VIDEO_EXTENSIONS):
-                            video_paths.append(os.path.join(root, file))
-
-            elif selection_type == 0:
-                selected_path = dlg.GetPath()
-                self._selection_input=selected_path
-                if selected_path.lower().endswith(self.VIDEO_EXTENSIONS):
-                    video_paths.append(selected_path)
-            elif selection_type == 2:
-                video_paths = dlg.GetPaths()
-        finally:
-            dlg.Destroy()
-        return video_paths
-
-    def select_video(self, type=0, paths=None):
-        '''Shared initialization flow across selection modes.'''
-        wildcard=tr('Video files')+'|'+';'.join('*'+suffix for suffix in self.VIDEO_EXTENSIONS)
-        if type==1:
-            dlg=wx.DirDialog(None,tr('Select folder containing videos'),style=wx.DD_DEFAULT_STYLE)
-        elif type==0:
-            dlg=wx.FileDialog(None,tr('Choose video file'),'','',wildcard,wx.FD_OPEN|wx.FD_FILE_MUST_EXIST)
-        candidates=list(paths if paths is not None else self.shared_config.real_video_path) if type==-1 else self.collect_video_paths(dlg,type)
-        if type!=-1 and getattr(self,'_selection_cancelled',False):
-            ui=self._ui()
-            if ui is not None and hasattr(ui,'_show_input_status'):ui._show_input_status('Input selection cancelled','Cancelled')
-            return []
-        error=self._validate_video_inputs(candidates)
-        if error:
-            if type!=-1 and not candidates:
-                error='No supported video files found in the selected input. Turn off Video mode to open image directories'
-            self._input_validation_error(error,getattr(self,'_selection_input',None) if type!=-1 else str(candidates))
-            return []
-        try:
-            self._video_tools, self._video_tools_env = resolve_video_tools()
-        except (OSError, ValueError) as ex:
-            self._input_validation_error(f"Error: {ex}")
-            return []
-        self.flag=0
-        self.shared_config.real_video_path=candidates
-        self.shared_config.video_fps_list=[]
-        self.shared_config.video_num_list=[]
-        ui=self._ui()
-        if ui is not None and hasattr(ui,'_show_input_status'):ui._show_input_status('Loading videos','Loading',str(candidates))
-        self.shared_config.status_input_mode = (3 if self.shared_config.input_mode == 3
-                                                else {0: 0, 1: 1, -1: 2}.get(type, 2))
-        self._reset_for_new_selection()
-        self.init_video_frame_cache()
-        if self.shared_config.video_path == []:
-            return []
-
-        if (not self.shared_config.video_fps_list) or (not self.shared_config.video_num_list):
-            self._load_selection_metadata(candidates)
-
-        if not any(int(x or 0) > 0 for x in self.shared_config.video_num_list):
-            self._set_video_status("Video meta invalid: no decodable frames")
-            self.shared_config.video_path = []
-            return []
-
-        if len(self.shared_config.video_path) == 1:
-            self.ImgManager.init(
-                self.shared_config.video_path[0],
-                type=2,
-                parallel_to_sequential=self.shared_config.parallel_to_sequential,
-                video_mode=self.shared_config.video_mode,
-                video_fps_list=self.shared_config.video_fps_list,
-                video_num_list=self.shared_config.video_num_list,
-                skip=self.shared_config.skip_frames,
-            )
-        else:
-            self.ImgManager.init(
-                self.shared_config.video_path,
-                type=1,
-                parallel_to_sequential=self.shared_config.parallel_to_sequential,
-                video_mode=self.shared_config.video_mode,
-                video_fps_list=self.shared_config.video_fps_list,
-                video_num_list=self.shared_config.video_num_list,
-                skip=self.shared_config.skip_frames,
-            )
-
-        ui = self._ui()
-        if ui:
-            try:
-                ui._sync_video_count_per_action()
-            except Exception:
-                pass
-
-        self.current_batch_idx = 0
-        self.update_cache()
-        self.flag = 1
-        if type == -1:
-            ui = self._ui()
-            if ui:
-                # ★ 顺序很重要：show_img_init() 会因布局变化清空视频缓存，
-                #   所以必须先重建布局，再重新抽帧+拼接，最后显示。
-                #   否则 show_img() 拿到的 cache_img 是空的，只会停在 "Waiting for batch 0"。
-                wx.CallAfter(ui.show_img_init)
-                self.ImgManager.set_action_count(0)
-                wx.CallAfter(ui._rebuild_video_cache_and_show)
-                if hasattr(ui, "_reset_image_view_origin"):
-                    wx.CallAfter(ui._reset_image_view_origin)
-        return self.shared_config.real_video_path
 
     def _collect_batch_frame_paths(self, video_idx: int, batch_idx: int, config=None):
         config = self.shared_config if config is None else config
@@ -3218,244 +3122,6 @@ class VideoManager:
                 if os.path.exists(p):
                     frames.append(p)
         return frames
-
-    def _should_schedule_stitch(self, global_idx: int):
-        # ★ 用 _cached_batch_path 判断: 缓存为空、或磁盘文件已被窗口清理掉, 才需要拼接。
-        #   直接看 cache_img[idx] is None 会把"路径已失效"的条目当成已缓存, 导致再也不拼接。
-        return self._cached_batch_path(global_idx) is None
-
-    def _post_extract_stitch(self, video_idx: int, local_b: int, global_b: int, fut: Future):
-        if fut.cancelled():
-            return
-        try:
-            fut.result()
-        except Exception:
-            return
-        if self._should_schedule_stitch(global_b):
-            self._schedule_stitch(video_idx, local_b, global_b)
-
-    def _schedule_stitch(self, video_idx: int, local_b: int, global_b: int):
-        if not self._should_schedule_stitch(global_b):
-            return
-
-        def _task():
-            try:
-                if self._should_schedule_stitch(global_b):
-                    self._stitch_batch(video_idx, local_b, global_b)
-            finally:
-                with self._pending_lock:
-                    self._pending_stitch_async = max(0, self._pending_stitch_async - 1)
-
-        with self._pending_lock:
-            self._pending_stitch_async += 1
-        stitch_threads = getattr(self.stitch_executor, "_max_workers", 0)
-        if stitch_threads and not self._reported_stitch_threads:
-            if getattr(self.shared_config, "debug_thread", False):
-                print(f"Stitch thread count: {stitch_threads}")
-            self._reported_stitch_threads = True
-        self.stitch_executor.submit(_task)
-
-    #b2 在 VideoManager 类中添加新方法
-    def _schedule_extract_stitch_multi(self, global_b: int, vid_max_batches: list):
-        """异步提取 global_b 批次的所有视频帧，然后拼接。"""
-        if not self._should_schedule_stitch(global_b):
-            return
-
-        def _task():
-            try:
-                # 在 stitch worker 线程内依次等待各视频帧提取完成
-                for vid, _max_b in vid_max_batches:
-                    self._ensure_batch_extracted(vid, global_b, wait=True)
-                # 仍需拼接则执行
-                if self._should_schedule_stitch(global_b):
-                    self._stitch_batch_multi(global_b)
-            except Exception as ex:
-                self._debug_video(f"[StitchMulti] async error batch={global_b} error={ex}")
-            finally:
-                with self._pending_lock:
-                    self._pending_stitch_async = max(0, self._pending_stitch_async - 1)
-
-        with self._pending_lock:
-            self._pending_stitch_async += 1
-        self.stitch_executor.submit(_task)
-
-    def _schedule_stitch_multi(self, global_b: int, extract_futs: list):
-        """
-        Schedule async multi-video stitching for batch global_b.
-        extract_futs: list of Future objects for in-progress extractions.Waits for all futures to finish, then calls _stitch_batch_multi.
-        """
-        if not self._should_schedule_stitch(global_b):
-            return
-
-        def _task():
-            try:
-                # Wait for all pending extraction futures before stitching
-                for fut in extract_futs:
-                    try:
-                        fut.result()
-                    except Exception:
-                        pass
-                # Only stitch if cache slot is still empty
-                if self._should_schedule_stitch(global_b):
-                    self._stitch_batch_multi(global_b)
-            except Exception as ex:
-                self._debug_video(f"[StitchMulti] async error batch={global_b} error={ex}")
-            finally:
-                with self._pending_lock:
-                    self._pending_stitch_async = max(0, self._pending_stitch_async - 1)
-
-        with self._pending_lock:
-            self._pending_stitch_async += 1
-        self.stitch_executor.submit(_task)
-
-    def _stitch_batch_multi(self, global_b: int):
-        ui = self._ui()
-        if not ui:
-            self._debug_video("[Stitch] skipped: UI not found")
-            return
-        if len(getattr(ui.ImgManager, "layout_params", [])) <= 32:
-            ui.show_img_init()
-
-        video_paths = getattr(self.shared_config, "video_path", [])
-        if not video_paths:
-            return
-
-        flist_groups = []
-        has_available = False
-        for video_idx in range(len(video_paths)):
-            frames = self._collect_batch_frame_paths(video_idx, global_b)
-            if frames:
-                has_available = True
-            flist_groups.append(frames)
-
-        if not has_available:
-            self._debug_video(f"[Stitch] skipped: batch={global_b} no available frames across all videos")
-            self._set_video_status(f"Video frames not ready: batch={global_b}")
-            return
-
-        need = global_b + 1 - len(self.shared_config.cache_img)
-        if need > 0:
-            self.shared_config.cache_img.extend([None] * need)
-
-        with self._stitch_lock:
-            old_cnt = ui.ImgManager.action_count
-            ui.ImgManager.set_action_count(global_b)
-            pil_img, flag = ui.compose_current_frame(global_b, flist=flist_groups)
-            ui.ImgManager.set_action_count(old_cnt)
-
-        if (pil_img is None or flag != 0):
-            fallback = self._open_first_frame_from_nested(flist_groups)
-            if fallback is not None:
-                pil_img = fallback
-                flag = 0
-                self._debug_video(f"[Stitch] fallback: show first frame directly batch={global_b}")
-
-        # **关键修改：保存到磁盘而不是内存**
-        if pil_img is not None and flag == 0:
-            # **关键修改：保存到磁盘**
-            disk_path = self._save_image_to_disk(pil_img, global_b)
-            if disk_path:
-                self.shared_config.cache_img[global_b] = disk_path
-            else:
-                self.shared_config.cache_img[global_b] = None
-        else:
-            self.shared_config.cache_img[global_b] = None
-
-        ok = self.shared_config.cache_img[global_b] is not None
-        if not ok:
-            self._set_video_status(f"Video stitch empty: video={video_idx}, batch={global_b}, flag={flag}")
-        self._debug_video(
-            f"[Stitch] done thread={threading.current_thread().name} video={video_idx} batch={global_b} success={ok}"
-        )
-
-    def _stitch_batch(self, video_idx: int, local_b: int, global_b: int):
-        ui = self._ui()
-        if not ui:
-            self._debug_video("[Stitch] skipped: UI not found")
-            return
-        video_paths = getattr(self.shared_config, "video_path", [])
-        if len(video_paths) > 1 and not getattr(self.shared_config, "parallel_to_sequential", False):
-            return
-        if len(getattr(ui.ImgManager, "layout_params", [])) <= 32:
-            ui.show_img_init()
-        n = int(self.shared_config.video_num_list[video_idx])
-        k = max(1, int(self.shared_config.count_per_action))
-        cs, ce = self._batch_range(n, k, local_b)
-        if cs is None or ce is None or cs > ce:
-            self._debug_video(f"[Stitch] skipped: video={video_idx} batch={local_b}")
-            self._set_video_status(f"Video batch invalid: video={video_idx}, local_batch={local_b}, n={n}, k={k}")
-            return
-
-        flist = self._collect_batch_frame_paths(video_idx, local_b)
-
-        if not flist:
-            self._debug_video(
-                f"[Stitch] skipped: video={video_idx} batch={local_b} no available frames"
-            )
-            self._set_video_status(f"Video frames not ready: video={video_idx}, batch={global_b}")
-            return
-
-        stitch_threads = getattr(self.stitch_executor, "_max_workers", 0)
-        need = global_b + 1 - len(self.shared_config.cache_img)
-        if need > 0:
-            self.shared_config.cache_img.extend([None] * need)
-
-        try:
-            with self._stitch_lock:
-                old_cnt = ui.ImgManager.action_count
-                ui.ImgManager.set_action_count(global_b)
-                pil_img, flag = ui.compose_current_frame(global_b, flist=flist if flist else None)
-                ui.ImgManager.set_action_count(old_cnt)
-        except Exception as ex:
-            self._debug_video(f"[Stitch] exception video={video_idx} batch={global_b} error={ex}")
-            self._set_video_status(f"Video stitch failed: {ex}")
-            return
-
-        if (pil_img is None or flag != 0):
-            fallback = self._open_first_frame(flist)
-            if fallback is not None:
-                pil_img = fallback
-                flag = 0
-                self._debug_video(f"[Stitch] fallback: show first frame directly video={video_idx} batch={global_b}")
-
-        if pil_img is not None and flag == 0:
-            disk_path = self._save_image_to_disk(pil_img, global_b)
-            if disk_path:
-                self.shared_config.cache_img[global_b] = disk_path  # 存储路径而非对象
-            else:
-                self.shared_config.cache_img[global_b] = None
-        else:
-            self.shared_config.cache_img[global_b] = None
-
-        ok = self.shared_config.cache_img[global_b] is not None
-        if not ok:
-            self._set_video_status(f"Video stitch empty: video={video_idx}, batch={global_b}, flag={flag}")
-        self._debug_video(
-            f"[Stitch] done thread={threading.current_thread().name} video={video_idx} batch={global_b} success={ok}"
-        )
-
-
-    def _open_first_frame(self, flist):
-        if not flist:
-            return None
-        for p in flist:
-            if not p:
-                continue
-            try:
-                if os.path.exists(p) and os.path.getsize(p) > 0:
-                    return Image.open(p).convert("RGB")
-            except Exception:
-                continue
-        return None
-
-    def _open_first_frame_from_nested(self, flist_groups):
-        if not flist_groups:
-            return None
-        for group in flist_groups:
-            img = self._open_first_frame(group)
-            if img is not None:
-                return img
-        return None
 
     def _batch_range(self, n, k, b):
         """Return the logical frame range [start, end] for batch b (inclusive). Invalid -> (None, None)."""

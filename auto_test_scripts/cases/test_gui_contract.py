@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 import xml.etree.ElementTree as ET
 
-GUI=Path(__file__).resolve().parents[2]/'src/mulimgviewer/gui'
+GUI=Path(__file__).resolve().parents[2]/'src/mulimgviewer/desktop'
 CONTROLS={'wxCollapsiblePane','wxButton','wxTextCtrl','wxChoice','wxSlider','wxCheckBox','wxColourPickerCtrl',
     'wxListCtrl','wxSplitterWindow','wxPanel','wxScrolledWindow','wxStaticText','wxToggleButton',
     'wxSpinCtrl','wxSearchCtrl','wxStatusBar','wxRichTextCtrl','wxHyperlinkCtrl'}
@@ -15,6 +15,53 @@ def project(name):
 
 
 class GuiContractTests(unittest.TestCase):
+    def test_backend_has_no_frontend_imports(self):
+        core = GUI.parent / 'src'
+        for path in core.rglob('*.py'):
+            tree = ast.parse(path.read_text(encoding='utf-8-sig'))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom):
+                    names = [node.module] if node.module else [a.name for a in node.names]
+                elif isinstance(node, ast.Import):
+                    names = [a.name for a in node.names]
+                else:
+                    continue
+                for name in names:
+                    self.assertTrue({'wx', 'desktop', 'browser'}.isdisjoint(name.split('.')),
+                                    f'{path.relative_to(core)}:{node.lineno} imports {name}')
+
+    def test_frontend_adapters_access_session_instead_of_model_internals(self):
+        internals = {'backend', 'cfg', 'manager', 'video_pipeline', 'image_pipeline',
+                     'export_control', 'save_pool', 'processing'}
+        for directory in (GUI, GUI.parent / 'browser'):
+            for path in directory.glob('*.py'):
+                tree = ast.parse(path.read_text(encoding='utf-8-sig'))
+                for node in ast.walk(tree):
+                    if not isinstance(node, ast.Attribute) or node.attr not in internals:
+                        continue
+                    receiver = node.value
+                    direct_session = (
+                        isinstance(receiver, ast.Name) and receiver.id == 'session'
+                        or isinstance(receiver, ast.Attribute) and receiver.attr == 'session'
+                    )
+                    browser_subclass = (
+                        path.name == 'browser_controls.py'
+                        and isinstance(receiver, ast.Name) and receiver.id == 'self'
+                    )
+                    self.assertFalse(direct_session or browser_subclass,
+                                     f'{path.name}:{node.lineno} accesses {node.attr}')
+
+    def test_browser_form_matches_fbp_generation(self):
+        import subprocess
+        import sys
+
+        root = GUI.parents[2]
+        result = subprocess.run(
+            [sys.executable, 'tools/generate_gui.py', '--browser-only', '--check'],
+            cwd=root, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_main_gui_uses_descriptive_control_and_sizer_names(self):
         import re
         for obj in ET.parse(project('main_gui')).findall('.//object'):
@@ -35,8 +82,8 @@ class GuiContractTests(unittest.TestCase):
         for base,package in ((root,'src.mulimgviewer'),(root/'src','mulimgviewer')):
             with self.subTest(package=package):
                 code=(f'import sys; sys.path.insert(0,{str(base)!r}); '
-                      f'from {package}.gui.main_gui import MulimgViewerGui; '
-                      f'from {package}.src.settings_panel import SettingsSection')
+                      f'from {package}.desktop.main_gui import MulimgViewerGui; '
+                      f'from {package}.desktop.settings_panel import SettingsSection')
                 result=subprocess.run([sys.executable,'-I','-c',code],cwd=root,
                                       capture_output=True,text=True,timeout=30)
                 self.assertEqual(result.returncode,0,result.stderr)

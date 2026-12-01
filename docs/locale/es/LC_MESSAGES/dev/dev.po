@@ -12,8 +12,8 @@ msgstr "Desde la raíz del repositorio, siga [Descargar e instalar](../resources
 msgid "从功能找到入口"
 msgstr "Encuentra la aplicación"
 
-msgid "下表中的实现文件位于 `src/mulimgviewer/src/`，界面定义位于同级的 `gui/`。"
-msgstr "Los archivos de implementación a continuación se encuentran en `src/mulimgviewer/src/`. Las definiciones de la interfaz gráfica están en el adyacente `gui/` directorio."
+msgid "下表中的实现文件位于 `src/mulimgviewer/`，界面定义位于同级的 `desktop/`。"
+msgstr "Los archivos de implementación a continuación se encuentran en `src/mulimgviewer/`. Las definiciones de la interfaz gráfica están en el adyacente `desktop/` directorio."
 
 msgid "要修改的行为"
 msgstr "El comportamiento para cambiar"
@@ -24,44 +24,44 @@ msgstr "Empieza aquí."
 msgid "主窗口、打开来源、按钮和绘图交互"
 msgstr "Ventana principal, fuentes de apertura, botones e interacciones de dibujo"
 
-msgid "`main.py`；图像来源与索引数据见 `data.py`"
-msgstr "`main.py`. Para las fuentes de imágenes y los datos del índice, véase `data.py`."
+msgid "`desktop/main.py`；图像来源与索引数据见 `src/data.py`"
+msgstr "`desktop/main.py`. Para las fuentes de imágenes y los datos del índice, véase `src/data.py`."
 
 msgid "拆帧、长视频寻帧、视频缓存调度"
 msgstr "Extracción de cuadros, búsqueda de videos largos y programación en caché de vídeo"
 
-msgid "`video_source.py`、`video_decoder.py`、`video_manager.py`"
-msgstr "`video_source.py`、`video_decoder.py`、`video_manager.py`"
+msgid "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
+msgstr "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
 
 msgid "图像异步显示、播放节奏、任务预算"
 msgstr "Visualización de imágenes sincronizada, tiempo de reproducción y presupuestos de tareas"
 
-msgid "`image_pipeline.py`、`playback_controls.py`、`playback_policy.py`、`pipeline_executor.py`"
-msgstr "`image_pipeline.py`、`playback_controls.py`、`playback_policy.py`、`pipeline_executor.py`"
+msgid "`src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
+msgstr "`src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
 
 msgid "算法执行、布局、缓存路径"
 msgstr "Ejecución del algoritmo, diseño y caminos de caché"
 
-msgid "`custom_pipeline.py`、`render_layout.py`、`cache_layout.py`"
-msgstr "`custom_pipeline.py`、`render_layout.py`、`cache_layout.py`"
+msgid "`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`"
+msgstr "`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`"
 
 msgid "后台保存与编码"
 msgstr "Salvamiento y codificación de fondo"
 
-msgid "`export_controller.py`、`image_encoding.py`"
-msgstr "`export_controller.py`、`image_encoding.py`"
+msgid "`src/export_controller.py`、`src/image_encoding.py`"
+msgstr "`src/export_controller.py`、`src/image_encoding.py`"
 
 msgid "配置、右侧设置栏、状态栏和索引表"
 msgstr "Configuración, barra lateral de configuraciones, barra de estado y tabla de índices"
 
-msgid "`configuration.py`、`settings_panel.py`、`status_bar.py`、`index_table.py`"
-msgstr "`configuration.py`、`settings_panel.py`、`status_bar.py`、`index_table.py`"
+msgid "`desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py`"
+msgstr "`desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py`"
 
 msgid "修改 GUI"
 msgstr "Cambiar la interfaz gráfica"
 
-msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/gui/main_gui.fbp`，修改控件和事件绑定。"
-msgstr "Abre el correspondiente `.fbp` archivos, como `src/mulimgviewer/gui/main_gui.fbp`, en wxFormBuilder. Editar los controles y las vinculaciones de eventos allí."
+msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/main_gui.fbp`，修改控件和事件绑定。"
+msgstr "Abre el correspondiente `.fbp` archivos, como `src/mulimgviewer/desktop/main_gui.fbp`, en wxFormBuilder. Editar los controles y las vinculaciones de eventos allí."
 
 msgid "运行 `python tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator \"可执行文件的完整路径\"`。用 `--check` 检查生成文件与定义是否匹配。"
 msgstr "Corra `python tools/generate_gui.py` para regenerar la interfaz. Si el generador está fuera del PATH, apéndice `--generator \"full path to executable\"`. Uso `--check` comparar los archivos generados con las definiciones."

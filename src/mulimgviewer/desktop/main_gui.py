@@ -7,7 +7,7 @@
 ## PLEASE DO *NOT* EDIT THIS FILE!
 ###########################################################################
 
-from ..src.settings_panel import SettingsSection
+from .settings_panel import SettingsSection
 import wx
 import wx.xrc
 
@@ -588,8 +588,16 @@ class MulimgViewerGui ( wx.Frame ):
 
 		layout_settings_pane_sizer.Add( display_scale_fields, 0, wx.EXPAND|wx.ALL, 3 )
 
-		self.keep_magnifer_size = wx.CheckBox( self.layout_settings_pane_content, wx.ID_ANY, u"Keep zoom size", wx.DefaultPosition, wx.DefaultSize, 0 )
-		layout_settings_pane_sizer.Add( self.keep_magnifer_size, 0, wx.EXPAND|wx.ALL, 3 )
+		display_scale_options = wx.BoxSizer( wx.HORIZONTAL )
+
+		self.zoom_match_aspect = wx.CheckBox( self.layout_settings_pane_content, wx.ID_ANY, u"Match image ratio", wx.DefaultPosition, wx.DefaultSize, 0 )
+		display_scale_options.Add( self.zoom_match_aspect, 0, wx.EXPAND|wx.ALL, 3 )
+
+		self.follow_system_scale = wx.CheckBox( self.layout_settings_pane_content, wx.ID_ANY, u"Follow system scale", wx.DefaultPosition, wx.DefaultSize, 0 )
+		display_scale_options.Add( self.follow_system_scale, 0, wx.EXPAND|wx.ALL, 3 )
+
+
+		layout_settings_pane_sizer.Add( display_scale_options, 0, wx.EXPAND, 0 )
 
 
 		self.layout_settings_pane_content.SetSizer( layout_settings_pane_sizer )
@@ -1200,6 +1208,21 @@ class MulimgViewerGui ( wx.Frame ):
 
 		configuration_buttons.Add( self.reset_config_button, 0, wx.EXPAND, 0 )
 
+		self.preferences_button = wx.Button( self.configuration_settings_pane_content, wx.ID_ANY, u"Shortcuts / EXIF", wx.DefaultPosition, wx.Size( -1,-1 ), 0 )
+		self.preferences_button.SetToolTip( u"Edit shortcuts and EXIF fields. Refresh to apply EXIF changes." )
+
+		configuration_buttons.Add( self.preferences_button, 0, wx.EXPAND, 0 )
+
+		self.import_config_button = wx.Button( self.configuration_settings_pane_content, wx.ID_ANY, u"Import", wx.DefaultPosition, wx.Size( 50,-1 ), 0 )
+		self.import_config_button.SetToolTip( u"Import configuration file" )
+
+		configuration_buttons.Add( self.import_config_button, 0, wx.EXPAND, 0 )
+
+		self.export_config_button = wx.Button( self.configuration_settings_pane_content, wx.ID_ANY, u"Export", wx.DefaultPosition, wx.Size( 50,-1 ), 0 )
+		self.export_config_button.SetToolTip( u"Export configuration file" )
+
+		configuration_buttons.Add( self.export_config_button, 0, wx.EXPAND, 0 )
+
 
 		configuration_settings_pane_sizer.Add( configuration_buttons, 0, wx.EXPAND|wx.ALL, 3 )
 
@@ -1319,7 +1342,7 @@ class MulimgViewerGui ( wx.Frame ):
 		self.button_open_all.Bind( wx.EVT_BUTTON, self.open_all_img )
 		self.save_butoon.Bind( wx.EVT_BUTTON, self.save_img )
 		self.left_arrow_button.Bind( wx.EVT_BUTTON, self.last_img )
-		self.play.Bind( wx.EVT_BUTTON, self.last_img )
+		self.play.Bind( wx.EVT_BUTTON, self.toggle_play )
 		self.right_arrow_button.Bind( wx.EVT_BUTTON, self.next_img )
 		self.refresh_button.Bind( wx.EVT_BUTTON, self.refresh )
 		self.slider_value.Bind( wx.EVT_TEXT_ENTER, self.slider_value_change )
@@ -1337,7 +1360,6 @@ class MulimgViewerGui ( wx.Frame ):
 		self.parallel_to_sequential.Bind( wx.EVT_CHECKBOX, self.parallel_to_sequential_fc )
 		self.performance_settings_pane_header.Bind( wx.EVT_BUTTON, self.on_settings_section_changed )
 		self.layout_settings_pane_header.Bind( wx.EVT_BUTTON, self.on_settings_section_changed )
-		self.choice_normalized_size.Bind( wx.EVT_CHOICE, self.change_img_stitch_mode )
 		self.custom_settings_pane_header.Bind( wx.EVT_BUTTON, self.on_settings_section_changed )
 		self.magnifier_settings_pane_header.Bind( wx.EVT_BUTTON, self.on_settings_section_changed )
 		self.select_img_box.Bind( wx.EVT_CHECKBOX, self.select_img_box_func )
@@ -1346,15 +1368,14 @@ class MulimgViewerGui ( wx.Frame ):
 		self.title_down_up.Bind( wx.EVT_CHECKBOX, self.title_down_up_fc )
 		self.save_settings_pane_header.Bind( wx.EVT_BUTTON, self.on_settings_section_changed )
 		self.out_path_button.Bind( wx.EVT_BUTTON, self.out_path )
-		self.save_format.Bind( wx.EVT_CHOICE, self.change_img_stitch_mode )
 		self.colour_settings_pane_header.Bind( wx.EVT_BUTTON, self.on_settings_section_changed )
-		self.colourPicker_gap.Bind( wx.EVT_COLOURPICKER_CHANGED, self.colour_change )
-		self.background_slider.Bind( wx.EVT_SCROLL, self.background_alpha )
-		self.foreground_slider.Bind( wx.EVT_SCROLL, self.foreground_alpha )
 		self.configuration_settings_pane_header.Bind( wx.EVT_BUTTON, self.on_settings_section_changed )
 		self.load_config_button.Bind( wx.EVT_BUTTON, self.load_configuration )
 		self.save_config_button.Bind( wx.EVT_BUTTON, self.save_configuration )
 		self.reset_config_button.Bind( wx.EVT_BUTTON, self.reset_configuration )
+		self.preferences_button.Bind( wx.EVT_BUTTON, self.show_preferences )
+		self.import_config_button.Bind( wx.EVT_BUTTON, self.import_configuration )
+		self.export_config_button.Bind( wx.EVT_BUTTON, self.export_configuration )
 		self.Bind( wx.EVT_MENU, self.one_dir_mul_img, id = self.menu_open_sequential.GetId() )
 		self.Bind( wx.EVT_MENU, self.one_dir_mul_dir_auto, id = self.menu_open_auto.GetId() )
 		self.Bind( wx.EVT_MENU, self.one_dir_mul_dir_manual, id = self.menu_open_manual.GetId() )
@@ -1394,6 +1415,8 @@ class MulimgViewerGui ( wx.Frame ):
 	def last_img( self, event ):
 		event.Skip()
 
+	def toggle_play( self, event ):
+		event.Skip()
 
 	def next_img( self, event ):
 		event.Skip()
@@ -1442,9 +1465,6 @@ class MulimgViewerGui ( wx.Frame ):
 
 
 
-	def change_img_stitch_mode( self, event ):
-		event.Skip()
-
 
 
 	def select_img_box_func( self, event ):
@@ -1463,16 +1483,6 @@ class MulimgViewerGui ( wx.Frame ):
 
 
 
-	def colour_change( self, event ):
-		event.Skip()
-
-	def background_alpha( self, event ):
-		event.Skip()
-
-	def foreground_alpha( self, event ):
-		event.Skip()
-
-
 	def load_configuration( self, event ):
 		event.Skip()
 
@@ -1480,6 +1490,15 @@ class MulimgViewerGui ( wx.Frame ):
 		event.Skip()
 
 	def reset_configuration( self, event ):
+		event.Skip()
+
+	def show_preferences( self, event ):
+		event.Skip()
+
+	def import_configuration( self, event ):
+		event.Skip()
+
+	def export_configuration( self, event ):
 		event.Skip()
 
 	def one_dir_mul_img( self, event ):

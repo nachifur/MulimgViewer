@@ -7,6 +7,58 @@ from operator import index as integer_index
 from pathlib import Path
 
 
+VIDEO_EXTENSIONS = ('.mp4','.avi','.mov','.mkv','.webm','.m4v','.mpg','.mpeg','.ts','.mts','.m2ts','.wmv','.flv','.rm','.rmvb','.vob','.ogv','.3gp')
+
+
+def stream_metadata(p):
+    """Read frame rate/count from a header-only ffprobe response."""
+    from fractions import Fraction
+    streams = p.get("streams", []) if isinstance(p, dict) else []
+    vs = next((s for s in streams if s.get('codec_type') == 'video'), None)
+    if vs is None:
+        raise RuntimeError("no video stream found")
+
+    rate = vs.get('avg_frame_rate') or vs.get('r_frame_rate') or '0/1'
+    fps = float(Fraction(rate)) if rate not in ('0/0', '0/1', None, '') else 0.0
+
+    total = 0
+    nb = vs.get('nb_frames')
+    try:
+        if nb is not None:
+            total = int(nb)
+    except Exception:
+        total = 0
+
+    if total <= 0:
+        tags = vs.get("tags", {}) or {}
+        for key in ("NUMBER_OF_FRAMES", "NUMBER_OF_FRAMES-eng", "number_of_frames"):
+            value = tags.get(key)
+            if value:
+                try:
+                    total = int(value)
+                    break
+                except Exception:
+                    pass
+
+    dur = float(vs.get('duration') or p.get('format', {}).get('duration') or 0)
+    if total <= 0 and fps > 0 and dur > 0:
+        total = int(round(dur * fps))
+
+    if fps <= 0 and total > 0 and dur > 0:
+        fps = total / dur
+
+    if total <= 0:
+        # At least allow the first frame to be rendered to prevent the UI from remaining in a permanent "Waiting" state
+        total = 1
+
+    return vs, fps, total
+
+
+def folder_videos(directory):
+    return [os.path.join(root, filename) for root, _, files in os.walk(directory)
+            for filename in files if filename.lower().endswith(VIDEO_EXTENSIONS)]
+
+
 # Frame and page mapping
 # Page mapping
 def page_count(counts, size, sequential=False):
@@ -184,7 +236,7 @@ def read_video_file_list(filename, *, strict=False, diagnose_empty=False):
         try:
             if not video.exists():reason='file not found'
             elif not video.is_file():reason='expected a video file, found a directory'
-            elif video.suffix.lower() not in ('.mp4','.avi','.mov'):reason='unsupported video file extension'
+            elif video.suffix.lower() not in VIDEO_EXTENSIONS:reason='unsupported video file extension'
         except OSError as error:reason=f'cannot access file: {error}'
         if reason is None:result.append(str(video.absolute()))
         elif strict or diagnose_empty:issues.append(f'row {row}, column {column}: {reason}: {video}')

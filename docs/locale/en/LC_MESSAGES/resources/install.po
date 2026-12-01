@@ -147,3 +147,9 @@ msgstr "[Download MulimgViewer from GitHub Releases](https://github.com/nachifur
 
 msgid "双视频自检的预期画面：左侧 Cat，右侧 Sunset，右栏已开启 Video mode"
 msgstr "Expected video check: Cat on the left, Sunset on the right, and Video mode enabled in the sidebar"
+
+msgid "本机浏览器视图"
+msgstr "Local browser view"
+
+msgid "先在工具栏选择输入模式，再点击文件夹按钮浏览本机文件或目录。Parallel manual 可按显示顺序添加多个来源。Refresh 应用设置；启用放大镜后拖动画框；Save 导出。在终端按 Ctrl+C 结束服务。"
+msgstr "Choose the input mode on the toolbar, then click the folder to browse local files and folders. In Parallel manual, add sources in display order. Click Refresh to apply settings. Enable the magnifier before dragging a box. Click Save to export. Press Ctrl+C in the terminal to stop the server."

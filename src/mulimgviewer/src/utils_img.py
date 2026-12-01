@@ -1,15 +1,15 @@
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
-from shutil import copyfile, move
+from shutil import copyfile, copymode, move
 import textwrap
 import tempfile
 from .custom_func.main import main as main_custom_func
 import numpy as np
 import piexif
 import piexif.helper
-import wx
 from PIL import Image, ImageDraw, ImageFont
 import imageio
 import traceback
@@ -22,6 +22,7 @@ from reportlab.pdfbase import pdfmetrics
 from .canvas import LazyVideoImage, disk_backed, new_canvas, source_resolution
 from .data import ImgData
 from .utils import rgb2hex
+
 from .custom_func.main import get_available_algorithms
 from .custom_func.runtime import render_context, state as processing_state
 from .custom_func.contract import specification, processing_indices, display_indices, display_grid, original_index
@@ -29,15 +30,21 @@ from .cache_layout import page_name, source_names, write_source_catalog
 from .render_layout import MeasuredFont
 from .render_layout import gap_pair
 
+def _fit_aspect(width, height, source_size):
+    """Largest integer pixel rectangle inside the bounds at the source aspect."""
+    w, h = source_size
+    if width*h > height*w:
+        width = round(height*w/h)
+    else:
+        height = round(width*h/w)
+    return max(1, int(width)), max(1, int(height))
+
+
 class ImgUtils():
     """The set of functional programming modules"""
 
     def __init__(self):
         pass
-
-    def PIL2wx(self, image):
-        width, height = image.size
-        return wx.Bitmap.FromBufferRGBA(width, height, image.tobytes())
 
     def add_alpha(self, img, alpha):
         # Native Pillow copies preserve the cached input and avoid a NumPy
@@ -136,7 +143,7 @@ class ImgUtils():
         return result
 
     def cal_magnifier_size(self, magnifier_scale, crop_size, img_mode, gap, img_size, magnifer_row_col, show_original,
-                           box_position=0, row_col_img_unit=[1, 1], img_unit_gap=[1, 1],magnifier_format=0):
+                           box_position=0, row_col_img_unit=[1, 1], img_unit_gap=[1, 1],magnifier_format=0, source_aspect=None):
         delta_x = 0
         delta_y = 0
         width, height = crop_size
@@ -240,6 +247,9 @@ class ImgUtils():
                 if (int(to_width) > int(img_width)):
                     to_height = int(int(img_height) / int(to_width) * int(img_width))
                     to_width = img_width
+
+        if source_aspect:
+            to_width, to_height = _fit_aspect(to_width, to_height, source_aspect)
 
         width_all = to_width * magnifer_row_col[1] + gap[0] * (magnifer_row_col[1] - 1)
         height_all = to_height * \
@@ -710,7 +720,7 @@ class ImgManager(ImgData):
         result.ImgF.manager = result
         return result
 
-    def __init__(self):
+    def __init__(self, *, exif_settings=None):
         self.layout_params = []
         self.type = None  # No input has been selected yet.
         self.gap_color = (0, 0, 0, 0)
@@ -731,8 +741,11 @@ class ImgManager(ImgData):
         self.path_custom_func_path = ""
         self.full_exif_cache = {}
         self._full_mappings = None
-        self._tag_mappings_cache = None
-        self.exif_display_config = self.load_exif_display_config(force_reload=True)
+        self.exif_display_config = {}
+        if exif_settings is None:
+            self.load_exif_display_config(force_reload=True)
+        else:
+            self.configure_exif(*exif_settings)
         # PDF title/vector export state
         self.collect_pdf_layers = True
         self.pdf_title_layers = []
@@ -1139,8 +1152,7 @@ class ImgManager(ImgData):
                 with open(config_path, 'r', encoding='utf-8') as f:
                     full_config = json.load(f)
                     config = full_config.get('exif_display', {})
-                    self.exif_display_config = config
-                    self._initialize_tag_mappings(config)
+                    self.configure_exif(config, full_config.get('exif_tag_mappings', {}))
                     return config
             except:
                 default_config = {
@@ -1148,41 +1160,45 @@ class ImgManager(ImgData):
                     "FNumber": True, "ISOSpeedRatings": True, "FocalLength": True,
                     "CustomTitle": True
                 }
-            self.exif_display_config = default_config
-            self._initialize_tag_mappings(default_config)
+            self.configure_exif(default_config, {})
             return default_config
         else:
             return self.exif_display_config
 
+    def configure_exif(self, display, mappings):
+        """Apply one metadata configuration to this render manager."""
+        parsed = {}
+        for ifd_name, mapping in mappings.items():
+            if not isinstance(mapping, dict):
+                continue
+            fields = {}
+            for tag_id, name in mapping.items():
+                try:
+                    tag = int(tag_id)
+                except (ValueError, TypeError):
+                    continue
+                if isinstance(name, str):
+                    fields[tag] = name
+            parsed[ifd_name] = fields
+
+        if self._full_mappings == parsed and self.exif_display_config == display:
+            return False
+        self.exif_display_config = dict(display)
+        self._full_mappings = parsed
+        self._update_exif_cache_key()
+        self.full_exif_cache = {}
+        return True
+
+    def _update_exif_cache_key(self):
+        settings = (tuple(self.exif_display_config.items()),
+                    tuple((group, tuple(sorted(tags.items()))) for group, tags in sorted(self._full_mappings.items())))
+        self.exif_cache_key = hashlib.sha256(repr(settings).encode('utf-8')).hexdigest()
+
     def load_full_mappings(self):
-        if self._full_mappings is not None:
-            return self._full_mappings
-        config_path = self._exif_settings_file()
-        try:
-            with open(config_path, 'r', encoding='utf-8') as f:
-                full_config = json.load(f)
-                mappings_json = full_config.get('exif_tag_mappings', {})
-                self._full_mappings = {}
-                for ifd_name, mapping in mappings_json.items():
-                    self._full_mappings[ifd_name] = {
-                        int(tag_id): field_name
-                        for tag_id, field_name in mapping.items()
-                    }
-                return self._full_mappings
-        except:
-            self._full_mappings = {"0th": {}, "Exif": {}, "GPS": {}, "1st": {}}
-            return self._full_mappings
+        return self._full_mappings
 
     def get_complete_tag_mappings(self):
-        if self._tag_mappings_cache is None:
-            self._initialize_tag_mappings(self.exif_display_config)
-        return self._tag_mappings_cache
-
-    def _initialize_tag_mappings(self, config):
-        enabled_fields = set(k for k, v in config.items() if v)
-        enabled_fields.add("UserComment")
-        full_mappings = self.load_full_mappings()
-        self._tag_mappings_cache = full_mappings
+        return self._full_mappings
 
     def extract_complete_exif(self, img_path):
         try:
@@ -1378,8 +1394,7 @@ class ImgManager(ImgData):
             if temporary is not None and os.path.exists(temporary):os.unlink(temporary)
 
     def update_exif_config(self, new_config):
-        self.exif_display_config = new_config
-        self._initialize_tag_mappings(new_config)
+        self.configure_exif(new_config, self._full_mappings)
 
     def set_scale_mode(self, img_mode=0):
         """img_mode, 0: show, 1: save"""
@@ -1499,7 +1514,7 @@ class ImgManager(ImgData):
             crop_height = self.crop_points[0][3]-self.crop_points[0][1]
             magnifer_row_col = self.layout_params[29]
             _, delta, magnifier_img_all_size = self.ImgF.cal_magnifier_size(
-                self.layout_params[8], [crop_width, crop_height], 0, gap_pair(self.layout_params[3], 'magnifier'), self.to_size, magnifer_row_col, self.show_original, box_position=self.box_position, row_col_img_unit=self.layout_params[2], img_unit_gap=unit_gap, magnifier_format=self.layout_params[34])
+                self.layout_params[8], [crop_width, crop_height], 0, gap_pair(self.layout_params[3], 'magnifier'), self.to_size, magnifer_row_col, self.show_original, box_position=self.box_position, row_col_img_unit=self.layout_params[2], img_unit_gap=unit_gap, magnifier_format=self.layout_params[34], source_aspect=self.img_resolution_origin if self.layout_params[12] else None)
             img_preprocessing_sub.append(self.magnifier_preprocessing)
 
             if layout_level_2[0] == 0:
@@ -2077,24 +2092,6 @@ class ImgManager(ImgData):
             crop_point = crop_point_scale[0:4]
             show_scale_old = crop_point_scale[4:6]
 
-            # KeepSize
-            if self.layout_params[12]:
-                width = crop_point[2]-crop_point[0]
-                height = crop_point[3]-crop_point[1]
-                center_x = crop_point[0]+int(width/2)
-                center_y = crop_point[1]+int(height/2)
-                if self.img_resolution[0]/width > self.img_resolution[1]/height:
-                    height = int(
-                        width*self.img_resolution[1]/self.img_resolution[0])
-                else:
-                    width = int(
-                        height*self.img_resolution[0]/self.img_resolution[1])
-                crop_point[0] = center_x - int(width/2)
-                crop_point[2] = center_x + int(width/2)
-
-                crop_point[1] = center_y-int(height/2)
-                crop_point[3] = center_y+int(height/2)
-
             # magnifer_resolution
             magnifer_resolution = self.layout_params[28]
             if magnifer_resolution[0]==-1 and magnifer_resolution[1]==-1:
@@ -2140,6 +2137,13 @@ class ImgManager(ImgData):
             crop_point[1] = int(crop_point[1]*scale[1])
             crop_point[2] = int(crop_point[2]*scale[0])
             crop_point[3] = int(crop_point[3]*scale[1])
+            if self.layout_params[12]:
+                left, top, right, bottom = crop_point
+                width, height = max(1, right-left), max(1, bottom-top)
+                width, height = _fit_aspect(width, height, self.img_resolution_origin)
+                left += (right-left-width)//2
+                top += (bottom-top-height)//2
+                crop_point = [left, top, left+width, top+height]
             crop_points_.append(crop_point+[crop_point_scale[6]])
 
         self.crop_points = crop_points_
@@ -2172,7 +2176,7 @@ class ImgManager(ImgData):
         # get the size of magnifier img
         magnifer_row_col = self.layout_params[29]
         to_resize, delta, magnifier_img_all_size = self.ImgF.cal_magnifier_size(
-            magnifier_scale, list(img_list[0].size), img_mode, gap, self.to_size, magnifer_row_col, self.show_original, box_position=self.box_position, row_col_img_unit=self.layout_params[2], img_unit_gap=gap_pair(self.layout_params[3], 'unit'), magnifier_format=self.layout_params[34])
+            magnifier_scale, list(img_list[0].size), img_mode, gap, self.to_size, magnifer_row_col, self.show_original, box_position=self.box_position, row_col_img_unit=self.layout_params[2], img_unit_gap=gap_pair(self.layout_params[3], 'unit'), magnifier_format=self.layout_params[34], source_aspect=self.img_resolution_origin if self.layout_params[12] else None)
 
         # resize images
         line_width = self.layout_params[10][1]
@@ -2751,12 +2755,39 @@ class ImgManager(ImgData):
             self.ImgF.save_img_diff_format(target,image,save_format=self.layout_params[35],use_vector_titles=False)
 
     def rotate(self, id):
-        img = Image.open(self.flist[id]).convert('RGB').transpose(Image.ROTATE_270)
-        self.ImgF.save_img_diff_format(self.flist[id],img,save_format=self.layout_params[35])
+        self._transform_source_image(self.flist[id], Image.Transpose.ROTATE_270)
 
     def flip(self, id, FLIP_TOP_BOTTOM=False):
-        if FLIP_TOP_BOTTOM:
-            img = Image.open(self.flist[id]).convert('RGB').transpose(Image.FLIP_TOP_BOTTOM)
-        else:
-            img = Image.open(self.flist[id]).convert('RGB').transpose(Image.FLIP_LEFT_RIGHT)
-        self.ImgF.save_img_diff_format(self.flist[id],img,save_format=self.layout_params[35])
+        direction = Image.Transpose.FLIP_TOP_BOTTOM if FLIP_TOP_BOTTOM else Image.Transpose.FLIP_LEFT_RIGHT
+        self._transform_source_image(self.flist[id], direction)
+
+    def _transform_source_image(self, filename, direction):
+        """Replace the selected image in its original format after a successful encode."""
+        from .image_encoding import jpeg_quality
+
+        path = Path(filename).resolve(strict=True)
+        temporary = None
+        try:
+            with Image.open(path) as original:
+                if getattr(original, 'n_frames', 1) > 1:
+                    raise ValueError('Cannot edit a multi-frame image in place')
+                image_format = original.format
+                options = {key: original.info[key] for key in ('exif', 'icc_profile', 'dpi', 'transparency')
+                           if key in original.info}
+                if image_format == 'JPEG':
+                    options.update(quality=jpeg_quality(self), subsampling=0)
+                elif image_format == 'PNG' and original.text:
+                    from PIL.PngImagePlugin import PngInfo
+                    metadata = PngInfo()
+                    for key, value in original.text.items():
+                        metadata.add_itxt(key, value)
+                    options['pnginfo'] = metadata
+                descriptor, temporary = tempfile.mkstemp(prefix='.image-edit-', suffix=path.suffix, dir=path.parent)
+                os.close(descriptor)
+                with original.transpose(direction) as transformed:
+                    transformed.save(temporary, image_format, **options)
+            copymode(path, temporary)
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None:
+                Path(temporary).unlink(missing_ok=True)

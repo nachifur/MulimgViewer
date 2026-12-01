@@ -44,7 +44,7 @@
 
 **Gaps (X,Y for each level)** 按上表顺序给五对水平、垂直间距。**Image / Magnifier / Title** 决定哪些内容出现；单张输入已包含多个小图时可用 **Split image into units**，共用标题时选 **Shared title**。
 
-**Display scale / Zoom scale** 填水平、垂直比例；**Image size / Zoom size** 填宽、高像素。`-1,-1` 在尺寸框中表示自动。需要固定放大图尺寸时使用 **Keep zoom size**。导出比例在 Save Settings 单独设置。
+**Display scale / Zoom scale** 填水平、垂直比例；**Image size / Zoom size** 填宽、高像素。`-1,-1` 在尺寸框中表示自动。勾选 **Match image ratio**，放大框和放大图会匹配原图宽高比。**Follow system scale** 同时控制画布缩放及工具栏、设置栏的布局间距。例如系统缩放为 200% 时，勾选会将画布放大两倍，取消则按画布像素显示。修改后点击刷新。导出比例在 Save Settings 单独设置。
 
 <a name="readme-custom-functions"></a>
 

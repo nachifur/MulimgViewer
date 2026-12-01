@@ -28,7 +28,7 @@ class PathSelectFrameGui ( wx.Frame ):
 		self.source_hint = wx.StaticText( self, wx.ID_ANY, u"One folder per line, in display order.", wx.DefaultPosition, wx.Size( -1,-1 ), 0 )
 		self.source_hint.Wrap( -1 )
 
-		self.source_hint.SetToolTip( u"Apply and return loads the list. Cancel keeps the current input. Closing this window also applies the list. Ctrl+Enter applies; Esc cancels." )
+		self.source_hint.SetToolTip( u"Ctrl+Enter applies. Esc cancels." )
 
 		path_selection_layout.Add( self.source_hint, 0, wx.LEFT|wx.RIGHT|wx.TOP, 12 )
 
@@ -71,7 +71,7 @@ class PathSelectFrameGui ( wx.Frame ):
 		path_footer_sizer.Add( self.cancel_button, 0, wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, 6 )
 
 		self.apply_button = wx.Button( self, wx.ID_OK, u"Apply and return", wx.Point( -1,-1 ), wx.Size( -1,-1 ), 0 )
-		self.apply_button.SetToolTip( u"Apply the list and return (Ctrl+Enter). Closing this window also applies the list." )
+		self.apply_button.SetToolTip( u"Apply the list and return (Ctrl+Enter)." )
 
 		path_footer_sizer.Add( self.apply_button, 0, wx.ALIGN_CENTER_VERTICAL, 0 )
 

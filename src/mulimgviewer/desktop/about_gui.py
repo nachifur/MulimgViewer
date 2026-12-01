@@ -79,5 +79,3 @@ class AboutGui ( wx.Frame ):
 	# Virtual event handlers, override them in your derived class
 	def on_close( self, event ):
 		event.Skip()
-
-

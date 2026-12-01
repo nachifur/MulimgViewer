@@ -1,4 +1,4 @@
-﻿"""Custom virtual-list behavior used by the FormBuilder-generated layout."""
+"""Custom virtual-list behavior used by the FormBuilder-generated layout."""
 import wx
 
 

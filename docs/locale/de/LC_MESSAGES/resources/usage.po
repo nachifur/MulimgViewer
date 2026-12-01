@@ -266,3 +266,7 @@ msgstr "**Cache-Räume** setzt den inneren Radius. Multiplizieren Sie es mit **C
 
 msgid "Eco、Balanced、Performance、Maximum 提供不同的 CPU 和内存预算。持续速度还取决于解码、算法、拼接和磁盘。缓存会随浏览位置更新；需要长期保留的结果请导出。"
 msgstr "Eco, Balanced, Performance und Maximum bieten unterschiedliche CPU- und Speicherbudgets. Die nachhaltige Geschwindigkeit hängt auch von Entschlüsselung, Algorithmen, Nähen und Disk I/O ab. Der Cache folgt Ihrer Browsingposition. Exportieren Sie alle Ergebnisse, die Sie behalten möchten."
+
+
+msgid "先点保存也可以。如果还没有可用的输出目录，程序会请你选一个，再保存刚才点保存时的画面。取消选目录，就取消这次保存。"
+msgstr "Sie können zuerst auf Speichern klicken. Fehlt ein gültiger Zielordner, wählen Sie ihn auf Nachfrage. Gespeichert wird die Ansicht beim Klick. Ein Abbruch der Ordnerauswahl bricht das Speichern ab."

@@ -3,17 +3,36 @@ import json
 import wx
 from pathlib import Path
 
-from ..src.config_values import EDITOR_NAVIGATION_KEYS, hotkey_parts, normalize_hotkeys
+from ..src.config_values import STATIC_MENU_HOTKEYS, hotkey_parts, normalize_hotkeys, shortcut_editor_scope, shortcut_help
 from ..src.config_values import CONTROL_NAMES, EDIT_MENU_ACTIONS, format_hotkey_for_menu, write_config
 from . import localization
 from ..src.config_values import CONFIGURATION_DRAFT_DELAY_MS, synchronize
 from ..src.utils import get_resource_path
 
 
+def confirm_viewer_action(parent, title, message, action):
+    tr = localization.tr
+    with wx.Dialog(parent, title=tr(title), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER) as dialog:
+        content = wx.BoxSizer(wx.VERTICAL)
+        padding = dialog.FromDIP(12)
+        label = wx.StaticText(dialog, label=message)
+        label.Wrap(dialog.FromDIP(420))
+        content.Add(label, 1, wx.EXPAND | wx.ALL, padding)
+        content.Add(dialog.CreateSeparatedButtonSizer(wx.OK | wx.CANCEL), 0, wx.EXPAND | wx.ALL, padding)
+        dialog.FindWindow(wx.ID_OK).SetLabel(tr(action))
+        cancel = dialog.FindWindow(wx.ID_CANCEL)
+        cancel.SetLabel(tr('Cancel'))
+        dialog.SetEscapeId(wx.ID_CANCEL)
+        dialog.SetSizerAndFit(content)
+        dialog.CentreOnParent()
+        cancel.SetDefault()
+        cancel.SetFocus()
+        return dialog.ShowModal() == wx.ID_OK
+
+
 def confirm_file_replacement(parent, path):
     message = localization.tr('Replace existing file {path}?').format(path=path)
-    with wx.MessageDialog(parent, message, style=wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION) as dialog:
-        return dialog.ShowModal() == wx.ID_YES
+    return confirm_viewer_action(parent, 'Export', message, 'Export')
 
 
 def settings_controls(owner):
@@ -68,9 +87,8 @@ def apply_value(name, control, value):
         control.SetValue(value)
 
 
-WX_EDITOR_NAVIGATION_KEYS = {
-    getattr(wx, 'WXK_BACK' if key == 'BACKSPACE' else f'WXK_{key}') for key in EDITOR_NAVIGATION_KEYS
-}
+WX_TEXT_EDITORS = (wx.TextCtrl, wx.SearchCtrl, wx.ComboBox, wx.SpinCtrl, wx.SpinCtrlDouble)
+WX_KEY_EDITORS = (*WX_TEXT_EDITORS, wx.Choice, wx.Slider, wx.CheckBox, wx.ColourPickerCtrl)
 
 
 class ConfigurationMixin:
@@ -97,8 +115,7 @@ class ConfigurationMixin:
                     data = json.load(file)
             else:
                 data = {}
-            data["window_state"] = state
-            self._capture_sidebar_preference(data)
+            data["window_state"] = {**state, 'sidebar_width_dip': self._sidebar_preferred_dip}
             write_config(self.output_config_path, data)
         except Exception:
             pass
@@ -157,26 +174,50 @@ class ConfigurationMixin:
             hotkey_text = format_hotkey_for_menu(self.hotkeys[action])
             # Menu labels create native accelerators too. Clearing only the
             # frame's AcceleratorTable leaves these active on some platforms.
-            parsed = self.parse_hotkey(self.hotkeys[action])
-            reserved = getattr(self, '_editing_accelerators', False) and parsed and parsed[1] in WX_EDITOR_NAVIGATION_KEYS
+            reserved = self._editor_keeps_shortcut(self.hotkeys[action])
             base_label = localization.tr(base_label)
             label = base_label if reserved else f"{base_label}\t{hotkey_text}"
             if menu_item.GetItemLabel() != label:
                 menu_item.SetItemLabel(label)
+        for name, binding in STATIC_MENU_HOTKEYS.items():
+            if shortcut_editor_scope(*hotkey_parts(binding)) is not None:
+                menu_item = getattr(self, name)
+                base = menu_item.GetItemLabel().split('\t')[0]
+                label = base if self._editor_keeps_shortcut(binding) else f"{base}\t{format_hotkey_for_menu(binding)}"
+                if menu_item.GetItemLabel() != label:
+                    menu_item.SetItemLabel(label)
+
+    def _update_shortcut_help(self):
+        hints = shortcut_help(self.hotkeys, localization.tr)
+        for identifier, control in (
+            ('previous', self.left_arrow_button), ('next', self.right_arrow_button),
+            ('apply', self.refresh_button), ('play', self.play),
+        ):
+            control.SetToolTip(hints[identifier])
+        self.settings_apply_hint.SetLabel(hints['settingsApplyHint'])
+
+    def _editor_keeps_shortcut(self, binding):
+        parts = hotkey_parts(binding)
+        scope = shortcut_editor_scope(*parts) if parts else None
+        return bool((scope == 'editor' and getattr(self, '_editing_accelerators', False))
+                    or (scope == 'text' and getattr(self, '_editing_text_accelerators', False)))
 
     def _sync_accelerator_focus(self):
         if getattr(self, '_is_closing', False):
             return
-        focus = wx.Window.FindFocus()
-        editing = False
-        while focus is not None and focus is not self:
-            if isinstance(focus, (wx.TextCtrl, wx.SearchCtrl, wx.ComboBox, wx.SpinCtrl, wx.SpinCtrlDouble,
-                                  wx.Choice, wx.Slider, wx.CheckBox)):
-                editing = self.IsDescendant(focus)
+        self._set_accelerator_focus(wx.Window.FindFocus())
+
+    def _set_accelerator_focus(self, focus):
+        while isinstance(focus, wx.Window) and focus is not self:
+            if isinstance(focus, WX_KEY_EDITORS):
                 break
             focus = focus.GetParent()
+        editing = isinstance(focus, WX_KEY_EDITORS) and self.IsDescendant(focus)
+        text = editing and isinstance(focus, WX_TEXT_EDITORS)
         self._editing_accelerators = editing
-        self.SetAcceleratorTable(self._editing_acceltbl if editing else self.acceltbl)
+        self._editing_text_accelerators = text
+        table = self._text_acceltbl if text else self._editing_acceltbl if editing else self.acceltbl
+        self.SetAcceleratorTable(table)
         self.update_hotkey_menu_labels()
 
 
@@ -188,12 +229,14 @@ class ConfigurationMixin:
             if parsed is None:
                 continue
             modifiers, keycode = parsed
-            entries.append((modifiers, keycode, menu_item.GetId()))
+            entry = (modifiers, keycode, menu_item.GetId())
+            entries.append((entry, shortcut_editor_scope(*hotkey_parts(hotkeys[action]))))
         self.hotkeys = hotkeys
-        self.acceltbl = wx.AcceleratorTable(entries)
-        self._editing_acceltbl = wx.AcceleratorTable([
-            entry for entry in entries if entry[1] not in WX_EDITOR_NAVIGATION_KEYS])
+        self.acceltbl = wx.AcceleratorTable([entry for entry, _ in entries])
+        self._editing_acceltbl = wx.AcceleratorTable([entry for entry, scope in entries if scope != 'editor'])
+        self._text_acceltbl = wx.AcceleratorTable([entry for entry, scope in entries if scope is None])
         self._sync_accelerator_focus()
+        self._update_shortcut_help()
 
 
     def _configuration_files(self):
@@ -209,19 +252,18 @@ class ConfigurationMixin:
         return self.session.configuration_store(self._configuration_directory, session_path=self.output_config_path,
                                                 profile=self._session_profile)
 
-    def _capture_configuration(self, *, role='session'):
+    def _capture_configuration(self, *, role='session', hotkeys=None):
         self._configuration_files()
-        presentation = dict(language=localization.current_language(), hotkeys=self.hotkeys,
+        presentation = dict(language=localization.current_language(), hotkeys=self.hotkeys if hotkeys is None else hotkeys,
                             settings_sections=self._capture_settings_sections())
-        current = self.session.capture_configuration(
+        return self.session.capture_configuration(
             self._configuration_store(), self._settings_values(), presentation=presentation,
-            role=role, interval_edited=getattr(self, '_interval_user_edited', False))
-        self._capture_sidebar_preference(current)
-        return current
+            role=role, sidebar_width=self._sidebar_preferred_dip,
+            interval_edited=getattr(self, '_interval_user_edited', False))
 
-    def _save_session_configuration(self):
+    def _save_session_configuration(self, hotkeys=None):
         self._stop_configuration_draft_timer()
-        current = self._capture_configuration()
+        current = self._capture_configuration(hotkeys=hotkeys)
         self.session.save_configuration_draft(self._configuration_store(), current)
 
     def _bind_configuration_edits(self):
@@ -238,8 +280,9 @@ class ConfigurationMixin:
                     break
         self.Bind(wx.EVT_WINDOW_DESTROY, self._configuration_window_destroyed)
 
-    def _schedule_configuration_draft(self, event):
-        event.Skip()
+    def _schedule_configuration_draft(self, event=None):
+        if event is not None:
+            event.Skip()
         if self._is_closing:
             return
         timer = self._configuration_draft_timer
@@ -327,14 +370,14 @@ class ConfigurationMixin:
                             defaults=self._gui_config_defaults)
                 except (OSError, ValueError, TypeError) as error:
                     self._present_command_error(error)
-                    wx.MessageBox(str(error), title, wx.OK | wx.ICON_ERROR, self)
+                    wx.MessageBox(localization.tr(str(error)), title, wx.OK | wx.ICON_ERROR, self)
                 else:
                     self._present_configuration(config, playback)
                     return
 
     def export_configuration(self, event):
         title = localization.tr('Export configuration file')
-        with wx.FileDialog(self, title, defaultFile='mulimgviewer-settings.json',
+        with wx.FileDialog(self, title, defaultDir=self.out_path_str, defaultFile='mulimgviewer-settings.json',
                            wildcard='JSON (*.json)|*.json', style=wx.FD_SAVE) as dialog:
             while dialog.ShowModal() == wx.ID_OK:
                 path = dialog.GetPath()
@@ -350,7 +393,7 @@ class ConfigurationMixin:
                             self.session.export_configuration_file(store, path, document, overwrite=True)
                 except (OSError, ValueError, TypeError) as error:
                     self._present_command_error(error)
-                    wx.MessageBox(str(error), title, wx.OK | wx.ICON_ERROR, self)
+                    wx.MessageBox(localization.tr(str(error)), title, wx.OK | wx.ICON_ERROR, self)
                 else:
                     self.update_status_bar_for_current_page()
                     return
@@ -362,7 +405,7 @@ class ConfigurationMixin:
             tabs = wx.Notebook(dialog)
             controls = {}
             for key, title, values in (('hotkeys', 'Shortcuts', self.hotkeys),
-                                       ('exif_display', 'EXIF', self.session.exif)):
+                                       ('exif_display', 'EXIF', self.session.exif_configuration()['exif_display'])):
                 page = wx.ScrolledWindow(tabs)
                 page.SetScrollRate(0, self.FromDIP(12))
                 rows = wx.FlexGridSizer(cols=2, vgap=self.FromDIP(4), hgap=self.FromDIP(10))
@@ -387,11 +430,19 @@ class ConfigurationMixin:
             dialog.SetSizer(layout)
             dialog.SetClientSize(self.FromDIP(wx.Size(420, 420)))
             dialog.CentreOnParent()
-            if dialog.ShowModal() == wx.ID_OK:
+            while dialog.ShowModal() == wx.ID_OK:
                 changes = {section: {name: widget.GetValue() for name, widget in fields.items()}
                            for section, fields in controls.items()}
-                self.apply_hotkeys(self.session.update_preferences(changes, self.hotkeys, self.get_default_hotkeys()))
-                self._save_session_configuration()
+                try:
+                    bindings = self.session.update_preferences(
+                        changes, self.hotkeys, self.get_default_hotkeys(), persist=self._save_session_configuration)
+                except (OSError, TypeError, ValueError) as error:
+                    self._present_command_error(error)
+                    wx.MessageBox(tr(str(error)), tr('Shortcuts / EXIF'), wx.OK | wx.ICON_ERROR, dialog)
+                    continue
+                self.apply_hotkeys(bindings)
+                self.update_status_bar_for_current_page()
+                break
 
 
     def _initialize_configuration_paths(self, profile):

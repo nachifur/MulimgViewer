@@ -24,18 +24,97 @@ article h2 {
   border-top: 1px solid var(--color-background-border);
 }
 
+.sidebar-drawer {
+  background-image: radial-gradient(ellipse 16rem 20rem at 0 0, #4679b529, transparent 80%);
+}
+
+.sidebar-scroll {
+  padding: 1.25rem .95rem;
+  --sidebar-item-spacing-horizontal: .65rem;
+  --sidebar-caption-space-above: .9rem;
+  --sidebar-tree-space-above: .85rem;
+}
+
+.sidebar-brand {
+  flex-direction: row;
+  align-items: center;
+  gap: .7rem;
+  margin: .85rem .95rem 0;
+  padding-block: .4rem .65rem;
+}
+
+.sidebar-brand .sidebar-logo-container {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
 .sidebar-brand-text {
+  margin: 0;
   font-family: var(--manual-display-font);
+  font-size: 1.05rem;
   font-weight: 650;
+  line-height: 1.3;
   letter-spacing: -.025em;
 }
+
 .sidebar-brand img.sidebar-logo {
-  width: 2.5rem;
-  height: 2.5rem;
+  display: block;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.sidebar-search-container {
+  margin: .75rem .95rem 0;
+  overflow: hidden;
+  border: 1px solid var(--color-sidebar-search-border);
+  border-radius: .55rem;
+}
+
+.sidebar-search-container:focus-within {
+  border-color: var(--color-sidebar-search-icon);
+}
+
+.sidebar-search {
+  border: 0;
+}
+
+.sidebar-tree .reference {
+  border-radius: .4rem;
+}
+
+/* Keep desktop navigation at the window edge and center the reading area. */
+@media (width > 63em) {
+  .sidebar-drawer {
+    flex: 0 0 15rem;
+    width: 15rem;
+  }
+  .main {
+    min-width: 0;
+    justify-content: center;
+  }
 }
 
 @media (min-width: 69rem) {
   .content:has(.product-hero) { width: min(68rem, calc(100vw - 25rem)); }
+}
+
+@media (min-width: 97em) {
+  .content {
+    width: 52rem;
+  }
+  .content:has(.product-hero) { width: min(74rem, calc(100vw - 25rem)); }
+
+  .toc-sticky {
+    top: 2rem;
+    height: auto;
+    max-height: calc(100vh - 4rem);
+    margin-block-start: 2rem;
+    padding: .75rem .5rem;
+    overflow-y: auto;
+    border: 1px solid var(--color-background-border);
+    border-radius: .75rem;
+    background: var(--color-background-primary);
+  }
 }
 article .product-hero.container {
   display: grid;

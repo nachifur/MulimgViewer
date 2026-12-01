@@ -1,7 +1,7 @@
 """Splitter-local coordinates, stable user widths and DPI-aware restoration."""
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import wx
 import test_configuration as fixtures
 
@@ -24,6 +24,48 @@ class SidebarLayoutTests(unittest.TestCase):
         sp.SetSashPosition(event.GetSashPosition())
         event=wx.SplitterEvent(wx.wxEVT_SPLITTER_SASH_POS_CHANGED,sp)
         event.SetSashPosition(sp.SashPosition);f.split_sash_pos_changed(event)
+
+    def test_layout_changes_autosave_before_closing(self):
+        import time
+
+        f = self.frame
+        f.collapse_settings_sections(None)
+        self.drag(340)
+        deadline = time.monotonic() + 3
+        def check():
+            if f._configuration_draft_timer is None or time.monotonic() >= deadline:
+                self.fixture.app.ExitMainLoop()
+            else:
+                wx.CallLater(10, check)
+
+        wx.CallAfter(check)
+        self.fixture.app.MainLoop()
+        self.assertIsNone(f._configuration_draft_timer)
+        saved = self.fixture.read('session_config.json')
+        self.assertEqual(saved['window_state']['sidebar_width_dip'], f.ToDIP(340))
+        self.assertTrue(all(saved['settings_sections'].values()))
+
+    def test_sidebar_keyboard_shortcuts_leave_user_bindings_in_charge(self):
+        from mulimgviewer.src.config_values import SIDEBAR_KEYBOARD_STEP_DIP
+
+        f = self.frame
+        self.drag(340)
+        event = Mock()
+        event.GetModifiers.return_value = wx.MOD_ALT | wx.MOD_SHIFT
+        event.GetKeyCode.return_value = wx.WXK_LEFT
+        f._handle_viewer_key(event)
+        width = 340 + f.FromDIP(SIDEBAR_KEYBOARD_STEP_DIP)
+        self.assertEqual(f.width_setting, width)
+
+        f.apply_hotkeys(dict(f.hotkeys, move_left='ALT+SHIFT+LEFT'))
+        f._handle_viewer_key(event)
+        self.assertEqual(f.width_setting, width)
+        event.Skip.assert_called_once_with()
+
+        event.GetKeyCode.return_value = wx.WXK_HOME
+        f._handle_viewer_key(event)
+        self.assertIsNone(f._sidebar_preferred_dip)
+        self.assertEqual(f.width_setting, f._automatic_sidebar_width())
 
     def test_save_load_and_reset_restore_sidebar_width(self):
         f=self.frame

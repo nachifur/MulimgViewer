@@ -266,3 +266,7 @@ msgstr "**Cadres de cache** détermine le rayon intérieur. Multipliez par **Mul
 
 msgid "Eco、Balanced、Performance、Maximum 提供不同的 CPU 和内存预算。持续速度还取决于解码、算法、拼接和磁盘。缓存会随浏览位置更新；需要长期保留的结果请导出。"
 msgstr "Eco, Balanced, Performance et Maximum offrent des budgets de processeur et de mémoire différents. La vitesse soutenue dépend également du décoding, des algorithmes, de la couture et de l'entrée/sortie du disque. Le cache suit votre position de navigation. Exportez les résultats que vous voulez conserver."
+
+
+msgid "先点保存也可以。如果还没有可用的输出目录，程序会请你选一个，再保存刚才点保存时的画面。取消选目录，就取消这次保存。"
+msgstr "Vous pouvez cliquer sur Enregistrer d’abord. S’il manque un dossier de sortie, choisissez-en un à l’invite. La vue au moment du clic est enregistrée. Annulez le choix du dossier pour annuler l’enregistrement."

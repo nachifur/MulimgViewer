@@ -1,10 +1,12 @@
 """Settings sidebar, collapsible sections and width preferences."""
-from ..src.config_values import sidebar_width_dip
+from ..src.config_values import (SIDEBAR_KEYBOARD_STEP_DIP, SIDEBAR_RESIZE_KEYS,
+                                 SIDEBAR_RESIZE_MODIFIERS, SIDEBAR_SHORTCUT_HINT, hotkey_parts, sidebar_width_dip)
 import wx
 
 from ..src.localization import tr
 from ..src.image_encoding import SAVE_CONTROL_CONDITIONS
-from ..src.resources import positive_cache_integer
+
+_SIDEBAR_WX_KEYS = {getattr(wx, f'WXK_{name}'): name for name in SIDEBAR_RESIZE_KEYS}
 
 
 # Collapsible section widget
@@ -127,17 +129,17 @@ class SettingsPanelMixin:
         directory.Bind(wx.EVT_TEXT_ENTER, self._commit_output_directory)
         for widget in (self.save_quality,self.cache_jpg_quality):
             widget.Bind(wx.EVT_SLIDER,self._on_quality_slider)
-        for widget in (self.cache_frames,self.cache_multiplier):
-            widget.Bind(wx.EVT_KILL_FOCUS,self._on_cache_field_blur)
         self._sync_save_controls()
 
     def expand_settings_sections(self,event):
         for section in self._settings_sections().values():section.Expand()
         self._layout_settings_sections()
+        self._schedule_configuration_draft()
 
     def collapse_settings_sections(self,event):
         for section in self._settings_sections().values():section.Collapse(True)
         self._layout_settings_sections()
+        self._schedule_configuration_draft()
 
     def _on_quality_slider(self,event):
         self._sync_quality_labels()
@@ -147,26 +149,6 @@ class SettingsPanelMixin:
         self.save_quality_value.SetLabel(str(self.save_quality.GetValue()))
         self.cache_quality_value.SetLabel(str(self._effective_cache_quality()))
         self.cache_quality_value.Enable(self.cache_jpg_quality.IsEnabled())
-
-    def _on_cache_field_blur(self,event):
-        field=event.GetEventObject()
-        if not hasattr(field,'_cache_input_background'):
-            field._cache_input_background=field.GetBackgroundColour()
-            tip=field.GetToolTip()
-            if not hasattr(field, '_cache_input_tip'):
-                field._cache_input_tip=tip.GetTip() if tip else 'Integer >= 1'
-        try:
-            positive_cache_integer(field.GetValue())
-        except ValueError:
-            base=wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOW)
-            red,green,blue=base.Get()[:3]
-            field.SetBackgroundColour(wx.Colour(round(red*.8+255*.2),round(green*.8),round(blue*.8)))
-            field.SetToolTip(tr('Enter a whole number >= 1. The previous effective value is kept until a valid Refresh.'))
-        else:
-            field.SetBackgroundColour(field._cache_input_background)
-            field.SetToolTip(tr(field._cache_input_tip))
-        field.Refresh(False)
-        event.Skip()
 
     def _on_save_encoding_change(self,event):
         self._sync_save_controls()
@@ -211,6 +193,7 @@ class SettingsPanelMixin:
             event.Skip()
         # A section only changes the settings layout, never the viewer size.
         wx.CallAfter(self._layout_settings_sections)
+        self._schedule_configuration_draft()
 
     def _layout_settings_sections(self):
         if getattr(self,'_is_closing',False) or self.IsBeingDeleted():return
@@ -325,9 +308,7 @@ class SettingsPanelMixin:
             event.Skip();return
         available,minimum,maximum=self._sidebar_bounds()
         width=min(maximum,max(minimum,available-event.GetSashPosition()))
-        self._sidebar_preferred_dip=self.ToDIP(width)
-        self.split_changing=False
-        self._apply_sidebar_width()
+        self._set_sidebar_preference(self.ToDIP(width))
         self.auto_layout(frame_resize=True)
         event.Skip()
 
@@ -337,16 +318,32 @@ class SettingsPanelMixin:
 
     def _sidebar_reset_width(self,event):
         event.Veto()  # Double-click restores width rather than unsplitting.
-        self.split_changing=False
-        self._sidebar_preferred_dip=None
-        self._apply_sidebar_width()
+        self._set_sidebar_preference(None)
 
-    def _capture_sidebar_preference(self,data):
-        state=data.get('window_state')
-        if self._sidebar_preferred_dip is not None:
-            if not isinstance(state,dict):state={};data['window_state']=state
-            state['sidebar_width_dip']=int(self._sidebar_preferred_dip)
-        elif isinstance(state,dict):state['sidebar_width_dip']=None
+    def _update_sidebar_tooltip(self):
+        hint = tr('Drag to resize settings; double-click to restore automatic width.')
+        self.viewer_settings_splitter.SetToolTip(f'{hint}\n{SIDEBAR_SHORTCUT_HINT}')
+
+    def _handle_sidebar_shortcut(self, event):
+        key = _SIDEBAR_WX_KEYS.get(event.GetKeyCode())
+        if key is None or self.hidden_flag or event.GetModifiers() != (wx.MOD_ALT | wx.MOD_SHIFT):
+            return False
+        if (SIDEBAR_RESIZE_MODIFIERS, key) in map(hotkey_parts, self.hotkeys.values()):
+            return False
+        if key == 'HOME':
+            self._set_sidebar_preference(None)
+        else:
+            _, minimum, maximum = self._sidebar_bounds()
+            step = self.FromDIP(SIDEBAR_KEYBOARD_STEP_DIP)
+            width = self.width_setting + (step if key == 'LEFT' else -step)
+            self._set_sidebar_preference(self.ToDIP(min(maximum, max(minimum, width))))
+        return True
+
+    def _set_sidebar_preference(self, width):
+        self.split_changing = False
+        self._sidebar_preferred_dip = width
+        self._apply_sidebar_width()
+        self._schedule_configuration_draft()
 
     def _restore_sidebar_width(self, window_state):
         self._sidebar_preferred_dip=sidebar_width_dip(window_state)

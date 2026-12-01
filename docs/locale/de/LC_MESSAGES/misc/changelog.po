@@ -59,3 +59,31 @@ msgstr "Ein Display-Problem mit einem Alpha-Kanal (RGBA) wurde behoben."
 
 msgid "桌面界面和使用手册支持 15 种语言；从语言菜单切换，配置会记住选择。"
 msgstr "Oberfläche und Handbuch unterstützen 15 Sprachen. Die im Sprachmenü gewählte Sprache wird gespeichert."
+
+
+msgid "与 `3892888c` 相比的变化"
+msgstr "Änderungen seit `3892888c`"
+
+msgid "**本机网页端。** 新增 `--web`，通过浏览器打开同一个应用。可在网页内选择本机来源、并排看图或播放视频、画放大框、挑图、查索引和保存。正常启动仍打开桌面版。见[下载与安装](../resources/install.md)。"
+msgstr "**Lokale Browseroberfläche.** Mit `--web` startet die Anwendung im Browser. Dort lassen sich lokale Quellen wählen, Bilder und Videos vergleichen, Lupenrahmen zeichnen, Bilder auswählen, der Index öffnen und Ergebnisse speichern. Der normale Start öffnet den Desktop. Siehe [Download und Installation](../resources/install.md)."
+
+msgid "**配置与快捷键。** 新增 Preferences，可编辑快捷键和 EXIF 显示字段。新增 JSON 配置 Import / Export，可在两端交换设置。界面语言、未应用的设置草稿和侧栏布局可随会话恢复，手动保存的配置仍可单独加载。修改快捷键后，菜单和工具栏提示随之更新。"
+msgstr "**Konfiguration und Tastenkürzel.** Preferences bearbeitet Tastenkürzel und EXIF-Felder. JSON Import / Export überträgt Einstellungen zwischen den Oberflächen. Die Sitzung speichert Sprache, Entwürfe und Seitenleiste. Load lädt die separat gespeicherte Konfiguration. Menüs und Hinweise zeigen die aktiven Kürzel."
+
+msgid "**显示与侧栏。** 新增 Follow system scale，刷新后应用。原来的放大图比例选项更名为 Match image ratio。两端均可用 `Alt+Shift+←/→` 调整右栏宽度，用 `Alt+Shift+Home` 恢复自动宽度。见[右侧设置栏](../resources/settings.md)。"
+msgstr "**Anzeige und Seitenleiste.** Follow system scale wird mit Refresh angewendet. Die Lupenoption heißt nun Match image ratio. Beide Oberflächen ändern die Breite mit `Alt+Shift+←/→` und stellen sie mit `Alt+Shift+Home` auf automatisch zurück. Siehe [Einstellungsleiste](../resources/settings.md)."
+
+msgid "**画布与选图。** 在图像区按 `Shift+F10` 可打开右键菜单。双击清框、单框移动、并行挑图和标题注入按当前显示页及选中的位置操作。页面已切换时，旧菜单的选图和编辑不会作用到新页。旋转或镜像会先暂停播放，并以来源文件原格式写回。"
+msgstr "**Bildfläche und Auswahl.** `Shift+F10` öffnet das Kontextmenü. Doppelklick zum Löschen, Verschieben eines Rahmens, parallele Auswahl und Titeleinfügung verwenden die sichtbare Seite und Auswahl. Ein altes Menü wirkt nicht auf eine neue Seite. Drehen und Spiegeln pausieren die Wiedergabe und erhalten das Quellformat."
+
+msgid "**刷新和播放。** 换源及刷新在后台准备。失败或取消时保留原画面。只改显示比例或放大框比例时，可复用未变化的视频来源。间隔和缓存数值在提交后反馈有效值。缓存参数无效时保留上一个有效值。性能提示和状态栏采用两端共享的状态数据。"
+msgstr "**Aktualisierung und Wiedergabe.** Quellenwechsel und Aktualisierungen werden im Hintergrund vorbereitet. Fehler oder Abbruch lassen die alte Seite sichtbar. Reine Änderungen an Maßstab oder Seitenverhältnis können unveränderte Videoquellen weiterverwenden. Eingabefelder zeigen wirksame Werte. Ungültige Cachewerte lassen den letzten gültigen Wert bestehen. Leistungs- und Statusdaten sind gemeinsam."
+
+msgid "**保存与索引。** 保存按点击时的画面、选中项和设置执行，随后选择目录也会保留这次保存请求。网页可显示保存进度、暂停、继续和取消。索引仍支持搜索、复制路径、双向定位和 Excel 导出。两端使用同一跳转规则，覆盖现有配置或 Excel 文件时会二次确认。"
+msgstr "**Speichern und Index.** Beim Klick werden Seite, Auswahl und Einstellungen erfasst, auch wenn der Ordner erst danach gewählt wird. Der Browser zeigt Fortschritt, Pause, Fortsetzung und Abbruch. Der Index bietet Suche, Pfadkopie, beidseitige Navigation und Excel-Export. Beide Oberflächen nutzen dieselben Sprungregeln und bestätigen das Überschreiben."
+
+msgid "**缓存和维护。** 正常启动时使用系统临时目录中的 `mulimg-session-*` 缓存，桌面和网页会话互不清理对方的缓存。正常退出会清理本次会话的临时缓存。媒体处理、播放与导出由共享后端实现，桌面和网页各自负责界面。见[开发指南](../dev/dev.md)。"
+msgstr "**Cache und Wartung.** Jede Sitzung verwendet ein eigenes `mulimg-session-*` im temporären Systemverzeichnis. Beim normalen Beenden wird dieser Cache entfernt. Medienverarbeitung, Wiedergabe und Export verwenden dasselbe Backend. Siehe [Entwicklerhandbuch](../dev/dev.md)."
+
+msgid "**操作细节。** 文本输入框保留 Ctrl+A 和普通字母输入，编辑控件时方向键优先操作控件。网页显示大画布时按可视区域分块，图像悬停可查看坐标、RGBA 和尺寸。网页的 Fit window to image 可请求调整独立窗口，普通标签页仍可使用页面内的画布布局。"
+msgstr "**Bedienungsdetails.** Ctrl+A und Buchstabentasten bleiben in Textfeldern. Pfeile bedienen das aktive Eingabefeld. Der Browser lädt sichtbare Kacheln großer Bildflächen. Beim Überfahren erscheinen Koordinaten, RGBA und Größen. Fit window to image kann die Größe eines separaten Browserfensters ändern lassen. In einem normalen Tab verwendet es das Seitenlayout."

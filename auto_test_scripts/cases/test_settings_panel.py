@@ -140,17 +140,45 @@ class SettingsPanelTests(unittest.TestCase):
             self.assertEqual(f.save_quality_value.GetLabel(),'91')
             refresh.assert_not_called()
 
-    def test_invalid_cache_edit_is_explained_before_refresh_without_changing_budget(self):
-        f=self.frame;before=f.session.cfg.cache_num
-        f.cache_frames.ChangeValue('0.5')
-        event=wx.FocusEvent(wx.wxEVT_KILL_FOCUS,f.cache_frames.GetId());event.SetEventObject(f.cache_frames)
-        f._on_cache_field_blur(event)
-        self.assertIn('whole number',f.cache_frames.GetToolTip().GetTip())
-        self.assertEqual(f.session.cfg.cache_num,before)
-        self.assertEqual(f.cache_frames.GetValue(),'0.5')
-        f.cache_frames.ChangeValue('3');f._on_cache_field_blur(event)
-        self.assertEqual(f.cache_frames.GetBackgroundColour(),f.cache_frames._cache_input_background)
-        self.assertEqual(f.session.cfg.cache_num,before)
+    def test_cache_edits_use_shared_validation_on_focus_loss(self):
+        from mulimgviewer.desktop import localization
+        from mulimgviewer.src.localization import catalog
+
+        f = self.frame
+        field = f.cache_frames
+        before = f.session.playback_controls().cache_frames
+
+        def lose_focus():
+            event = wx.FocusEvent(wx.wxEVT_KILL_FOCUS, field.GetId())
+            event.SetEventObject(field)
+            field.GetEventHandler().ProcessEvent(event)
+
+        field.ChangeValue('0.5')
+        lose_focus()
+        self.assertEqual(field.GetToolTipText(), f.session.cache_validation_message('cache_frames', before))
+        self.assertEqual(f.session.playback_controls().cache_frames, before)
+        self.assertEqual(field.GetValue(), '0.5')
+        self.addCleanup(localization.set_language, 'en')
+        localization.set_language('zh_CN')
+        messages = catalog('zh_CN')
+        self.assertEqual(field.GetToolTipText(), f.session.cache_validation_message(
+            'cache_frames', before, lambda key: messages.get(key, key)))
+        field.ChangeValue('3')
+        lose_focus()
+        self.assertEqual(field.GetBackgroundColour(), field._cache_input_background)
+        self.assertEqual(f.session.playback_controls().cache_frames, 3)
+        self.assertEqual(field.GetToolTipText(), messages[field._cache_input_tip])
+
+    def test_cache_enter_submits_once_when_shifting_focus(self):
+        f = self.frame
+        event = wx.FocusEvent(wx.wxEVT_KILL_FOCUS, f.cache_frames.GetId())
+        event.SetEventObject(f.cache_frames)
+        f.cache_frames.ChangeValue('6')
+        with patch.object(f, '_blur_settings_field', side_effect=lambda: f.cache_frames.ProcessWindowEvent(event)), \
+                patch.object(f.session, 'change_cache_settings', wraps=f.session.change_cache_settings) as commit:
+            f.on_video_field_enter(None)
+        commit.assert_called_once()
+        self.assertEqual(f.session.playback_controls().cache_frames, 6)
 
     def test_save_content_labels_are_readable_and_keep_existing_indices(self):
         f=self.frame

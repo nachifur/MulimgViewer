@@ -158,3 +158,11 @@ msgstr "After clicking an image, read the status bar from left to right: mode an
 
 msgid "主窗口全貌：顶部菜单与工具栏、中央双视频视图、右侧设置及底部状态栏"
 msgstr "Full window with menus and toolbar above two clips, settings on the right and status below"
+
+
+msgid "**旋转和镜像会写文件。** 图像模式将结果写回选中的来源，保留原文件格式。处理珍贵原图前请先复制。视频模式修改的是已拆出的缓存帧，重新生成缓存后修改可能消失。"
+msgstr "**Rotate and flip write files.** In image mode, the app writes back to the selected source in its original file format. Copy valuable originals before using these commands. In video mode, edits affect extracted cache frames and can disappear when the cache is rebuilt."
+
+
+msgid "在图像区按 **Shift+F10**，也能打开右键菜单。关闭 **Select individual box** 后，双击图像可清除放大框。指向图像时，状态栏第一栏显示坐标和颜色。把鼠标移到第一栏，可查看图像尺寸。"
+msgstr "Press **Shift+F10** in the image area to open the context menu. With **Select individual box** off, double-click the image to clear zoom boxes. Point at the image to see coordinates and color in the first status field. Point at that field for image dimensions."

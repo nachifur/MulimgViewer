@@ -156,7 +156,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         target_page = 4
         index = browser.index_catalog().visual_page_start(target_page) + 1
         browser.handle(dict(action='index-jump', view=2, index=index, context=browser.index_context()))
-        self.assertTrue(frame._jump_to_index_item(target_page, 1, frame.session.index_context()))
+        self.assertTrue(frame._jump_to_index_row(2, index, frame.session.index_context()))
         self.pump_until(self.video_page_ready)
         self.assertEqual(frame.session.index_location(), {
             **browser.index_location(), 'context': frame.session.index_context(),
@@ -2026,7 +2026,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.refresh(None)
         self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         self.assertNotEqual(before,self.frame.session.index_context())
-        self.assertFalse(self.frame._jump_to_index_item(20,0,before))
+        self.assertFalse(self.frame._jump_to_index_row(1, 20, before))
         model=IndexCatalog(self.frame.session.manager,self.frame.session.cfg)
         start,end=model.visual_page_start(20),model.visual_page_start(21)
         entries=[model.visual_entry(i) for i in range(start,end)]

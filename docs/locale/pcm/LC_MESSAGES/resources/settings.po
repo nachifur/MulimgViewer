@@ -266,3 +266,24 @@ msgstr "Di Restore default settings, section state, and automatic sidebar width 
 
 msgid "正常关闭后再启动会恢复上次使用状态。这里的 **Save** 保存配置；工具栏上的磁盘图标导出图像。"
 msgstr "A normal restart restor di last session’s settings **Di save awa** Di configuration wey dey store for di configuration Di disk icon on di toolbar exports images"
+
+
+msgid "拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。"
+msgstr "Drag divider to change width and double-click to return automatic width. For main window, use `Alt+Shift+←/→` and `Alt+Shift+Home`. Custom shortcuts get priority. Width and di settings groups wey open dey save automatically."
+
+msgid "在 **Configuration** 中，**Preferences** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
+msgstr "For **Configuration**, use **Preferences** to edit shortcuts and EXIF fields. **Import / Export** dey load or export JSON to move settings between desktop and browser. Di app go ask before e replace file."
+
+
+msgid "**Display scale / Zoom scale** 填水平、垂直比例。**Image size / Zoom size** 填宽、高像素，`-1,-1` 表示自动。勾选 **Match image ratio** 后，放大框与放大图按原图宽高比计算。**Follow system scale** 默认关闭。勾选后按 Refresh，画布和控件间距会跟随缩放。网页的物理显示大小也受浏览器页面缩放影响。导出比例在 **Save Settings** 单独设置。"
+msgstr "**Display scale / Zoom scale** na horizontal and vertical factors. **Image size / Zoom size** na width and height for pixels. `-1,-1` na automatic. **Match image ratio** uses di original ratio for di box and zoom picture. **Follow system scale** dey off by default. Turn am on and click Refresh make canvas and control spacing follow scaling. Browser page zoom also affects physical size. Set export scales for **Save Settings**."
+
+
+msgid "**网页端怎么调整窗口。** 勾选 **Fit window to image** 后刷新。独立窗口会尝试按图像大小调整窗口。普通标签页只调整网页里的布局。"
+msgstr "**Browser window size.** Turn on **Fit window to image** and click Refresh. Separate window go try fit di image. Normal tab only changes di layout inside di page."
+
+msgid "选 **Image Darkening**，勾选 **Selected** 和 **Show original panel**。把 **Algorithms** 设为 `2,1` 后刷新，就能上下对比原图和变暗结果。**All algorithms** 只显示网格放得下的算法。要添加算法，在 **Add function (Enter)** 输入包含 `main.py` 的文件夹路径，再按回车。**Remove** 移除选中的算法。见[开发指南](../dev/dev.md)。"
+msgstr "Choose **Image Darkening**, **Selected** and **Show original panel**. Set **Algorithms** to `2,1` and refresh. Original dey on top and result dey below. **All algorithms** shows wetin fit enter di grid. To add one, type di path to folder wey get `main.py` for **Add function (Enter)** and press Enter. **Remove** dey remove di selected one. See [Developer guide](../dev/dev.md)."
+
+msgid "间隔、缓存帧数和缓存倍数填好后，按回车或离开输入框即可生效。缓存数值填错时，程序保留上一个有效值。修改跳过帧数、缓存格式或布局后，仍需刷新。"
+msgstr "Press Enter or comot from di field to apply interval, cache frames or multiplier. If cache value no valid, di last valid one still dey work. Refresh after you change skip frames, cache format or layout."

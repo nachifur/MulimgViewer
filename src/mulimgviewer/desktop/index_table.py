@@ -24,12 +24,12 @@ from ..src.index_model import (
 
 class IndexTable(IndexTableGui):
     def __init__(self, parent, catalog, out_path_str='', on_jump=None, refresh=None, auto_export=False, show=True, on_locate=None, on_jump_item=None,
-                 validate_context=None, export_workbook=None, export_dataset=None, search_index=None):
+                 validate_context=None, export_workbook=None, export_dataset=None, search_index=None, on_jump_row=None):
         super().__init__(parent)
         self.catalog = catalog
-        self.out_path_str = out_path_str
+        self._output_directory = out_path_str if callable(out_path_str) else lambda: out_path_str
         self.on_jump, self.refresh_model = on_jump, refresh
-        self.on_locate, self.on_jump_item = on_locate, on_jump_item
+        self.on_locate, self.on_jump_item, self.on_jump_row = on_locate, on_jump_item, on_jump_row
         self.validate_context = validate_context
         self.export_workbook = export_workbook
         self.search_index = search_index
@@ -54,9 +54,10 @@ class IndexTable(IndexTableGui):
         self._probe_timer.Start(INDEX_CACHE_PROBE_INTERVAL_MS)
         bind_window(self)
         self.Show(show)
-        if auto_export and out_path_str:
+        output_directory = self._output_directory()
+        if auto_export and output_directory:
             if export_dataset is None:
-                self._export(Path(out_path_str) / export_filename(0, catalog.video), view=0)
+                self._export(Path(output_directory) / export_filename(0, catalog.video), view=0)
             else:
                 self._begin_export(export_dataset, catalog.context, cancel=self._stop.is_set)
 
@@ -222,7 +223,7 @@ class IndexTable(IndexTableGui):
         if not self._catalog_is_current():
             return
         title = tr('Export index')
-        with wx.FileDialog(self, title, defaultDir=self.out_path_str,
+        with wx.FileDialog(self, title, defaultDir=self._output_directory(),
                            defaultFile=export_filename(self.view,self.catalog.video), wildcard='Excel workbook (*.xlsx)|*.xlsx',
                            style=wx.FD_SAVE) as dialog:
             while dialog.ShowModal() == wx.ID_OK:
@@ -262,7 +263,7 @@ class IndexTable(IndexTableGui):
                 message = tr('Exported: {path}').format(path=path) if path else ''
             except Exception as error:
                 conflict = isinstance(error, FileExistsError) and options.get('overwrite') is False
-                message = '' if conflict else tr('Export failed: {error}').format(error=error)
+                message = '' if conflict else tr('Export failed: {error}').format(error=tr(str(error)))
             def deliver():
                 owner = ref()
                 if owner is not None and not owner._closed:
@@ -372,13 +373,18 @@ class IndexTable(IndexTableGui):
     def _jump_row(self, index):
         if not self._catalog_is_current():
             return
-        page, rank = self.catalog.jump_location(self.view, index)
-        if self.on_jump_item:
-            accepted = self.on_jump_item(page,rank,getattr(self.catalog,'context',None))
-            if accepted is False:
-                self.match_label.SetLabel(tr('Main layout/input changed. Refresh the index before jumping.'))
-        elif self.on_jump:
-            self.on_jump(page)
+        context = getattr(self.catalog, 'context', None)
+        accepted = None
+        if self.on_jump_row:
+            accepted = self.on_jump_row(self.view, index, context)
+        elif self.on_jump_item or self.on_jump:
+            page, rank = self.catalog.jump_location(self.view, index)
+            if self.on_jump_item:
+                accepted = self.on_jump_item(page, rank, context)
+            else:
+                self.on_jump(page)
+        if accepted is False:
+            self.match_label.SetLabel(tr('Main layout/input changed. Refresh the index before jumping.'))
 
     def locate_main_image(self,event):
         if not self.on_locate:

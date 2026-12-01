@@ -266,3 +266,24 @@ msgstr "Restaurar las configuraciones predeterminadas, los estados de la secció
 
 msgid "正常关闭后再启动会恢复上次使用状态。这里的 **Save** 保存配置；工具栏上的磁盘图标导出图像。"
 msgstr "Una reiniciación normal restablece la configuración de la última sesión. **Salvación** Aquí almacena una configuración. El icono del disco en la barra de herramientas exporta imágenes."
+
+
+msgid "拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。"
+msgstr "Arrastra el separador para cambiar el ancho y haz doble clic para restaurar el ancho automático. En la ventana principal usa `Alt+Shift+←/→` y `Alt+Shift+Home` respectivamente. Los atajos personalizados tienen prioridad. El ancho y los grupos abiertos se guardan automáticamente."
+
+msgid "在 **Configuration** 中，**Preferences** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
+msgstr "En **Configuration**, **Preferences** permite editar atajos y campos EXIF. **Import / Export** carga o exporta JSON para intercambiar ajustes entre escritorio y navegador. Se pide confirmación antes de reemplazar un archivo."
+
+
+msgid "**Display scale / Zoom scale** 填水平、垂直比例。**Image size / Zoom size** 填宽、高像素，`-1,-1` 表示自动。勾选 **Match image ratio** 后，放大框与放大图按原图宽高比计算。**Follow system scale** 默认关闭。勾选后按 Refresh，画布和控件间距会跟随缩放。网页的物理显示大小也受浏览器页面缩放影响。导出比例在 **Save Settings** 单独设置。"
+msgstr "**Display scale / Zoom scale** indican los factores horizontal y vertical. **Image size / Zoom size** indican ancho y alto en píxeles, con `-1,-1` para el tamaño automático. **Match image ratio** usa la proporción original para el marco y la ampliación. Activa **Follow system scale** y pulsa Refresh para escalar el lienzo y el espaciado. Está desactivado por defecto. El zoom del navegador también afecta al tamaño físico. Ajusta la escala de exportación en **Save Settings**."
+
+
+msgid "**网页端怎么调整窗口。** 勾选 **Fit window to image** 后刷新。独立窗口会尝试按图像大小调整窗口。普通标签页只调整网页里的布局。"
+msgstr "**Tamaño de la ventana web.** Activa **Fit window to image** y pulsa Refresh. La ventana independiente intenta ajustarse a la imagen. Una pestaña normal cambia el diseño dentro de la página."
+
+msgid "选 **Image Darkening**，勾选 **Selected** 和 **Show original panel**。把 **Algorithms** 设为 `2,1` 后刷新，就能上下对比原图和变暗结果。**All algorithms** 只显示网格放得下的算法。要添加算法，在 **Add function (Enter)** 输入包含 `main.py` 的文件夹路径，再按回车。**Remove** 移除选中的算法。见[开发指南](../dev/dev.md)。"
+msgstr "Selecciona **Image Darkening** y activa **Selected** y **Show original panel**. Pon **Algorithms** en `2,1` y actualiza para comparar el original arriba con el resultado abajo. **All algorithms** muestra los que caben en la cuadrícula. Para añadir uno, escribe la ruta de una carpeta con `main.py` en **Add function (Enter)** y pulsa Enter. **Remove** elimina el seleccionado. Consulta la [Guía de desarrollo](../dev/dev.md)."
+
+msgid "间隔、缓存帧数和缓存倍数填好后，按回车或离开输入框即可生效。缓存数值填错时，程序保留上一个有效值。修改跳过帧数、缓存格式或布局后，仍需刷新。"
+msgstr "Pulsa Enter o sal del campo para aplicar el intervalo, los fotogramas de caché o el multiplicador. Si un valor de caché no es válido, se conserva el anterior. Actualiza tras cambiar el salto de fotogramas, el formato de caché o el diseño."

@@ -92,3 +92,7 @@ msgstr "Lokale Browseransicht"
 
 msgid "先在工具栏选择输入模式，再点击文件夹按钮浏览本机文件或目录。Parallel manual 可按显示顺序添加多个来源。Refresh 应用设置；启用放大镜后拖动画框；Save 导出。在终端按 Ctrl+C 结束服务。"
 msgstr "Den Eingabemodus in der Symbolleiste wählen und auf das Ordnersymbol klicken. In Parallel manual die Quellen in Anzeigereihenfolge hinzufügen. Refresh übernimmt die Einstellungen. Vor dem Zeichnen eines Rahmens die Lupe aktivieren. Save exportiert das Ergebnis. Strg+C im Terminal beendet den Server."
+
+
+msgid "启动后优先使用已安装的 Chrome、Edge 或 Chromium 打开独立窗口。无法打开独立窗口时，改用默认浏览器。终端会显示 `127.0.0.1` 开头的本机地址。文件和输出目录均在运行 MulimgViewer 的电脑上。关闭应用窗口或在终端按 `Ctrl+C` 可退出。"
+msgstr "Die Anwendung versucht zuerst, ein separates Fenster in Chrome, Edge oder Chromium zu öffnen. Sonst startet der Standardbrowser. Das Terminal zeigt eine lokale `127.0.0.1`-Adresse. Quellen und Zielordner liegen auf dem Rechner mit MulimgViewer. Zum Beenden Fenster schließen oder `Ctrl+C` im Terminal drücken."

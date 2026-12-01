@@ -294,6 +294,51 @@ class ConfigurationTests(unittest.TestCase):
         message.assert_called_once()
         self.assertEqual(frame.row_col.GetValue(), '3,4')
 
+    def test_native_confirmation_uses_application_labels_and_cancel_by_default(self):
+        from mulimgviewer.desktop.configuration import confirm_viewer_action
+        from mulimgviewer.src.localization import set_language, tr
+
+        frame = self.frame()
+        set_language('zh_CN')
+        self.addCleanup(set_language, 'en')
+        for title, action in (('Export', 'Export'), ('Confirm Removal', 'Remove')):
+            def inspect(dialog):
+                confirm = dialog.FindWindow(wx.ID_OK)
+                cancel = dialog.FindWindow(wx.ID_CANCEL)
+                self.assertEqual(confirm.GetLabel(), tr(action))
+                self.assertEqual(cancel.GetLabel(), tr('Cancel'))
+                self.assertEqual(dialog.GetTitle(), tr(title))
+                self.assertEqual(dialog.GetDefaultItem(), cancel)
+                self.assertEqual(dialog.GetEscapeId(), wx.ID_CANCEL)
+                return wx.ID_CANCEL
+
+            with self.subTest(action=action), patch.object(wx.Dialog, 'ShowModal', new=inspect):
+                self.assertFalse(confirm_viewer_action(frame, title, 'question', action))
+
+    def test_configuration_export_requires_the_same_existing_output_folder(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame = self.frame()
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+        missing = self.directory.parent / 'removed'
+        target = missing / 'preferences.json'
+        frame._set_output_directory(str(self.directory.parent))
+        export = dict(action='export-file', directory=str(missing), name=target.name,
+                      output=frame._settings_values(), settings_sections=browser.sections)
+        with patch('wx.FileDialog') as dialog_type, patch('wx.MessageBox') as message:
+            dialog = dialog_type.return_value.__enter__.return_value
+            dialog.ShowModal.side_effect = [wx.ID_OK, wx.ID_CANCEL]
+            dialog.GetPath.return_value = str(target)
+            frame.export_configuration(None)
+        self.assertEqual(dialog_type.call_args.kwargs['defaultDir'], str(self.directory.parent))
+        with self.assertRaisesRegex(ValueError, 'Choose output dir'):
+            browser.configuration(export)
+        self.assertTrue(frame.session.has_status_error('Choose output dir'))
+        self.assertTrue(browser.has_status_error('Choose output dir'))
+        message.assert_called_once()
+        self.assertFalse(missing.exists())
+
     def test_export_picker_only_replaces_a_file_after_confirmation(self):
         frame = self.frame()
         existing = self.directory.parent / 'existing.json'
@@ -372,6 +417,152 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(frame.main_status_bar.GetStatusText(2), f'Exported: {target}')
         for field in ('exif_display', 'exif_tag_mappings'):
             self.assertEqual(browser_export[field], native_export[field])
+
+    def test_output_folder_picker_starts_from_a_valid_configured_directory(self):
+        frame = self.frame()
+        target = Path(self.temp.name) / 'videos and images'
+        target.mkdir()
+        dialog = Mock()
+        dialog.ShowModal.return_value = wx.ID_CANCEL
+        for value, expected in ((str(target), str(target)), (str(target / 'removed'), '')):
+            frame._set_output_directory(value)
+            with patch.object(wx, 'DirDialog', return_value=dialog) as picker:
+                self.assertIsNone(frame._choose_output_directory())
+            self.assertEqual(picker.call_args.args[2], expected)
+
+    def test_current_session_settings_initialize_both_clients_before_opening_a_source(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        write_config(self.directory / 'config_schema.json', {'roles_version': 2})
+        path = self.directory / 'session_config.json'
+        saved = dict(row_col='3,2', show_scale='0.5,0.5', save_format=1, follow_system_scale=True)
+        write_config(path, {'output': saved})
+        native = self.frame()
+        web = BrowserSession(path, configuration_directory=self.directory)
+        self.addCleanup(web.close)
+        for session in (native.session, web):
+            options = session.configure({})
+            self.assertEqual({name: options[name] for name in saved}, saved)
+
+    def test_preference_save_failure_rolls_back_in_both_clients(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.src.config_values import ConfigurationStore
+
+        native = self.frame()
+        path = Path(self.temp.name) / 'web-session.json'
+        web = BrowserSession(path, configuration_directory=self.directory)
+        self.addCleanup(web.close)
+        field = next(iter(native.session.exif))
+        value = not native.session.exif[field]
+        changes = dict(hotkeys={'pause_tasks': 'F7'}, exif_display={field: value})
+        original_native = dict(native.hotkeys), native.session.exif_configuration()
+        original_web = dict(web.hotkeys), web.exif_configuration()
+
+        def apply_native():
+            bindings = native.session.update_preferences(
+                changes, native.hotkeys, native.get_default_hotkeys(),
+                persist=native._save_session_configuration)
+            native.apply_hotkeys(bindings)
+
+        with patch.object(ConfigurationStore, 'save', side_effect=PermissionError('Settings file is locked')):
+            for session, apply in ((native.session, apply_native), (web, lambda: web.preferences(changes))):
+                with self.assertRaisesRegex(PermissionError, 'Settings file is locked'):
+                    apply()
+                self.assertTrue(session.has_status_error('Settings file is locked'))
+
+        self.assertEqual((native.hotkeys, native.session.exif_configuration()), original_native)
+        self.assertEqual((web.hotkeys, web.exif_configuration()), original_web)
+        apply_native()
+        web.preferences(changes)
+        for document in (self.read('session_config.json'), json.loads(path.read_text(encoding='utf-8'))):
+            self.assertEqual(document['hotkeys']['pause_tasks'], 'F7')
+            self.assertEqual(document['exif_display'][field], value)
+        self.assertFalse(native.session.has_status_error('Settings file is locked'))
+        self.assertFalse(web.has_status_error('Settings file is locked'))
+
+    def test_native_canvas_context_menu_translates_screen_and_keyboard_positions(self):
+        frame = self.frame()
+        viewport = frame.scrolledWindow_img
+        viewport.SetClientSize((200, 120))
+        canvas = frame.img_last = wx.Panel(viewport, pos=(10, 10), size=(100, 60))
+
+        def dispatch(source, position):
+            event = wx.ContextMenuEvent(wx.EVT_CONTEXT_MENU.typeId, source.GetId(), position)
+            event.SetEventObject(source)
+            source.GetEventHandler().ProcessEvent(event)
+
+        with patch.object(type(frame.session), 'canvas_has_geometry', True), patch.object(frame, '_show_canvas_menu') as menu:
+            clicked = canvas.ClientToScreen((7, 9))
+            dispatch(canvas, clicked)
+            menu.assert_called_once_with(7, 9, frame.ScreenToClient(clicked))
+            menu.reset_mock()
+            center = canvas.ClientToScreen((50, 30))
+            dispatch(viewport, wx.DefaultPosition)
+            menu.assert_called_once_with(50, 30, frame.ScreenToClient(center))
+            menu.reset_mock()
+            background = viewport.ClientToScreen((150, 90))
+            dispatch(viewport, background)
+            menu.assert_called_once_with(-1, -1, frame.ScreenToClient(background))
+            menu.reset_mock()
+            dispatch(frame.output_directory, wx.DefaultPosition)
+            menu.assert_not_called()
+
+    def test_about_reuses_window_and_remembers_version_notification(self):
+        frame = self.frame()
+        frame.about_gui(None)
+        first = frame.aboutgui
+        frame.about_gui(None, update=True, new_version='99.1')
+        frame.about_gui(None)
+        self.assertIs(frame.aboutgui, first)
+        self.assertIn('99.1', first.about_txt.GetValue())
+        first.Close()
+        self.app.Yield(True)
+        frame.about_gui(None)
+        self.assertIsNot(frame.aboutgui, first)
+        self.assertIn('99.1', frame.aboutgui.about_txt.GetValue())
+
+    def test_canvas_context_menu_labels_match_in_every_language(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.src.localization import CANVAS_MENU_LABELS, LANGUAGE_INFO, catalog, set_language
+
+        frame = self.frame()
+        self.addCleanup(set_language, 'en')
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+
+        title = 'This & that'
+        frame.rename_edit_txt.SetValue(title)
+        frame.session.boxes.append([0, 0, 12, 12])
+        pointer = dict(grid=0, slot=0, revision=1, selection_revision=1,
+                       selected_box=0, can_create_box=True, can_edit_box=True)
+        event = Mock()
+        event.GetPosition.return_value = (4, 5)
+
+        for code in LANGUAGE_INFO:
+            with self.subTest(language=code):
+                if code != 'en':
+                    for key in CANVAS_MENU_LABELS.values():
+                        self.assertTrue(catalog(code).get(key), (code, key))
+                set_language(code)
+                labels = browser.translations(code)['canvas_menu']
+
+                def check_menu(menu, _position):
+                    items = [item for item in menu.GetMenuItems() if not item.IsSeparator()]
+                    self.assertEqual(
+                        [item.GetItemLabelText() for item in items],
+                        [labels[action] for action in ('refresh', 'previous', 'next', 'save',
+                                                       'select', 'create', 'clear')]
+                        + [labels['box'] + ' (1)', labels['inject'].format(title=title)],
+                    )
+                    self.assertEqual(
+                        [item.GetItemLabel() for item in items[-2].GetSubMenu().GetMenuItems()],
+                        [labels[action].format(box=1) for action in ('move', 'delete')],
+                    )
+
+                with patch.object(frame, '_press_canvas', return_value=pointer), \
+                        patch.object(frame, 'PopupMenu', side_effect=check_menu) as popup:
+                    frame.on_right_click(event)
+                    popup.assert_called_once()
 
     def test_language_menu_round_trip_keeps_control_values(self):
         from mulimgviewer.desktop import localization
@@ -925,6 +1116,56 @@ class ConfigurationTests(unittest.TestCase):
                 write_config(path, {'output': {'video_mode': True}})
         self.assertEqual(path.read_bytes(), original)
         self.assertFalse(list(self.directory.glob('*.tmp')))
+
+    def test_rebound_shortcut_help_matches_both_clients_in_every_language(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.desktop import localization
+        from mulimgviewer.src.languages import LANGUAGE_INFO
+        from mulimgviewer.src.localization import catalog
+
+        frame = self.frame()
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+        self.addCleanup(localization.set_language, 'en')
+        requested = dict(frame.hotkeys, next_img='CTRL+J', last_img='CTRL+K', refresh='F6', pause_tasks='F7')
+        frame.apply_hotkeys(requested)
+        browser.preferences({'hotkeys': requested})
+        for code in LANGUAGE_INFO:
+            with self.subTest(language=code):
+                localization.set_language(code)
+                hints = browser.translations(code)['shortcut_help']
+                ordinary = ('previous', 'next', 'apply', 'play')
+                native = (frame.left_arrow_button, frame.right_arrow_button, frame.refresh_button, frame.play)
+                self.assertEqual([control.GetToolTipText() for control in native], [hints[key] for key in ordinary])
+                self.assertEqual(frame.settings_apply_hint.GetLabel(), hints['settingsApplyHint'])
+                for label, shortcut in zip((*ordinary, 'settingsApplyHint'), ('Ctrl+K', 'Ctrl+J', 'F6', 'F7', 'F6')):
+                    self.assertIn(shortcut, hints[label])
+                if code != 'en':
+                    self.assertTrue(catalog(code)['Play / pause. {shortcut} pauses playback.'])
+
+    def test_text_and_value_controls_keep_their_own_editing_shortcuts(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame = self.frame()
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+        bindings = dict(frame.hotkeys, next_img='J', last_img='SHIFT+K')
+        frame.apply_hotkeys(bindings)
+        info = browser.preferences({'hotkeys': bindings})['edit_menu']
+        self.assertEqual(info['menu_next']['editor_scope'], 'text')
+        self.assertEqual(info['menu_last']['editor_scope'], 'text')
+        self.assertEqual(info['menu_left']['editor_scope'], 'editor')
+        self.assertEqual(browser.form_layout()['menu_shortcuts']['menu_open_auto']['editor_scope'], 'text')
+
+        frame._set_accelerator_focus(frame.row_col)
+        for menu in (frame.menu_next, frame.menu_last, frame.menu_open_auto, frame.menu_left):
+            self.assertIsNone(menu.GetAccel())
+        frame._set_accelerator_focus(frame.power_mode)
+        self.assertIsNotNone(frame.menu_next.GetAccel())
+        self.assertIsNotNone(frame.menu_open_auto.GetAccel())
+        self.assertIsNone(frame.menu_left.GetAccel())
+        frame._set_accelerator_focus(frame.scrolledWindow_img)
+        self.assertEqual(frame.menu_left.GetAccel().GetKeyCode(), wx.WXK_LEFT)
 
     def test_text_editing_disables_native_menu_keys_and_restores_image_navigation(self):
         frame = self.frame()

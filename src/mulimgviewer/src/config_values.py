@@ -12,7 +12,7 @@ from functools import lru_cache
 from .image_encoding import LEGACY_TO_CURRENT, ORDER
 from .languages import DEFAULT_LANGUAGE
 from .render_layout import normalize_gaps
-from .utils import publish_local_file
+from .utils import local_file_destination, publish_local_file
 
 
 CONFIGURATION_DRAFT_DELAY_MS = 300
@@ -53,12 +53,17 @@ def setting_limits():
         return json.load(source)
 
 
-def write_config(path, data, *, overwrite=True):
+def configuration_export_path(directory, name):
+    return local_file_destination(directory, name, '.json', 'JSON (*.json)')
+
+
+def write_config(path, data, *, overwrite=True, create_parent=True):
     if isinstance(data.get('output'),dict) and 'save_format' in data['output']:
         data=copy.deepcopy(data)
         data['save_format_order']=ORDER
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if create_parent:
+        path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix='.' + path.name, suffix='.tmp', dir=str(path.parent))
     try:
         with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
@@ -120,6 +125,14 @@ def hotkey_parts(value):
     return (tuple(sorted(modifiers)), key) if valid_key else None
 
 
+def shortcut_editor_scope(modifiers, key):
+    if key in EDITOR_NAVIGATION_KEYS:
+        return 'editor'
+    if (len(key) == 1 and modifiers in ((), ('SHIFT',))) or (key == 'A' and modifiers == ('CTRL',)):
+        return 'text'
+    return None
+
+
 def normalize_hotkeys(hotkeys, defaults):
     candidate = dict(defaults)
     reserved = {hotkey_parts(key) for key in (*STATIC_MENU_HOTKEYS.values(), 'SHIFT+S')}
@@ -154,6 +167,18 @@ def format_hotkey_for_menu(key_name):
     return "+".join(display_map.get(token, token.title() if len(token) > 1 else token) for token in tokens)
 
 
+def shortcut_help(hotkeys, translate):
+    hints = {
+        'previous': ('last_img', 'Previous page ({shortcut}).'),
+        'next': ('next_img', 'Next page ({shortcut}).'),
+        'apply': ('refresh', 'Apply display and cache edits together ({shortcut}).'),
+        'settingsApplyHint': ('refresh', 'Refresh to apply settings ({shortcut})'),
+        'play': ('pause_tasks', 'Play / pause. {shortcut} pauses playback.'),
+    }
+    return {identifier: translate(label).format(shortcut=format_hotkey_for_menu(hotkeys[action]))
+            for identifier, (action, label) in hints.items()}
+
+
 ALIASES = {'keep_magnifer_size': 'zoom_match_aspect', 'show_unit': 'show_original_panel', 'm_checkBox33': 'video_mode', 'row_col12': 'cache_frames',
            'row_col1': 'interval', 'row_col13': 'skip_frames',
            'cache_multipliler': 'cache_multiplier', 'power_model': 'power_mode',
@@ -184,6 +209,12 @@ def read_config(path):
         shutil.copy2(path, path.with_name(path.name + f'.invalid-{time.time_ns()}.bak'))
         return {}
     return normalize_config(data)
+
+
+SIDEBAR_KEYBOARD_STEP_DIP = 16
+SIDEBAR_RESIZE_MODIFIERS = ('ALT', 'SHIFT')
+SIDEBAR_RESIZE_KEYS = ('LEFT', 'RIGHT', 'HOME')
+SIDEBAR_SHORTCUT_HINT = 'Alt+Shift+← / → / Home'
 
 
 def sidebar_width_dip(window_state):
@@ -403,11 +434,10 @@ class ConfigurationStore:
     @staticmethod
     def export_file(path, document, *, overwrite=True):
         path = Path(path)
-        if path.suffix.lower() != '.json':
-            raise ValueError('JSON (*.json)')
+        path = configuration_export_path(path.parent, path.name)
         if not overwrite and path.exists():
             raise FileExistsError(path)
-        write_config(path, document, overwrite=overwrite)
+        write_config(path, document, overwrite=overwrite, create_parent=False)
 
     def import_file(self, path):
         with Path(path).open(encoding='utf-8-sig') as source:

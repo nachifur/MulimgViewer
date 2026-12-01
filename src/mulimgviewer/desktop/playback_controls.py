@@ -31,9 +31,9 @@ class NavigationMixin:
     def slider_value_change(self, event, value=None):
         self._seek_display_page(self.slider_value.GetValue() if value is None else value)
 
-    def _jump_to_index_item(self, page, rank=0, context=None):
+    def _jump_to_index_row(self, view, index, context):
         try:
-            submitted = self.session.jump_to_index_item(page, rank, context)
+            submitted = self.session.jump_to_index_row(view, index, context)
         except ValueError:
             return False
         self._page_edit_version += 1

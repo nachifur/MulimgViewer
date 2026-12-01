@@ -179,7 +179,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                     previous = self.headers.get('X-Export-After')
                     if previous is not None:
                         session.wait_for_export_update(int(previous), timeout=15)
-                        if session.closed.is_set():
+                        if session.is_closed:
                             return self.reply(204)
                     return self.reply(200, json.dumps(session.localized_export_state()).encode(), 'application/json')
                 if self.path == '/power-tooltip':
@@ -187,7 +187,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                     if previous is None:
                         return self.reply(200, session.resource_tip().encode(), 'text/plain; charset=utf-8')
                     sequence = session.wait_for_performance_update(int(previous), timeout=15)
-                    if session.closed.is_set():
+                    if session.is_closed:
                         return self.reply(204)
                     data = dict(sequence=sequence, text=session.resource_tip())
                     return self.reply(200, json.dumps(data).encode(), 'application/json')
@@ -268,12 +268,8 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                 if self.path == '/algorithms':
                     return self.reply(200,json.dumps(session.call(lambda:session.algorithms(data))).encode(),'application/json')
                 if self.path == '/preferences':
-                    def update():
-                        result = session.preferences(data)
-                        if data:
-                            session.persist()
-                        return result
-                    return self.reply(200,json.dumps(session.call(update)).encode(),'application/json')
+                    result = session.call(lambda: session.preferences(data))
+                    return self.reply(200,json.dumps(result).encode(),'application/json')
                 if self.path in ('/files','/language'):
                     if self.path == '/files':
                         result = session.files(data)
@@ -286,7 +282,8 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                 if action in ('open', 'open-parallel-list'):
                     listing = data['path'] if action == 'open-parallel-list' else None
                     pending = session.submit_load(data.get('paths'), data.get('settings', {}),
-                                                  parallel_list=listing, manual_text=data.get('manual_text'))
+                                                  parallel_list=listing, manual_text=data.get('manual_text'),
+                                                  include_playback=data.get('input_feedback') is True)
                     try:
                         result = pending.result()
                     except CancelledError:
@@ -325,7 +322,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                 return self.reply(500,str(error).encode())
 
         def command_error(self, status, action, error):
-            reports_status = self.path in ('/configuration', '/language') or action in (
+            reports_status = self.path in ('/configuration', '/language', '/preferences') or action in (
                 'open', 'open-parallel-list', 'refresh', 'zoom-display', 'save-parallel-list', 'inject',
                 'canvas-press', 'rotate', 'flip', 'move-box', 'create-box', 'delete-context-box', 'clear-context-boxes')
             in_status = reports_status and session.call(lambda: session.has_status_error(error))

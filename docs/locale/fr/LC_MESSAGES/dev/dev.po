@@ -260,3 +260,19 @@ msgstr "Préparez une libération"
 
 msgid "维护者请按[新版本构建与发布](release.md)准备发布提交、验证安装包并推送正式标签。"
 msgstr "Vous voyez ? [Construire et publier une version](release.md) pour préparer le communiqué de mise en œuvre, vérifier les paquets et appuyer sur la balise de mise en œuvre."
+
+
+msgid "Web GUI"
+msgstr "Interface web"
+
+msgid "`browser/browser.html` · `browser/browser_controls.py` · `browser/web_view.py`"
+msgstr "`browser/browser.html` · `browser/browser_controls.py` · `browser/web_view.py`"
+
+msgid "ViewerSession"
+msgstr "ViewerSession"
+
+msgid "`src/viewer_session.py` · `src/viewer_backend.py`"
+msgstr "`src/viewer_session.py` · `src/viewer_backend.py`"
+
+msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
+msgstr "Le navigateur lit le fichier fourni `browser/form.json`. Utilisez `python tools/generate_gui.py --browser-only` pour l’actualiser sans wxFormBuilder. Ajoutez `--check` pour vérifier la synchronisation avec FBP."

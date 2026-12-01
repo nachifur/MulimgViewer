@@ -1285,6 +1285,72 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         session.handle(dict(action='index-jump',view=2,index=rank))
         self.assertEqual(session.index(dict(view=2,locate=True))['offset'],rank)
 
+    def test_cancelled_source_and_refresh_keep_the_current_page_and_release_the_session(self):
+        from concurrent.futures import CancelledError
+        from unittest.mock import patch
+
+        session = self.session
+        folder = str(ASSETS / 'images/source_001')
+        options = {'choice_input_mode': 0, 'row_col': '1,1'}
+        session.handle(dict(action='open', paths=[folder], settings=options))
+        before, frame = session.snapshot()
+        for method, submit, message in (
+            ('_prepare_input', lambda: session.submit_load([folder], options), 'Source selection is no longer active'),
+            ('_prepare_image_refresh', lambda: session.submit_refresh(options), 'Refresh is no longer active'),
+        ):
+            with self.subTest(method=method):
+                with patch.object(session, method, side_effect=CancelledError()):
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        submit().result(timeout=10)
+                self.assertFalse(session.replacing_input)
+                self.assertTrue(session.has_status_error(message))
+                state, image = session.snapshot()
+                self.assertEqual((state['revision'], state['page'], image),
+                                 (before['revision'], before['page'], frame))
+        session.submit_refresh(options).result(timeout=10)
+        self.assertFalse(session.has_status_error('Refresh is no longer active'))
+
+    def test_double_click_clears_only_the_canvas_the_browser_clicked(self):
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images/source_001')],
+                            settings={'choice_input_mode': 0, 'row_col': '1,1'}))
+        previous = session.revision
+        session.handle({'action': 'next'})
+        self.assertGreater(session.revision, previous)
+        session.boxes.append([3, 4, 18, 20])
+        clear = dict(action='clear', gesture='double-click', select_box=False)
+        session.handle(dict(clear, revision=previous))
+        self.assertEqual(len(session.boxes), 1)
+        session.handle(dict(clear, revision=session.revision))
+        self.assertFalse(session.boxes)
+
+    def test_context_menu_can_open_without_a_source(self):
+        session = self.session
+        self.assertFalse(session.has_source)
+        menu = session.handle(dict(action='canvas-press', points=[-1, -1], context=True,
+                                   revision=session.revision, tool='magnifier'))
+        self.assertIsNone(menu['slot'])
+        self.assertFalse(menu['can_create_box'])
+        self.assertFalse(menu['can_edit_box'])
+        self.assertFalse(session.has_source)
+
+    def test_index_locate_respects_the_canvas_revision_supplied_by_the_browser(self):
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images/source_001')],
+                            settings={'choice_input_mode': 0, 'row_col': '1,1'}))
+        previous = session.revision
+        session.handle({'action': 'next'})
+        self.assertGreater(session.revision, previous)
+        current = session.index(dict(view=2, locate=True))
+        self.assertGreater(current['offset'], 0)
+        stale = session.index(dict(view=2, locate=True, presented_revision=previous))
+        self.assertFalse(stale['located'])
+        self.assertEqual(stale['offset'], 0)
+        self.assertEqual(stale['context'], current['context'])
+        presented = session.index(dict(view=2, locate=True, presented_revision=session.revision))
+        self.assertTrue(presented['located'])
+        self.assertEqual(presented['offset'], current['offset'])
+
     def test_source_index_jump_selects_the_matching_parallel_source(self):
         session = self.session
         session.handle(dict(action='open', paths=[str(ASSETS/'videos')], settings=dict(

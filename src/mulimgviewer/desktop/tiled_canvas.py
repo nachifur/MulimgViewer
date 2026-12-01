@@ -53,12 +53,15 @@ class TiledImageCanvas(wx.Panel):
     def image_origin(self):
         return self.viewport.CalcUnscrolledPosition((0,0)) if self.viewport_backed else wx.Point(0,0)
 
+    def image_point(self, point):
+        point = point + self.image_origin()
+        return wx.Point(math.floor(point.x / self.display_scale), math.floor(point.y / self.display_scale))
+
     def bind_image_mouse(self,event_type,handler):
         def logical_event(event):
             if self.viewport_backed or self.display_scale != 1:
                 event=wx.MouseEvent(event)
-                point=event.GetPosition()+self.image_origin()
-                event.SetPosition(wx.Point(math.floor(point.x/self.display_scale),math.floor(point.y/self.display_scale)))
+                event.SetPosition(self.image_point(event.GetPosition()))
             handler(event)
         self.Bind(event_type,logical_event)
 

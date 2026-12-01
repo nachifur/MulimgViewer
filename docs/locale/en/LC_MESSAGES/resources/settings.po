@@ -502,3 +502,24 @@ msgstr "Load"
 
 msgid "Reset"
 msgstr "Reset"
+
+
+msgid "拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。"
+msgstr "Drag the divider to resize the sidebar and double-click to restore automatic width. From the main window, `Alt+Shift+←/→` widens or narrows it and `Alt+Shift+Home` restores automatic width. Existing custom shortcuts take precedence. Sidebar width and the expanded settings groups are saved automatically."
+
+msgid "在 **Configuration** 中，**Preferences** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
+msgstr "Under **Configuration**, use **Preferences** to edit shortcuts and EXIF display fields. Use **Import / Export** to load or export a JSON configuration and move settings between desktop and browser. The app prompts before replacing an existing file."
+
+
+msgid "**Display scale / Zoom scale** 填水平、垂直比例。**Image size / Zoom size** 填宽、高像素，`-1,-1` 表示自动。勾选 **Match image ratio** 后，放大框与放大图按原图宽高比计算。**Follow system scale** 默认关闭。勾选后按 Refresh，画布和控件间距会跟随缩放。网页的物理显示大小也受浏览器页面缩放影响。导出比例在 **Save Settings** 单独设置。"
+msgstr "**Display scale / Zoom scale** take horizontal and vertical factors. **Image size / Zoom size** take width and height in pixels, with `-1,-1` for automatic sizing. **Match image ratio** uses the original aspect ratio for the magnifier box and output. **Follow system scale** defaults to off. Enable it and click Refresh to scale the canvas and control spacing. Browser page zoom also affects the physical display size. Set export scales separately in **Save Settings**."
+
+
+msgid "**网页端怎么调整窗口。** 勾选 **Fit window to image** 后刷新。独立窗口会尝试按图像大小调整窗口。普通标签页只调整网页里的布局。"
+msgstr "**Resizing the browser window.** Turn on **Fit window to image** and refresh. An independent window attempts to fit the image. A regular tab adjusts the layout inside the page."
+
+msgid "选 **Image Darkening**，勾选 **Selected** 和 **Show original panel**。把 **Algorithms** 设为 `2,1` 后刷新，就能上下对比原图和变暗结果。**All algorithms** 只显示网格放得下的算法。要添加算法，在 **Add function (Enter)** 输入包含 `main.py` 的文件夹路径，再按回车。**Remove** 移除选中的算法。见[开发指南](../dev/dev.md)。"
+msgstr "Select **Image Darkening** and enable **Selected** and **Show original panel**. Set **Algorithms** to `2,1` and refresh to compare the original above the darkened result. **All algorithms** shows as many algorithms as fit in the grid. To add one, enter the path of a folder containing `main.py` in **Add function (Enter)** and press Enter. **Remove** removes the selected algorithm. See the [Developer guide](../dev/dev.md)."
+
+msgid "间隔、缓存帧数和缓存倍数填好后，按回车或离开输入框即可生效。缓存数值填错时，程序保留上一个有效值。修改跳过帧数、缓存格式或布局后，仍需刷新。"
+msgstr "Press Enter or leave the field to apply the interval, cache frames or cache multiplier. An invalid cache value leaves the last valid value in use. Refresh after changing skip frames, cache format or layout."

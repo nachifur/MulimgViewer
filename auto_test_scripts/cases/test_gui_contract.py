@@ -32,7 +32,7 @@ class GuiContractTests(unittest.TestCase):
 
     def test_frontend_adapters_access_session_instead_of_model_internals(self):
         internals = {'backend', 'cfg', 'manager', 'video_pipeline', 'image_pipeline',
-                     'export_control', 'save_pool', 'processing'}
+                     'export_control', 'save_pool', 'processing', 'closed', 'exif', 'options', 'frame'}
         for directory in (GUI, GUI.parent / 'browser'):
             for path in directory.glob('*.py'):
                 tree = ast.parse(path.read_text(encoding='utf-8-sig'))

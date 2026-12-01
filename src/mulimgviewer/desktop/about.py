@@ -14,6 +14,10 @@ class About(AboutGui):
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
         bind_window(self)
 
+    def show_available_update(self, version):
+        self._version_info = self._version_info[0], True, version
+        self._refresh_language()
+
     def _refresh_language(self):
         version, update, new_version = self._version_info
         self.about_txt.Clear()

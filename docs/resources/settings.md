@@ -2,6 +2,8 @@
 
 从工具栏选择输入模式，点击文件夹图标打开来源。右侧分组可点击标题展开；用 **Expand all / Collapse all** 展开或收起全部。设置较多时可滚动右栏，或拖动与图像区之间的分隔条。下面的截图均为运行中的完整主窗口。
 
+拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。
+
 先设置同一组相关参数，再按 **Ctrl+R** 一次应用布局、算法和缓存编辑。**Power mode** 切换运行预算；工具栏保存按钮使用点击时的导出设置。截图均已勾选 **Layout & Display → Fit window to image** 和 **Title**，并启用 **Titles → Auto title**；刷新后窗口会按画布调整。要跟做示例，先打开[使用指南](usage.md)中对应的输入目录。
 
 <a name="readme-input-playback"></a>
@@ -26,6 +28,8 @@
 - **Cache frames** 是当前页附近优先准备的半径，**Cache multiplier** 扩展外层半径，两项均填至少为 1 的整数。例如 `2` 和 `3` 对应内层 2 页、外层 6 页；靠近首尾时仅缓存有效页。
 - **Cache format** 选 `jpg` 可减少磁盘占用，`png` 可避免缓存阶段的 JPG 损失，`auto` 按导出格式和比例选择。勾 **Use saved JPG quality** 时沿用导出质量，取消后可单独调节 **Cache JPG quality**。
 
+间隔、缓存帧数和缓存倍数填好后，按回车或离开输入框即可生效。缓存数值填错时，程序保留上一个有效值。修改跳过帧数、缓存格式或布局后，仍需刷新。
+
 <a name="readme-layout-display"></a>
 
 ## Layout & Display｜画布怎么排
@@ -33,6 +37,8 @@
 ![Layout & Display 展示视频示例的行列、间距与显示比例](../media/layout-window.png)
 
 **Rows, cols** 先填行、再填列；右侧 **Vertical** 改为按列填充。**Size mode** 可选 resize、crop、fill；**Zoom interpolation** 控制放大区的插值方式。**Fit window to image** 在刷新时按画布调整窗口。
+
+**网页端怎么调整窗口。** 勾选 **Fit window to image** 后刷新。独立窗口会尝试按图像大小调整窗口。普通标签页只调整网页里的布局。
 
 | 网格 | 管什么 | 示例 |
 | --- | --- | --- |
@@ -44,7 +50,7 @@
 
 **Gaps (X,Y for each level)** 按上表顺序给五对水平、垂直间距。**Image / Magnifier / Title** 决定哪些内容出现；单张输入已包含多个小图时可用 **Split image into units**，共用标题时选 **Shared title**。
 
-**Display scale / Zoom scale** 填水平、垂直比例；**Image size / Zoom size** 填宽、高像素。`-1,-1` 在尺寸框中表示自动。勾选 **Match image ratio**，放大框和放大图会匹配原图宽高比。**Follow system scale** 同时控制画布缩放及工具栏、设置栏的布局间距。例如系统缩放为 200% 时，勾选会将画布放大两倍，取消则按画布像素显示。修改后点击刷新。导出比例在 Save Settings 单独设置。
+**Display scale / Zoom scale** 填水平、垂直比例。**Image size / Zoom size** 填宽、高像素，`-1,-1` 表示自动。勾选 **Match image ratio** 后，放大框与放大图按原图宽高比计算。**Follow system scale** 默认关闭。勾选后按 Refresh，画布和控件间距会跟随缩放。网页的物理显示大小也受浏览器页面缩放影响。导出比例在 **Save Settings** 单独设置。
 
 <a name="readme-custom-functions"></a>
 
@@ -52,7 +58,7 @@
 
 ![选中 Image Darkening，保留原图面板](../media/custom-window.png)
 
-在下拉框选 **Image Darkening**，勾 **Selected** 和 **Show original panel**，将 **Layout & Display → Algorithms** 设为 `2,1` 后刷新。上排显示原图，下排显示同一输入变暗后的结果。要比较更多算法，改选 **All algorithms**，并给网格留足位置；超出容量的算法不会进入这次处理。**Add function (Enter)** 输入名称后回车，**Remove** 移除选中的算法。编写算法见[开发指南](../dev/dev.md)。
+选 **Image Darkening**，勾选 **Selected** 和 **Show original panel**。把 **Algorithms** 设为 `2,1` 后刷新，就能上下对比原图和变暗结果。**All algorithms** 只显示网格放得下的算法。要添加算法，在 **Add function (Enter)** 输入包含 `main.py` 的文件夹路径，再按回车。**Remove** 移除选中的算法。见[开发指南](../dev/dev.md)。
 
 ## Magnifier & Boxes｜框与放大区
 
@@ -95,5 +101,7 @@
 | Save | 布局、缓存和导出参数调好后，手动保存一套可复用的设置，也会记录分组折叠状态与右栏宽度。 |
 | Load | 尝试其他参数后，找回手动保存的那套设置。 |
 | Reset | 恢复默认参数、分组折叠状态和自动栏宽。手动保存的快照仍可用 Load 取回。 |
+
+在 **Configuration** 中，**Preferences** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。
 
 正常关闭后再启动会恢复上次使用状态。这里的 **Save** 保存配置；工具栏上的磁盘图标导出图像。

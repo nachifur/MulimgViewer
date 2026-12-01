@@ -269,7 +269,8 @@ class IndexWindowTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory()
         self.jumps=[]
         self.catalog=TimelineTests().model()
-        self.window=IndexTable(None,self.catalog,on_jump=self.jumps.append,show=False)
+        self.output_directory = ''
+        self.window=IndexTable(None,self.catalog,lambda: self.output_directory,on_jump=self.jumps.append,show=False)
         self.window._choose_view(0);self.window.change_view(None)
 
     def tearDown(self):
@@ -539,6 +540,18 @@ class IndexWindowTests(unittest.TestCase):
         self.assertEqual(self.window.index_table.GetSize().height,table+20)
         self.assertEqual(self.window.path_details.GetValue(),text)
         self.assertGreaterEqual(splitter.GetMinimumPaneSize(),80)
+
+    def test_export_dialog_reads_the_latest_output_directory(self):
+        import wx
+        from unittest.mock import patch
+
+        target = Path(self.temp.name) / 'new output'
+        target.mkdir()
+        self.output_directory = str(target)
+        with patch.object(wx, 'FileDialog') as dialog:
+            dialog.return_value.__enter__.return_value.ShowModal.return_value = wx.ID_CANCEL
+            self.window.export_index(None)
+        self.assertEqual(dialog.call_args.kwargs['defaultDir'], str(target))
 
     def test_export_dialog_keeps_a_workbook_created_after_choosing_a_new_path(self):
         from unittest.mock import patch

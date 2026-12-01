@@ -73,6 +73,8 @@ body.system-scale .form-grid,body.system-scale .form-stack{gap:calc(.32rem * var
 body.system-scale :is(nav,aside) :is(button,select,input:not([type=checkbox],[type=range])){padding-block:calc(.35rem * var(--layout-scale))}
 body.system-scale .form-row{gap:calc(.3rem * var(--layout-scale))}
 body.system-scale aside summary{padding-block:calc(.4rem * var(--layout-scale))}
+#viewerMessageBody{white-space:pre-line;overflow-wrap:anywhere}
+#viewerMessage .actions{justify-content:flex-end}
 #powerTip{position:fixed;z-index:6;pointer-events:none;white-space:pre-line;max-width:min(34rem,95vw);padding:.45rem .65rem;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:4px;font-size:.85rem;box-shadow:0 2px 8px #0002}
 </style>
 </head>
@@ -108,9 +110,9 @@ body.system-scale aside summary{padding-block:calc(.4rem * var(--layout-scale))}
 <input id="page" aria-label="Page" type="text" inputmode="numeric" value="1"><input id="slider" aria-label="Page" type="range" min="1" max="1" value="1"><span id="total">1</span>
 <button id="zoomTool" title="Magnifier" aria-label="Magnifier" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-zoom"></use></svg></button><button id="rotateTool" title="Rotate" aria-label="Rotate" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-rotate"></use></svg></button><button id="flipTool" title="Flip" aria-label="Flip" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-flip"></use></svg></button>
 </nav>
-<main><section id="stage"><p id="empty" title="Open an image or video input to begin.">Image show area</p><div id="frame"><img id="canvas" draggable="false" alt="Image show area" hidden><div id="tileLayer" role="img" aria-label="Image show area" hidden></div><div id="outline" hidden></div></div></section>
+<main><section id="stage" tabindex="0" aria-haspopup="dialog" aria-label="Image show area"><p id="empty" title="Open an image or video input to begin.">Image show area</p><div id="frame"><img id="canvas" draggable="false" alt="Image show area" hidden><div id="tileLayer" role="img" aria-label="Image show area" hidden></div><div id="outline" hidden></div></div></section>
 <div id="sidebarSash" role="separator" aria-orientation="vertical" aria-controls="settingsSidebar" tabindex="0"></div>
-<aside id="settingsSidebar"><div class="actions"><button id="expand" title="Expand all settings groups.">Expand all</button><button id="collapse" title="Collapse all settings groups.">Collapse all</button></div><small title="Edit several display settings, then apply them together. Power mode remains live; saving uses click-time settings.">Refresh to apply settings (Ctrl + R)</small><div id="fields"></div></aside></main>
+<aside id="settingsSidebar"><div class="actions"><button id="expand" title="Expand all settings groups.">Expand all</button><button id="collapse" title="Collapse all settings groups.">Collapse all</button></div><small id="settingsApplyHint" title="Edit several display settings, then apply them together. Power mode remains live; saving uses click-time settings.">Refresh to apply settings (Ctrl + R)</small><div id="fields"></div></aside></main>
 <footer><span id="mode"></span><span id="pageStatus"></span><span role="status"><span id="status"></span><span id="error" role="alert"></span></span><span id="saveProgress" aria-live="polite"></span></footer>
 <dialog id="picker" aria-labelledby="pickerTitle"><h2 id="pickerTitle" tabindex="-1"></h2>
 <div class="addressRow"><button id="up" aria-label="Parent folder" title="Parent folder">↑</button><label for="directory">Path</label><input id="directory" spellcheck="false" autocomplete="off"><button id="go">Go to path</button></div>
@@ -146,13 +148,21 @@ body.system-scale aside summary{padding-block:calc(.4rem * var(--layout-scale))}
 </dialog>
 <dialog id="sources"><form method="dialog"><h2>Parallel sources</h2><p id="pathHint"></p><button type="button" id="browse">Add sources...</button> <button type="button" id="removeLast">Remove last</button> <button type="button" id="removeAll">Clear all</button><textarea rows="4" id="paths" aria-label="Local paths"></textarea><span id="sourceCount"></span><p id="sourceError" role="alert"></p>
 <button type="button" id="load">Apply and return</button> <button>Cancel</button></form></dialog>
+<dialog id="viewerMessage" aria-labelledby="viewerMessageTitle" aria-describedby="viewerMessageBody">
+ <h2 id="viewerMessageTitle"></h2>
+ <p id="viewerMessageBody"></p>
+ <form method="dialog" class="actions">
+  <button id="viewerMessageDismiss" value="cancel" autofocus></button>
+  <button id="viewerMessageConfirm" value="confirm"></button>
+ </form>
+</dialog>
 <div id="powerTip" role="tooltip" hidden></div>
 <script>
 'use strict';
 const el=id=>document.getElementById(id), headers={'X-Viewer':'1','X-Viewer-Tab':crypto.randomUUID()};
 let messages={},initial={},prefs={},currentLanguage="en",pageCount=0;
 let revision=0,url=null,playing=false,fields=[],inputs=new Map(),defaults={};
-let editorNavigationKeys=[],viewportSteps=null, staticMenuShortcuts={}, indexProbeSettings=null, indexCopyError='', saveControlConditions={};
+let viewportSteps=null, staticMenuShortcuts={}, indexProbeSettings=null, indexCopyError='', saveControlConditions={};
 let pageEdited=false,pageEditVersion=0,failedRevision=0,displayedInputRevision=0;
 let controlCommands=Promise.resolve(),pageCommandsPending=0,queuedSliderSeek=null;
 function queueControlCommand(operation){
@@ -170,16 +180,20 @@ async function command(action,data={}){
   const pageVersion=++pageEditVersion;
   return queuePageCommand(()=>sendCommand(action,data,pageVersion));
  }
- if(['input-mode','video-mode','power-mode','cache-settings','interval','play','pause',
+ if(['input-mode','video-mode','power-mode','cache-settings','interval','play','pause','cancel-input',
     'box-selection','staged-view-setting','canvas-press','canvas-drag','clear','delete-box','nudge-box',
     'move-box','create-box','delete-context-box','clear-context-boxes','recolour-box','inject'].includes(action)){
   return queueControlCommand(()=>sendCommand(action,data));
  }
  if(['open','open-parallel-list','refresh','zoom-display'].includes(action)){
   queuedSliderSeek=null;
-  const priorControls=controlCommands;
+  const priorControls=controlCommands, submittedInterval=intervalEditVersion;
   await flushDraft();
   await priorControls;
+  const opening=action==='open'||action==='open-parallel-list';
+  const result=await sendCommand(action,opening?{...data,input_feedback:true}:data);
+  if(opening)presentInterval(result,submittedInterval);
+  return result;
  }
  return sendCommand(action,data);
 }
@@ -209,6 +223,8 @@ async function run(fn,target='error',clear=true){
  }
 }
 let manualInterval='1',intervalEdited=false,intervalEditVersion=0;
+const cacheEditVersions={cache_frames:0,cache_multiplier:0};
+let cacheErrorTemplates={};
 async function submitInterval(action){
  if(action==='interval'&&!intervalEdited){
   wakePlaybackStatus();
@@ -216,6 +232,9 @@ async function submitInterval(action){
  }
  const version=intervalEditVersion;
  const result=await command(action,intervalEdited?{interval:manualInterval}:{});
+ presentInterval(result,version);
+}
+function presentInterval(result,version){
  if(intervalEditVersion===version&&result?.manual_interval){
   intervalEdited=false;
   manualInterval=result.manual_interval;
@@ -228,7 +247,9 @@ function values(){
  }result.interval=manualInterval;return result;
 }
 function setValues(options){if('interval' in options){manualInterval=options.interval;intervalEdited=false;++intervalEditVersion}for(const [name,{input,original}] of inputs){
- if(!(name in options))continue;const v=options[name];if(typeof original==='boolean')input.checked=v;
+ if(!(name in options))continue;const v=options[name];
+ if(name in cacheEditVersions){++cacheEditVersions[name];presentCacheField(name,null)}
+ if(typeof original==='boolean')input.checked=v;
  else if(Array.isArray(original)){
   input.value='#'+v.slice(0,3).map(c=>c.toString(16).padStart(2,'0')).join('');
   input.dataset.alpha=String(v[3]??255);
@@ -300,7 +321,7 @@ function formControl(node, fieldMap){
   else input.type=kind==='checkbox'?'checkbox':kind==='colour'?'color':'text';
   if(name!=='choice_input_mode')input.id=name;
   input.title=entry.hint;input.setAttribute('aria-label',label||entry.label);
-  inputs.set(name,{input,original:entry.value});initial[name]=entry.value;defaults[name]=entry.default;
+  inputs.set(name,{input,original:entry.value,hint:entry.hint});initial[name]=entry.value;defaults[name]=entry.default;
   if(kind==='checkbox'&&label){
    const wrap=document.createElement('label');
    if(name==='title_down_up'){
@@ -332,7 +353,8 @@ async function init(){
  const [schema,layout]=await Promise.all(responses.map(r=>r.json()));
  viewportSteps=layout.viewport_steps;
  staticMenuShortcuts=layout.menu_shortcuts;
- editorNavigationKeys=layout.editor_navigation_keys;
+ sidebarKeyboardStep=layout.sidebar_keyboard_step;
+ sidebarResize=layout.sidebar_resize;
  indexProbeSettings=layout.index_probe;
  indexCopyError=layout.index_copy_error;
  saveControlConditions=layout.save_control_conditions;
@@ -375,11 +397,11 @@ async function init(){
  el('import_config_button').onclick=()=>showPicker('configuration-import');
  el('export_config_button').onclick=()=>{
   el('saveName').value='mulimgviewer-settings.json';
-  showPicker('configuration-export');
+  showPicker('configuration-export',values().output_directory.trim());
  };
  const manual=document.createElement('a');manual.id='manual';manual.textContent='Manual';manual.target='_blank';manual.rel='noopener';extras.append(manual);
  for(const [id,fn] of Object.entries(configActions))el(id).onclick=fn;
- el('out_path_button').onclick=()=>showPicker('output');
+ el('out_path_button').onclick=()=>showPicker('output',values().output_directory.trim());
  el('output_directory').onchange=()=>run(()=>setOutputDirectory(el('output_directory').value));
  el('output_directory').onkeydown=event=>{
   if(event.key==='Enter'){event.preventDefault();run(()=>setOutputDirectory(event.target.value))}
@@ -392,13 +414,15 @@ async function init(){
   const result=await plugins({action:'add',path});
   if(result && e.target.value.trim()===path)e.target.value='';
  };
- el('delfunc').onclick=()=>{
+ el('delfunc').onclick=()=>run(async()=>{
   const name=el('customfunc_choice').selectedOptions[0]?.text;
-  if(!name){alert(uiText('Please select an algorithm to remove first!'));return}
-  if(confirm(formatIndexText("Are you sure you want to remove algorithm '{selected_algorithm}'?",{selected_algorithm:name}))){
-   plugins({action:'remove',name});
+  if(!name){
+   await showViewerMessage('No Algorithm Selected',uiText('Please select an algorithm to remove first!'));
+   return;
   }
- };
+  const question=formatIndexText("Are you sure you want to remove algorithm '{selected_algorithm}'?",{selected_algorithm:name});
+  if(await showViewerMessage('Confirm Removal',question,'Remove'))await plugins({action:'remove',name});
+ });
  for(const [id,{group,uncheck}] of Object.entries(layout.staged_view_controls)){
   el(id).addEventListener('change',()=>{
    if(uncheck&&el(id).checked)el(uncheck).checked=false;
@@ -413,8 +437,9 @@ async function init(){
  interval.onkeydown=event=>{
   if(event.key==='Enter'){event.preventDefault();run(()=>submitInterval('interval'))}
  };
- for(const id of ['cache_frames','cache_multiplier']){
+ for(const id of Object.keys(cacheEditVersions)){
   const field=el(id);
+  field.addEventListener('input',()=>{++cacheEditVersions[id]});
   let committingOnEnter=false;
   field.onchange=()=>{
    if(!committingOnEnter)run(submitCacheSettings);
@@ -438,6 +463,15 @@ async function init(){
   tipWatch=null;
   tip.hidden=true;
  }
+ function positionTip(){
+  const rect=power.getBoundingClientRect(),sidebar=el('settingsSidebar').getBoundingClientRect();
+  if(!rect.width||!rect.height||rect.bottom<=sidebar.top||rect.top>=sidebar.bottom){
+   hideTip();
+   return;
+  }
+  tip.style.left=Math.max(0,Math.min(rect.left,innerWidth-tip.offsetWidth-4))+'px';
+  tip.style.top=(rect.bottom+tip.offsetHeight+4<=innerHeight?rect.bottom+4:Math.max(0,rect.top-tip.offsetHeight-4))+'px';
+ }
  async function watchTip(signal){
   let sequence=-1;
   while(!signal.aborted){
@@ -448,9 +482,7 @@ async function init(){
    sequence=update.sequence;
    if(tip.textContent!==update.text)tip.textContent=update.text;
    tip.hidden=false;
-   const rect=power.getBoundingClientRect();
-   tip.style.left=Math.max(0,Math.min(rect.left,innerWidth-tip.offsetWidth-4))+'px';
-   tip.style.top=(rect.bottom+tip.offsetHeight+4<=innerHeight?rect.bottom+4:Math.max(0,rect.top-tip.offsetHeight-4))+'px';
+   positionTip();
   }
  }
  function showTip(){
@@ -465,6 +497,8 @@ async function init(){
  power.onkeydown=e=>{if(e.key==='Escape')hideTip()};
  document.addEventListener('visibilitychange',hideTip);
  window.addEventListener('resize',hideTip);
+ el('settingsSidebar').addEventListener('scroll',()=>{if(!tip.hidden)positionTip()},{passive:true});
+ new ResizeObserver(()=>{if(!tip.hidden)positionTip()}).observe(power);
  el('select_img_box').onchange=()=>run(()=>command('box-selection',{enabled:el('select_img_box').checked}));
  el('colourPicker_draw').onchange=()=>run(()=>command('recolour-box',{
   colour:values().colourPicker_draw,select_box:el('select_img_box').checked
@@ -505,11 +539,15 @@ function menuAction(id){
  if(action)run(()=>command(action,action==='delete-box'?{select_box:el('select_img_box').checked}:{}));
 }
 let announcedUpdate=null;
-function showAbout(version=null){
+function presentUpdateNotice(){
+ const version=announcedUpdate;
  const notice=el('updateNotice'),releases=el('releasesLink');
  notice.hidden=!version;
  notice.textContent=version?formatIndexText('New version available: {version}',{version}):'';
  if(releases)releases.textContent=uiText(version?'Get new version':'Releases');
+}
+function showAbout(){
+ presentUpdateNotice();
  const dialog=el('about');
  if(!dialog.open)dialog.show();
  el('aboutClose').focus();
@@ -526,11 +564,16 @@ async function request(path,data){
  return response.json();
 }
 const originals=new WeakMap();
-const toolbarAttributes=Array.from(document.querySelectorAll('nav [aria-label],nav [title],aside [title],#canvas,#tileLayer')).flatMap(node=>
+const toolbarAttributes=Array.from(document.querySelectorAll('nav [aria-label],nav [title],aside [title],#stage,#canvas,#tileLayer')).flatMap(node=>
  ['aria-label','title','alt'].filter(name=>node.hasAttribute(name)&&!(node.id==='save'&&name==='title')
   &&!(node.id==='play'&&name==='aria-label')).map(name=>[node,name,node.getAttribute(name)]));
+function presentShortcutHelp(hints){
+ for(const id of ['previous','next','apply','play'])el(id).title=hints[id];
+ el('settingsApplyHint').textContent=hints.settingsApplyHint;
+}
 async function applyPreferences(data,{restoreLayout=false}={}){
  prefs=await request('/preferences',data);
+ presentShortcutHelp(prefs.shortcut_help);
  if(restoreLayout){
   restoreSections(prefs.settings_sections);
   setSidebarWidth(prefs.sidebar_width??null);
@@ -556,6 +599,7 @@ async function applyLanguage(code){
  if(code)await flushDraft();
  const info=await request('/language',code?{code}:{});messages=info.messages;document.documentElement.lang=info.code.replace('_','-');el('manual').href=info.manual;
  currentLanguage=info.code;
+ cacheErrorTemplates=info.cache_error_templates;
  canvasMenuLabels=info.canvas_menu;
  imageMenu.setAttribute('aria-label',canvasMenuLabels.image);
  for(const button of imageMenu.querySelectorAll('[data-canvas-menu]')){
@@ -567,7 +611,7 @@ async function applyLanguage(code){
  el('empty').title=uiText('Open an image or video input to begin.');
  const sashLabel=uiText('Drag to resize settings; double-click to restore automatic width.');
  el('sidebarSash').setAttribute('aria-label',sashLabel);
- el('sidebarSash').title=sashLabel;
+ el('sidebarSash').title=sashLabel+'\n'+sidebarResize.hint;
  if(!el('languageChoices').childElementCount){
   for(const [key,label] of Object.entries(info.languages)){
    const item=document.createElement('label'),radio=document.createElement('input');
@@ -587,6 +631,9 @@ async function applyLanguage(code){
  el('pathHint').title=uiText('Ctrl+Enter applies. Esc cancels.');
  el('load').title=uiText('Apply the list and return (Ctrl+Enter).');
  el('indexSearch').placeholder=uiText('Name, path, page:12 or id:25');
+ presentUpdateNotice();
+ presentShortcutHelp(info.shortcut_help);
+ for(const id of Object.keys(cacheEditVersions))presentCacheField(id,el(id).dataset.invalidCacheEffective??null);
  if(indexRows&&indexDialog.open){
   await run(async()=>{await catalog(false,null,true);if(indexMatches.length)showIndexMatch()},'indexStatus');
  }
@@ -609,6 +656,41 @@ function pickerKind(){
  return folderInput()?'folder':'video';
 }
 function uiText(key){return messages[key]||key}
+let viewerMessageDone=null;
+function showViewerMessage(title,message,action=null){
+ if(viewerMessageDone)return Promise.resolve(false);
+ const dialog=el('viewerMessage'),confirmButton=el('viewerMessageConfirm');
+ el('viewerMessageTitle').textContent=uiText(title);
+ el('viewerMessageBody').textContent=message;
+ el('viewerMessageDismiss').textContent=uiText(action?'Cancel':'Close');
+ confirmButton.textContent=action?uiText(action):'';
+ confirmButton.hidden=!action;
+ const answer=new Promise(resolve=>{viewerMessageDone=resolve});
+ dialog.showModal();
+ return answer;
+}
+function finishViewerMessage(confirmed){
+ const dialog=el('viewerMessage'),done=viewerMessageDone;
+ viewerMessageDone=null;
+ if(dialog.open)dialog.close();
+ done?.(confirmed);
+}
+el('viewerMessage').addEventListener('submit',event=>{
+ event.preventDefault();
+ finishViewerMessage(event.submitter===el('viewerMessageConfirm'));
+});
+el('viewerMessage').addEventListener('keydown',event=>{
+ if(event.key!=='Escape')return;
+ event.preventDefault();
+ event.stopPropagation();
+ finishViewerMessage(false);
+});
+el('viewerMessage').addEventListener('close',event=>{
+ if(!event.currentTarget.open)finishViewerMessage(false);
+});
+function confirmFileReplacement(destination){
+ return showViewerMessage('Export',formatIndexText('Replace existing file {path}?',destination),'Export');
+}
 async function browse(path,append=false){
  const serial=++browseSerial, nextOffset=append?offset+200:0;
  const kind=pickerKind();
@@ -669,18 +751,31 @@ async function choosePath(path){
   if(picker.open&&picker.contains(focus))focus.focus({preventScroll:true});
  }
 }
+async function withPickerFeedback(title,operation){
+ try{return await operation()}
+ catch(error){
+  if(error.name!=='AbortError')await showViewerMessage(title,uiText(error.message));
+  throw error;
+ }
+}
 async function applyPickerChoice(path){
- if(pickerPurpose==='index-export')return saveIndexWorkbook(path);
- if(pickerPurpose==='configuration-export')return exportConfigurationFile(path);
+ if(pickerPurpose==='index-export')return withPickerFeedback('Export index',()=>saveIndexWorkbook(path));
+ if(pickerPurpose==='configuration-export'){
+  return withPickerFeedback('Export configuration file',()=>exportConfigurationFile(path));
+ }
  if(pickerPurpose==='configuration-import'){
-  await loadConfig('import-file',path);
+  await withPickerFeedback('Import configuration file',()=>loadConfig('import-file',path));
   el('picker').close();
   return;
  }
  if(pickerPurpose==='export'){
    const {started,retry}=await command('export-directory',{ticket:pendingExport,directory:path});
    const state=await readExportStatus();
-   if(retry)throw Error(state?.text||uiText('Choose output dir'));
+   if(retry){
+    const message=state?.text||uiText('Choose output dir');
+    await showViewerMessage('Choose output dir',message);
+    throw Error(message);
+   }
    pendingExport=null;
    if(started){
     el('output_directory').value=path;
@@ -732,7 +827,15 @@ function showPicker(purpose,initialPath='',inputMode=el('inputMode').selectedInd
  ++browseSerial;listing=null;
  el('directory').value=path;
  el('pickerStatus').textContent='';el('picker').showModal();
- run(()=>browse(path),'pickerStatus');
+ const firstRequest=browseSerial+1;
+ run(async()=>{
+  try{await browse(path)}
+  catch(error){
+   if(!el('picker').open||firstRequest!==browseSerial)return;
+   if(!['output','configuration-export','index-export'].includes(purpose)||!path)throw error;
+   await browse('');
+  }
+ },'pickerStatus');
  return true;
 }
 function sourceLines(){return el('paths').value.split(/\r?\n/).map(p=>p.trim().replace(/^(["'])(.*)\1$/, '$2')).filter(Boolean)}
@@ -748,7 +851,7 @@ function countSources(){
  for(const id of ['load','removeLast','removeAll'])el(id).disabled=count===0;
 }
 el('paths').oninput=countSources;
-let applyingSources=false, manualVideo=false, manualAccepted=false, sourceEditorRequest=0;
+let applyingSources=false, manualVideo=false, sourceEditorRequest=0;
 async function openSources(mode=el('inputMode').selectedIndex){
  const serial=++sourceEditorRequest;
  if(mode===2){
@@ -759,7 +862,6 @@ async function openSources(mode=el('inputMode').selectedIndex){
   const {paths}=await command('manual-sources',{video});
   if(serial!==sourceEditorRequest||el('sources').open||values().video_mode!==video)return;
   manualVideo=video;
-  manualAccepted=false;
   el('paths').value=paths.join('\n');countSources();el('sourceError').textContent='';el('sources').showModal();
  }else showPicker('open','',mode);
 }
@@ -858,17 +960,27 @@ el('prefOK').onclick=()=>run(async()=>{
  for(const input of el('prefFields').querySelectorAll('input')){
   data[input.dataset.section][input.dataset.key]=input.type==='checkbox'?input.checked:input.value.trim().toUpperCase();
  }
- const button=el('prefOK');
- button.disabled=true;
+ const button=el('prefOK'),close=el('prefClose'),fields=el('prefFields');
+ button.disabled=close.disabled=fields.inert=true;
  try{await applyPreferences(data);el('preferences').close()}
- finally{button.disabled=false}
+ finally{button.disabled=close.disabled=fields.inert=false}
 },'prefError');
 el('prefClose').onclick=()=>el('preferences').close();
-async function plugins(data){
+el('preferences').addEventListener('cancel',event=>{
+ if(el('prefOK').disabled)event.preventDefault();
+});
+function plugins(data){
+ return withConfigurationControls(()=>changeAlgorithms(data));
+}
+async function changeAlgorithms(data){
  const adding=data.action==='add';
  let result;
- try{result=await request('/algorithms',data)}catch(error){
-  alert(formatIndexText(adding?'Failed to add algorithm: {exc}':'Failed to remove algorithm: {exc}',{exc:uiText(error.message)}));
+ try{
+  await Promise.all([flushDraft(),controlCommands]);
+  result=await request('/algorithms',data);
+ }catch(error){
+  await showViewerMessage(adding?'Add Failed':'Remove Failed',
+   formatIndexText(adding?'Failed to add algorithm: {exc}':'Failed to remove algorithm: {exc}',{exc:uiText(error.message)}));
   return null;
  }
  const select=el('customfunc_choice');
@@ -876,14 +988,22 @@ async function plugins(data){
  select.selectedIndex=result.selection;
  scheduleDraft();
  wakePlaybackStatus();
- if(adding)alert(formatIndexText("Algorithm '{algorithm_name}' added successfully!",{algorithm_name:result.names[result.selection]}));
- else alert(formatIndexText("Algorithm '{selected_algorithm}' removed successfully!",{selected_algorithm:data.name}));
+ const message=adding
+  ? formatIndexText("Algorithm '{algorithm_name}' added successfully!",{algorithm_name:result.names[result.selection]})
+  : formatIndexText("Algorithm '{selected_algorithm}' removed successfully!",{selected_algorithm:data.name});
+ await showViewerMessage(adding?'Add Success':'Remove Success',message);
  return result;
 }
-el('sources').addEventListener('cancel',e=>{if(applyingSources)e.preventDefault()});
-el('sources').addEventListener('close',()=>{
- if(!manualAccepted)run(()=>command('cancel-input',{mode:2,video:manualVideo}));
-});
+function cancelManualSources(event){
+ event.preventDefault();
+ const editor=el('sources');
+ if(applyingSources||!editor.open)return;
+ const video=manualVideo;
+ editor.close();
+ run(()=>command('cancel-input',{mode:2,video}));
+}
+el('sources').addEventListener('cancel',cancelManualSources);
+el('sources').addEventListener('submit',cancelManualSources);
 el('sources').addEventListener('keydown',e=>{
  const primary=(e.ctrlKey||e.metaKey)&&!e.altKey;
  if(primary&&!e.shiftKey&&e.key==='Enter'){e.preventDefault();el('load').click()}
@@ -898,7 +1018,6 @@ el('load').onclick=()=>run(async()=>{
   await command('open',{manual_text:el('paths').value,
    settings:{...values(),choice_input_mode:2,video_mode:manualVideo}});
   el('inputMode').selectedIndex=2;
-  manualAccepted=true;
   el('sources').close();
  }finally{editor.inert=false;applyingSources=false}
 },'sourceError');
@@ -942,7 +1061,7 @@ async function refreshCanvas(action, extra={}){
  const submitted=values(),page=el('page').value,pageVersion=pageEditVersion;
  const settings={...submitted},intervalVersion=intervalEditVersion,edited=intervalEdited;
  if(!edited)delete settings.interval;
- const focus=document.activeElement;
+ const focus=document.activeElement,cacheVersions={...cacheEditVersions};
  const result=await command(action,{settings,page,interval_edited:edited,
   magnifier:el('zoomTool').getAttribute('aria-pressed')==='true',...extra});
  if(pageEditVersion===pageVersion && result.page!==null){
@@ -951,46 +1070,54 @@ async function refreshCanvas(action, extra={}){
  }
  const moveFocus=action==='refresh'&&displayVideo&&focus===document.activeElement&&
   el('settingsSidebar').contains(focus)&&JSON.stringify(values())===JSON.stringify(submitted);
- presentPlaybackFeedback(result,submitted,intervalVersion);
+ presentPlaybackFeedback(result,submitted,cacheVersions,intervalVersion);
  if(moveFocus)el('apply').focus();
 }
 async function submitCacheSettings(){
- const submitted=values(),settings={cache_frames:submitted.cache_frames,cache_multiplier:submitted.cache_multiplier};
- presentPlaybackFeedback(await command('cache-settings',{settings}),submitted);
+ const submitted=values(),cacheVersions={...cacheEditVersions};
+ const settings=Object.fromEntries(Object.keys(cacheVersions).map(id=>[id,submitted[id]]));
+ const result=await command('cache-settings',{settings});
+ if(result)presentPlaybackFeedback(result,submitted,cacheVersions);
 }
-function presentPlaybackFeedback(result,submitted,intervalVersion){
+function presentCacheField(id,effective,fallback=''){
+ const {input,hint}=inputs.get(id);
+ const invalid=effective!==null;
+ if(invalid)input.dataset.invalidCacheEffective=String(effective);
+ else delete input.dataset.invalidCacheEffective;
+ const message=invalid?(cacheErrorTemplates[id]?.replace('{effective}',String(effective))??fallback):'';
+ input.setAttribute('aria-invalid',String(invalid));
+ input.setCustomValidity(message);
+ input.title=message||uiText(hint);
+}
+function presentPlaybackFeedback(result,submitted,cacheVersions,intervalVersion){
  const current=values();
  for(const [id,value] of Object.entries(result.values)){
   if(id==='interval'?intervalVersion!==intervalEditVersion:current[id]!==submitted[id])continue;
-  const field=el(id),message=result.errors[id];
-  if(id==='cache_frames'||id==='cache_multiplier'){
-   if(field.dataset.normalTitle===undefined)field.dataset.normalTitle=field.title;
-   field.setAttribute('aria-invalid',String(!!message));
-   field.setCustomValidity(message||'');
-   field.title=message||field.dataset.normalTitle;
-   if(message)continue
+  const field=el(id);
+  if(id in cacheEditVersions){
+   if(cacheVersions[id]!==cacheEditVersions[id])continue;
+   const invalid=result.invalid_fields.includes(id);
+   presentCacheField(id,invalid?value:null,result.errors[id]);
+   if(invalid)continue;
   }
   if(id==='interval'){
    intervalEdited=false;
    manualInterval=value;
-   if(document.activeElement!==field)field.value=result.interval_text;
+   field.value=result.interval_text;
   }else field.value=value;
  }
 }
 let wheelZoom=Promise.resolve(), acceleratedCanvas=false;
 el('frame').addEventListener('wheel',event=>{
  if(drag){event.preventDefault();return}
- if(!(event.ctrlKey||event.metaKey)){
-  const delta=event.deltaX||event.deltaY;
-  if(!delta)return;
-  event.preventDefault();
-  const horizontal=event.shiftKey||event.deltaX!==0;
-  menuAction(horizontal?(delta<0?'menu_left':'menu_right'):(delta<0?'menu_up':'menu_down'));
-  return;
- }
- const delta=event.deltaY||event.deltaX;
+ const horizontal=Math.abs(event.deltaX)>Math.abs(event.deltaY);
+ const delta=horizontal?event.deltaX:event.deltaY;
  if(!delta)return;
  event.preventDefault();
+ if(!(event.ctrlKey||event.metaKey)){
+  menuAction(horizontal||event.shiftKey?(delta<0?'menu_left':'menu_right'):(delta<0?'menu_up':'menu_down'));
+  return;
+ }
  if(surface.dataset.tool!=='magnifier')return;
  const direction=delta<0?1:-1, accelerated=acceleratedCanvas;
  wheelZoom=wheelZoom.then(()=>run(()=>refreshCanvas('zoom-display',{direction,accelerated})));
@@ -999,7 +1126,7 @@ let indexSelection=null,indexContext=null,indexView=2,indexMatches=[],matchPosit
 const indexDialog=el('catalog'),indexHeading=indexDialog.querySelector('.index-heading');
 const indexScroll=el('indexScroll'),indexTable=el('table');
 const indexMaxCachedBatches=8,indexOverscan=8,indexMaxScrollHeight=8_000_000;
-let indexRows=null,indexPaint=0;
+let indexRows=null,indexPaint=0,indexCatalogPending=false,indexExportBusy=false;
 let indexDrag=null,indexWorkspace=null,indexWorkbook=null,indexExportName='',indexProbeTimer,activeIndexSearch=null;
 function closeIndexScope(scope){
  fetch('/index',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
@@ -1010,14 +1137,14 @@ function cancelIndexWork(){
  if(!view)return;
  clearInterval(indexProbeTimer);
  activeIndexSearch=null;
- indexWorkspace=null;indexRows=null;
+ indexWorkspace=null;indexRows=null;indexCatalogPending=false;indexExportBusy=false;
+ clearIndexSelection();
  if(indexWorkbook?.workspace===view){
   indexWorkbook=null;
   if(pickerPurpose==='index-export')el('picker').close();
  }
  view.controller.abort();
  view.ready.then(({scope})=>closeIndexScope(scope),()=>{});
- el('xlsx').disabled=false;
 }
 function closeIndex(){
  indexDialog.close();
@@ -1032,7 +1159,7 @@ async function indexFetch(data){
  if(view.controller.signal.aborted)throw new DOMException('Index closed','AbortError');
  const response=await fetch('/index',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
   body:JSON.stringify({...data,scope}),signal:view.controller.signal});
- if(!response.ok)throw Error(await response.text());
+ if(!response.ok)throw Object.assign(Error(await response.text()||response.statusText),{status:response.status});
  return response;
 }
 indexHeading.onpointerdown=e=>{
@@ -1052,19 +1179,30 @@ function formatIndexText(key,values){
  return Object.entries(values).reduce((text,[name,value])=>text.replace('{'+name+'}',()=>String(value)),uiText(key));
 }
 function updateMatchButtons(){
- el('prevMatch').disabled=matchPosition===0;
- el('nextMatch').disabled=matchPosition+1>=indexMatches.length;
+ el('prevMatch').disabled=indexCatalogPending||matchPosition===0;
+ el('nextMatch').disabled=indexCatalogPending||matchPosition+1>=indexMatches.length;
+}
+function updateIndexActions(){
+ indexTable.inert=indexCatalogPending;
+ indexTable.setAttribute('aria-busy',String(indexCatalogPending));
+ el('jump').disabled=indexCatalogPending||!indexSelection;
+ el('copySource').disabled=indexCatalogPending||!indexSelection?.row.source;
+ el('copyFrame').disabled=indexCatalogPending||!indexSelection?.row.frame;
+ el('indexFind').disabled=indexCatalogPending;
+ el('offset').disabled=indexCatalogPending;
+ el('xlsx').disabled=indexCatalogPending||indexExportBusy||!indexContext;
+ updateMatchButtons();
 }
 function clearIndexSelection(){
- indexSelection=null;indexTable.removeAttribute('aria-activedescendant');el('pathDetails').value='';el('jump').disabled=true;
- el('copySource').disabled=true;el('copyFrame').disabled=true;
+ indexSelection=null;indexTable.removeAttribute('aria-activedescendant');el('pathDetails').value='';
+ updateIndexActions();
 }
 function selectIndexRow(tr,row,index,view,context){
  indexTable.querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false');
  tr.setAttribute('aria-selected','true');indexTable.setAttribute('aria-activedescendant',tr.id);
- indexSelection={index,view,row,context};el('jump').disabled=false;
+ indexSelection={index,view,row,context};
  el('pathDetails').value=row.details;
- el('copySource').disabled=!row.source;el('copyFrame').disabled=!row.frame;
+ updateIndexActions();
 }
 el('pathDetails').addEventListener('blur',()=>{
  const details=el('pathDetails');
@@ -1079,11 +1217,11 @@ for(const [button,key] of [['copySource','source'],['copyFrame','frame']]){
   const value=indexSelection?.row[key],workspace=indexWorkspace;
   if(!value)return;
   try{await navigator.clipboard.writeText(value)}
-  catch(error){if(workspace===indexWorkspace)el('indexStatus').textContent=uiText(indexCopyError)}
+  catch(error){if(workspace===indexWorkspace&&!indexCatalogPending&&indexSelection?.row[key]===value)el('indexStatus').textContent=uiText(indexCopyError)}
  };
 }
 function pickIndexWorkbook(){
- if(!indexWorkspace||indexContext===null||!indexExportName)return;
+ if(indexCatalogPending||!indexWorkspace||indexContext===null||!indexExportName)return;
  indexWorkbook={workspace:indexWorkspace,context:indexContext,view:indexView,busy:false};
  el('saveName').value=indexExportName;
  showPicker('index-export',values().output_directory);
@@ -1100,21 +1238,24 @@ async function saveIndexWorkbook(directory){
  try{
   destination=await (await indexFetch({...target,preview_workbook:true})).json();
   if(job!==indexWorkbook)return;
-  if(destination.exists&&!confirm(formatIndexText('Replace existing file {path}?',destination)))return;
+  if(destination.exists&&!await confirmFileReplacement(destination))return;
+  if(job!==indexWorkbook)return;
  }finally{job.busy=false;button.disabled=false}
  indexWorkbook=null;el('picker').close();
  await submitIndexWorkbook(target,destination.exists);
 }
 async function submitIndexWorkbook(target=null,overwrite=false){
- const button=el('xlsx'),workspace=indexWorkspace;
- button.disabled=true;
+ const workspace=indexWorkspace;
+ indexExportBusy=true;updateIndexActions();
  el('indexStatus').textContent=uiText('Exporting index...');
  try{
   const data=target?{...target,save_workbook:true,overwrite}:{automatic_export:true,context:indexContext};
   let result=await (await indexFetch(data)).json();
   if(workspace!==indexWorkspace)return;
   if(result.exists){
-   if(!confirm(formatIndexText('Replace existing file {path}?',result))){
+   const confirmed=await confirmFileReplacement(result);
+   if(workspace!==indexWorkspace)return;
+   if(!confirmed){
     el('indexStatus').textContent='';
     return;
    }
@@ -1124,7 +1265,7 @@ async function submitIndexWorkbook(target=null,overwrite=false){
   el('indexStatus').textContent=result.path?formatIndexText('Exported: {path}',result):'';
  }catch(error){
   if(workspace===indexWorkspace)el('indexStatus').textContent=formatIndexText('Export failed: {error}',{error:uiText(error.message)});
- }finally{if(workspace===indexWorkspace)button.disabled=false}
+ }finally{if(workspace===indexWorkspace){indexExportBusy=false;updateIndexActions()}}
 }
 function scheduleIndexPaint(){
  if(indexPaint)return;
@@ -1155,6 +1296,8 @@ function loadIndexBatch(state,offset){
   .then(response=>response.json())
   .then(data=>{
    if(indexRows!==state)return;
+   if(state.batchError && el('indexStatus').textContent===state.batchError)el('indexStatus').textContent='';
+   state.batchError=null;
    state.batches.set(data.offset,data.rows);
    if(state.batches.size>indexMaxCachedBatches){
     const farthest=[...state.batches.keys()].reduce((a,b)=>Math.abs(a-offset)>Math.abs(b-offset)?a:b);
@@ -1162,9 +1305,16 @@ function loadIndexBatch(state,offset){
    }
   })
   .catch(error=>{
-   if(indexRows!==state)return;
-   state.failed=true;
-   el('indexStatus').textContent=uiText(error.message);
+   if(indexRows!==state||error.name==='AbortError')return;
+   if(error.status>=400&&error.status<500){state.failed=true}
+   else{
+    state.retryTimer=setTimeout(()=>{
+     state.retryTimer=null;
+     if(indexRows===state)scheduleIndexPaint();
+    },500);
+   }
+   state.batchError=uiText(error.message);
+   el('indexStatus').textContent=state.batchError;
   })
   .finally(()=>{state.loading=false;if(indexRows===state)scheduleIndexPaint()});
 }
@@ -1193,7 +1343,7 @@ async function probeIndexCache(){
   }
   if(changed)scheduleIndexPaint();
  }catch(error){
-  if(indexRows===state&&error.name!=='AbortError'){
+  if(indexRows===state&&error.status>=400&&error.status<500){
    state.failed=true;
    el('indexStatus').textContent=uiText(error.message);
   }
@@ -1248,7 +1398,7 @@ function paintIndexRows(){
  if(bottom>0)rows.append(indexSpacer(state.columns,bottom));
  indexTable.tBodies[0].replaceChildren(rows);
  if(document.activeElement!==el('offset'))el('offset').value=String(firstVisible+1);
- if(missing!==null&&!state.loading&&!state.failed)loadIndexBatch(state,missing);
+ if(missing!==null&&!state.loading&&!state.failed&&!state.retryTimer)loadIndexBatch(state,missing);
 }
 function revealIndexRow(index,{alignTop=false}={}){
  const state=indexRows;
@@ -1283,14 +1433,26 @@ indexTable.addEventListener('keydown',event=>{
  event.preventDefault();revealIndexRow(targets[event.key]);
 });
 async function catalog(locate=false,requested=null,preserveLocation=false){
- const sequence=++indexRequest,view=Number(el('view').value);
+ const sequence=++indexRequest,workspace=indexWorkspace;
+ indexCatalogPending=true;
+ updateIndexActions();
+ try{return await loadIndexCatalog(sequence,locate,requested,preserveLocation)}
+ finally{
+  if(sequence===indexRequest&&workspace===indexWorkspace){
+   indexCatalogPending=false;
+   updateIndexActions();
+  }
+ }
+}
+async function loadIndexCatalog(sequence,locate,requested,preserveLocation){
+ const view=Number(el('view').value);
  const workspace=indexWorkspace;
  const preserved=preserveLocation&&indexRows?{top:indexScroll.scrollTop,anchor:indexRows.anchor,
   selected:indexRows.target??indexSelection?.index,first:Math.max(0,Number(el('offset').value)-1)}:null;
  const offset=requested??preserved?.first??0;
  let data;
  try{
-  data=await (await indexFetch({view,offset,locate,context:indexContext})).json();
+  data=await (await indexFetch({view,offset,locate,context:indexContext,presented_revision:revision})).json();
  }catch(error){
   if(workspace!==indexWorkspace||sequence!==indexRequest)return;
   el('view').value=String(indexView);
@@ -1320,10 +1482,10 @@ async function catalog(locate=false,requested=null,preserveLocation=false){
   indexRows.anchor=preserved.anchor;
   indexRows.target=preserved.selected??null;
  }
- const located=locate && data.rows[0];
+ const located=locate && data.located && data.rows[0];
  el('indexStatus').textContent=located
   ? formatIndexText('Located Visual ID {item} on page {page}',{item:data.offset+1,page:located.page})
-  : uiText('Double-click a row to go to its page; counters start at 1');
+  : uiText(locate?'No displayed image to locate':'Double-click a row to go to its page; counters start at 1');
  el('offset').max=Math.max(1,data.total);el('offset').value=String((preserved?.first??0)+1);
  if(located||requested!==null)revealIndexRow(located?data.offset:requested,{alignTop:true});
  else scheduleIndexPaint();
@@ -1342,8 +1504,9 @@ function clearIndexSearch(){
  indexMatches=[];matchPosition=0;matchesLimited=false;updateMatchButtons();
 }
 async function findIndex(){
+ if(indexCatalogPending)return;
  const term=el('indexSearch').value.trim();
- if(!term){clearIndexSearch();el('indexStatus').textContent=uiText('Search cleared');return}
+ if(!term){el('indexSearch').value='';clearIndexSearch();el('indexStatus').textContent=uiText('Search cleared');return}
  const seq=++searchRequest,workspace=indexWorkspace;
  activeIndexSearch=seq;
  el('indexStatus').textContent=uiText('Searching...');
@@ -1372,13 +1535,18 @@ for(const [id,step] of [['prevMatch',-1],['nextMatch',1]])el(id).onclick=()=>run
  matchPosition+=step;updateMatchButtons();
  revealIndexRow(indexMatches[matchPosition],{alignTop:true});showIndexMatch();
 },'indexStatus');
-function resetIndex(refresh=false){if(refresh)indexContext=null;clearIndexSearch();el('offset').value=1}
+function resetIndex(refresh=false){
+ if(refresh)indexContext=null;
+ clearIndexSearch();
+ el('offset').value=1;
+ updateIndexActions();
+}
 function openIndex(){
  run(async()=>{
   if(indexDialog.open){el('indexSearch').focus();return}
   const {available}=await command('index-available');
   if(!available||indexDialog.open)return;
-  indexDialog.show();el('view').value='2';el('indexSearch').value='';resetIndex(true);
+  indexDialog.show();el('view').value='2';el('indexSearch').value='';el('indexSearch').focus();resetIndex(true);
   indexWorkspace={controller:new AbortController(),ready:request('/index',{open_view:true})};
   indexProbeTimer=setInterval(probeIndexCache,indexProbeSettings.interval_ms);
   await run(async()=>{
@@ -1395,7 +1563,7 @@ el('offset').onchange=()=>{clearIndexSearch();revealIndexRow(Math.trunc(Number(e
 el('query').onclick=()=>{resetIndex(true);run(()=>catalog(),'indexStatus')};el('xlsx').onclick=pickIndexWorkbook;el('indexClose').onclick=closeIndex;
 const imageMenu=el('imageActions'),contextBox=el('contextBox');
 const contextBoxCaption=contextBox.querySelector('summary');
-let imageMenuAnchor=null,canvasMenuLabels={};
+let imageMenuAnchor=null,canvasMenuLabels={},openingCanvasMenu=false;
 function placeImageMenu(){
  if(!imageMenu.open||!imageMenuAnchor)return;
  const [x,y]=imageMenuAnchor;
@@ -1403,6 +1571,36 @@ function placeImageMenu(){
  imageMenu.style.top=Math.max(0,Math.min(y,innerHeight-imageMenu.offsetHeight))+'px';
 }
 contextBox.addEventListener('toggle',placeImageMenu);
+imageMenu.addEventListener('keydown',event=>{
+ const focused=document.activeElement;
+ const inSubmenu=contextBox.contains(focused)&&focused!==contextBoxCaption;
+ if(['ArrowRight','Enter'].includes(event.key)&&focused===contextBoxCaption){
+  event.preventDefault();
+  contextBox.open=true;
+  el('moveHere').focus();
+  return;
+ }
+ if(event.key==='Enter'&&focused.matches('button')){
+  event.preventDefault();
+  if(!event.repeat)focused.click();
+  return;
+ }
+ if(event.key==='ArrowLeft'&&contextBox.contains(focused)&&contextBox.open){
+  event.preventDefault();
+  contextBox.open=false;
+  contextBoxCaption.focus();
+  return;
+ }
+ if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+ event.preventDefault();
+ const selector=inSubmenu?'#contextBox button':
+  ':scope > button, :scope > .actions > button, :scope > details:not([hidden]) > summary';
+ const items=Array.from(imageMenu.querySelectorAll(selector)).filter(item=>!item.hidden&&!item.disabled);
+ const index=items.indexOf(focused);
+ const next=event.key==='Home'?0:event.key==='End'?items.length-1:
+  event.key==='ArrowDown'?(index+1)%items.length:(index>0?index-1:items.length-1);
+ items[next]?.focus();
+});
 imageMenu.addEventListener('cancel',event=>{
  if(!contextBox.open)return;
  event.preventDefault();
@@ -1426,9 +1624,19 @@ for(const [id,action] of [['createHere','create-box'],['moveHere','move-box'],['
   await command(action,target);
  });
 }
-el('frame').oncontextmenu=e=>{e.preventDefault();run(async()=>{
+async function openCanvasMenu(x,y){
+ if(openingCanvasMenu||publishingCanvas||imageMenu.open)return;
+ const rect=surface.getBoundingClientRect();
+ const onCanvas=revision&&x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom;
+ const points=onCanvas?point({clientX:x,clientY:y}):[-1,-1];
+ openingCanvasMenu=true;
  const tool=surface.dataset.tool==='magnifier'?'magnifier':null;
- const state=await command('canvas-press',{revision,points:point(e),context:true,tool,select_box:el('select_img_box').checked});
+ let state;
+ try{
+  state=await command('canvas-press',{revision,points,
+   context:true,tool,select_box:el('select_img_box').checked});
+ }finally{openingCanvasMenu=false}
+ if(state?.revision!==revision||document.querySelector('dialog:modal'))return;
  const hasImage=state.slot!==null;
  contextSelection=hasImage?[state.revision,state.slot,state.grid]:null;
  contextBoxTarget={revision:state.revision,selection_revision:state.selection_revision};
@@ -1446,10 +1654,25 @@ el('frame').oncontextmenu=e=>{e.preventDefault();run(async()=>{
  const titleCharacters=Array.from(contextTitle);
  const title=titleCharacters.length>20?titleCharacters.slice(0,20).join('')+'...':contextTitle;
  el('inject').textContent=canvasMenuLabels.inject.replace('{title}',()=>title);
- imageMenuAnchor=[e.clientX,e.clientY];
+ imageMenuAnchor=[x,y];
  imageMenu.showModal();
  placeImageMenu();
-})};
+}
+el('stage').oncontextmenu=event=>{
+ event.preventDefault();
+ run(()=>openCanvasMenu(event.clientX,event.clientY));
+};
+el('stage').addEventListener('keydown',event=>{
+ if(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10'))return;
+ event.preventDefault();
+ const frame=surface.getBoundingClientRect(),viewport=stage.getBoundingClientRect();
+ const left=Math.max(frame.left,viewport.left),right=Math.min(frame.right,viewport.right);
+ const top=Math.max(frame.top,viewport.top),bottom=Math.min(frame.bottom,viewport.bottom);
+ const visible=right>left&&bottom>top&&el('empty').hidden;
+ const x=visible?(left+right)/2:(viewport.left+viewport.right)/2;
+ const y=visible?(top+bottom)/2:(viewport.top+viewport.bottom)/2;
+ run(()=>openCanvasMenu(x,y));
+});
 el('inject').onclick=()=>run(async()=>{
  const [selectedRevision,slot]=contextSelection;
  el('imageActions').close();
@@ -1544,10 +1767,14 @@ function restoreSections(sections){
 }
 let sectionWrites=Promise.resolve(),sidebarWrites=Promise.resolve();
 const sidebarSash=el('sidebarSash'),settingsSidebar=el('settingsSidebar');
-let sidebarDrag=null;
+let sidebarDrag=null,sidebarPreferredWidth=null,sidebarKeyboardStep=0,sidebarResize=null;
 function sidebarLimit(){return Math.min(32767,Math.max(160,sidebarSash.parentElement.clientWidth-126))}
 function sidebarSize(value){return Math.max(160,Math.min(sidebarLimit(),Math.round(value)))}
 function setSidebarWidth(width){
+ sidebarPreferredWidth=width;
+ renderSidebarWidth(width);
+}
+function renderSidebarWidth(width){
  if(width===null)sidebarSash.parentElement.style.removeProperty('--sidebar-width');
  else sidebarSash.parentElement.style.setProperty('--sidebar-width',width+'px');
  updateSidebarAria();
@@ -1563,24 +1790,38 @@ function saveSidebarWidth(width){
 }
 sidebarSash.onpointerdown=event=>{
  if(event.button!==0)return;
- sidebarDrag={x:event.clientX,width:settingsSidebar.offsetWidth};
+ sidebarDrag={pointerId:event.pointerId,x:event.clientX,width:settingsSidebar.offsetWidth};
  sidebarSash.setPointerCapture(event.pointerId);
 };
 sidebarSash.onpointermove=event=>{
- if(sidebarDrag)setSidebarWidth(sidebarSize(sidebarDrag.width+sidebarDrag.x-event.clientX));
+ if(sidebarDrag?.pointerId===event.pointerId)renderSidebarWidth(sidebarSize(sidebarDrag.width+sidebarDrag.x-event.clientX));
 };
 sidebarSash.onpointerup=event=>{
- if(sidebarDrag&&sidebarDrag.x!==event.clientX)saveSidebarWidth(sidebarSize(sidebarDrag.width+sidebarDrag.x-event.clientX));
+ if(sidebarDrag?.pointerId!==event.pointerId)return;
+ const {x,width}=sidebarDrag;
+ sidebarDrag=null;
+ if(x===event.clientX)renderSidebarWidth(sidebarPreferredWidth);
+ else saveSidebarWidth(sidebarSize(width+x-event.clientX));
 };
-sidebarSash.onlostpointercapture=()=>{sidebarDrag=null};
+function cancelSidebarDrag(event){
+ if(sidebarDrag?.pointerId!==event.pointerId)return;
+ sidebarDrag=null;
+ renderSidebarWidth(sidebarPreferredWidth);
+}
+sidebarSash.onpointercancel=sidebarSash.onlostpointercapture=cancelSidebarDrag;
 sidebarSash.ondblclick=()=>saveSidebarWidth(null);
 sidebarSash.onkeydown=event=>{
- const delta={ArrowLeft:16,ArrowRight:-16}[event.key];
- if(delta===undefined&&event.key!=='Home')return;
+ if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!sidebarKeyboardStep)return;
+ if(!resizeSidebarFromKey(event.key.toUpperCase().replace(/^ARROW/,'')))return;
  event.preventDefault();
  event.stopPropagation();
- saveSidebarWidth(delta===undefined?null:sidebarSize(settingsSidebar.offsetWidth+delta));
 };
+function resizeSidebarFromKey(key){
+ if(!sidebarResize?.keys.includes(key)||!sidebarSash.offsetWidth)return false;
+ const delta=key==='LEFT'?sidebarKeyboardStep:-sidebarKeyboardStep;
+ saveSidebarWidth(key==='HOME'?null:sidebarSize(settingsSidebar.offsetWidth+delta));
+ return true;
+}
 window.addEventListener('resize',updateSidebarAria);
 el('fields').addEventListener('toggle',()=>{
  if(!prefs.settings_sections)return;
@@ -1602,7 +1843,7 @@ async function withConfigurationControls(operation){
  const focus=document.activeElement;
  applyingConfiguration=true;
  for(const panel of panels)panel.inert=true;
- try{await operation()}
+ try{return await operation()}
  finally{
   for(const panel of panels)panel.inert=false;
   applyingConfiguration=false;
@@ -1611,7 +1852,7 @@ async function withConfigurationControls(operation){
 }
 async function loadConfig(action,path){
  return withConfigurationControls(async()=>{
-  await Promise.all([flushDraft(),sectionWrites,sidebarWrites,outputDirectoryWrites,languageWrites]);
+  await Promise.all([flushDraft(),sectionWrites,sidebarWrites,outputDirectoryWrites,languageWrites,controlCommands]);
   const config=await request('/configuration',{action,path,revision:++draftRevision});
   pendingDraft=null;
   await restoreConfig(config);
@@ -1635,7 +1876,8 @@ async function exportConfigurationFile(directory){
   let result=await request('/configuration',data);
   if(!el('picker').open||pickerPurpose!=='configuration-export')return;
   if(result.exists){
-   if(!confirm(formatIndexText('Replace existing file {path}?',result)))return;
+   if(!await confirmFileReplacement(result))return;
+   if(!el('picker').open||pickerPurpose!=='configuration-export')return;
    result=await request('/configuration',{...data,overwrite:true});
    if(!el('picker').open||pickerPurpose!=='configuration-export')return;
   }
@@ -1651,9 +1893,10 @@ function point(event){
  return [Math.floor((event.clientX-rect.left)*width/rect.width),Math.floor((event.clientY-rect.top)*height/rect.height)];
 }
 surface.ondblclick=e=>{
- if(e.button!==0)return;
+ if(e.button!==0||publishingCanvas)return;
  e.preventDefault();
- run(()=>command('clear',{gesture:'double-click',select_box:el('select_img_box').checked}));
+ cancelCanvasDrag();
+ run(()=>command('clear',{gesture:'double-click',revision,select_box:el('select_img_box').checked}));
 };
 function pressCanvas(points,tool,selectBox){
  return command('canvas-press',{revision,points,tool,select_box:selectBox});
@@ -1661,12 +1904,12 @@ function pressCanvas(points,tool,selectBox){
 surface.onmousedown=e=>{
  const tool=surface.dataset.tool||null;
  // The second press of a double-click is handled by the double-click gesture.
- if(e.button===0&&e.detail<=1&&(tool==='rotate'||tool==='flip')){
+ if(!publishingCanvas&&e.button===0&&e.detail<=1&&(tool==='rotate'||tool==='flip')){
   run(()=>pressCanvas(point(e),tool,el('select_img_box').checked));
  }
 };
 surface.onpointerdown=e=>{
- if(e.button!==0)return;
+ if(e.button!==0||!e.isPrimary||publishingCanvas)return;
  const tool=surface.dataset.tool||null,selectBox=el('select_img_box').checked;
  if(tool==='rotate'||tool==='flip'){
   if(e.pointerType==='mouse')return;
@@ -1677,7 +1920,7 @@ surface.onpointerdown=e=>{
  surface.setPointerCapture(e.pointerId);
  drag={pointerId:e.pointerId,point:start,press:press().catch(error=>{el('error').textContent=uiText(error.message);return null})};
 };
-let gridOrigins=[],hoverPoint=null,hoverJob=0,hoverPixelPending=false,modeText='';
+let gridOrigins=[],hoverPoint=null,hoverJob=0,hoverPixelPending=false,modeText='',modeDetail='';
 const sampler=document.createElement('canvas');
 sampler.width=sampler.height=1;
 const sample=sampler.getContext('2d',{willReadFrequently:true});
@@ -1705,12 +1948,17 @@ function scheduleHoverSample(){
   const label=(x-left)+','+(y-top),channels=sample.getImageData(0,0,1,1).data;
   if(channels[3]===255)showHoverPixel(label,channels);
   else if(!hoverPixelPending){
-   el('mode').textContent=label;
+   showModeText(label);
    readTransparentPixel(revision,x,y,label,hoverPoint);
   }
  });
 }
-function showHoverPixel(label,channels){el('mode').textContent=label+'/('+channels.join(', ')+')'}
+function showModeText(text){
+ const node=el('mode'),tip=modeDetail?text+'\n'+modeDetail:text;
+ if(node.textContent!==text)node.textContent=text;
+ if(node.title!==tip)node.title=tip;
+}
+function showHoverPixel(label,channels){showModeText(label+'/('+channels.join(', ')+')')}
 async function readTransparentPixel(painted,x,y,label,position){
  hoverPixelPending=true;
  try{
@@ -1724,7 +1972,7 @@ async function readTransparentPixel(painted,x,y,label,position){
   if(hoverPoint&&(hoverPoint!==position||revision!==painted))scheduleHoverSample();
  }
 }
-surface.onpointerleave=()=>{hoverPoint=null;el('mode').textContent=modeText};
+surface.onpointerleave=()=>{hoverPoint=null;showModeText(modeText)};
 surface.onpointermove=e=>{if(!drag)return;const [x,y]=drag.point,[a,b]=point(e),rect=surface.getBoundingClientRect(),outline=el('outline'),[width,height]=canvasPixels();
  Object.assign(outline.style,{left:Math.min(x,a)*rect.width/width+'px',top:Math.min(y,b)*rect.height/height+'px',width:Math.abs(x-a)*rect.width/width+'px',height:Math.abs(y-b)*rect.height/height+'px'});outline.hidden=false};
 function cancelCanvasDrag(){
@@ -1733,19 +1981,23 @@ function cancelCanvasDrag(){
  el('outline').hidden=true;
  if(pointerId!==undefined&&surface.hasPointerCapture(pointerId))surface.releasePointerCapture(pointerId);
 }
-surface.onpointercancel=surface.onlostpointercapture=cancelCanvasDrag;
+surface.onpointercancel=event=>{
+ if(drag?.pointerId===event.pointerId)cancelCanvasDrag();
+};
+surface.onlostpointercapture=event=>{
+ if(drag?.pointerId===event.pointerId&&!surface.hasPointerCapture(event.pointerId))cancelCanvasDrag();
+};
 surface.onpointerup=e=>{
  if(drag?.pointerId!==e.pointerId)return;
- const end=point(e),start=drag;
+ const points=drag.point.concat(point(e)),colour=values().colourPicker_draw,press=drag.press;
  cancelCanvasDrag();
- run(async()=>{
-  const pressed=await start.press;
-  if(pressed?.drawing)await command('canvas-drag',{revision:pressed.revision,
-   points:start.point.concat(end),colour:values().colourPicker_draw});
- });
+ run(()=>queueControlCommand(async()=>{
+  const pressed=await press;
+  if(pressed?.drawing)await sendCommand('canvas-drag',{revision:pressed.revision,points,colour});
+ }));
 };
 document.addEventListener('keydown',e=>{
- if(applyingConfiguration)return;
+ if(applyingConfiguration||e.isComposing||e.getModifierState('AltGraph'))return;
  if(e.key==='Escape'&&drag&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
   cancelCanvasDrag();e.preventDefault();return;
  }
@@ -1761,16 +2013,24 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeIndex();e.preventDefault()}
   return;
  }
- const editing=['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName);
+ const focused=document.activeElement;
+ const editing=focused.matches('input,textarea,select,[contenteditable]:not([contenteditable=false])');
+ const text=editing&&!focused.matches('select,input[type=checkbox],input[type=range],input[type=color],input[type=radio]');
  if(!editing&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.toUpperCase()==='S'&&!e.repeat){
   acceleratedCanvas=!acceleratedCanvas;return;
  }
  const key=e.key.toUpperCase().replace(/^ARROW/,'').replace(/^ESCAPE$/,'ESC');
- if(editing&&editorNavigationKeys.includes(key))return;
  const binding=Object.entries({...staticMenuShortcuts,...prefs.edit_menu}).find(([,item])=>
   item.key===key && item.modifiers.includes('CTRL')===(e.ctrlKey||e.metaKey)
   && item.modifiers.includes('ALT')===e.altKey && item.modifiers.includes('SHIFT')===e.shiftKey);
- if(binding){e.preventDefault();menuAction(binding[0])}
+ if(binding){
+  const scope=binding[1].editor_scope;
+  if((editing&&scope==='editor')||(text&&scope==='text'))return;
+  e.preventDefault();menuAction(binding[0]);
+ }else{
+  const modifiers=[(e.ctrlKey||e.metaKey)&&'CTRL',e.altKey&&'ALT',e.shiftKey&&'SHIFT'].filter(Boolean);
+  if(modifiers.join('+')===sidebarResize?.modifiers.join('+')&&resizeSidebarFromKey(key))e.preventDefault();
+ }
 });
 let followSystemScale=false;
 function canvasScale(){return followSystemScale?1:1/(window.devicePixelRatio||1)}
@@ -1950,7 +2210,7 @@ async function update(){
  if(s.available_update && s.available_update!==announcedUpdate && el('releasesLink')
      && el('languageChoices').childElementCount && !document.querySelector('dialog[open]')){
   announcedUpdate=s.available_update;
-  showAbout(announcedUpdate);
+  showAbout();
  }
  const video=s.mode==='Video';
  if(video!==displayVideo){displayVideo=video;if(inputs.has('move_file'))syncControls()}
@@ -1985,11 +2245,14 @@ async function update(){
   }
  if(!drag && (revision===s.revision || failedRevision===s.revision)){
   fitViewer(s);
-  ['mode','pageStatus','status'].forEach((id,i)=>{
-   const [value,tip]=s.status_fields[i],node=el(id);
-   if(i===0)modeText=value;
-   if(node.textContent!==value && (i!==0||!hoverPoint))node.textContent=value;
-   node.title=tip;
+  const [mode,tip]=s.status_fields[0];
+  modeText=mode;
+  modeDetail=tip.startsWith(mode+'\n')?tip.slice(mode.length+1):'';
+  showModeText(hoverPoint?el('mode').textContent:modeText);
+  ['pageStatus','status'].forEach((id,i)=>{
+   const [value,title]=s.status_fields[i+1],node=el(id);
+   if(node.textContent!==value)node.textContent=value;
+   if(node.title!==title)node.title=title;
   });
  }
  delay=s.waiting||s.awaiting_presentation?16:Math.max(0,Math.min(100,s.wait*1000-(performance.now()-received)));

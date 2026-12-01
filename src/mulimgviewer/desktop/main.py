@@ -9,6 +9,7 @@ from . import localization
 from ..src.localization import CANVAS_MENU_LABELS, tr
 from ..src.config_values import STAGED_VIEW_CONTROLS
 from .about import About
+from .context_menu import popup_canvas_menu
 from .index_table import IndexTable
 from ..src.viewer_backend import ViewerBackend
 from ..src.utils import get_resource_path, latest_release_tag
@@ -20,7 +21,7 @@ from ..src.cache_layout import clear_cache_on_startup
 from .desktop_video import VideoSourceDialogs
 from .playback_controls import NavigationMixin, VideoPlaybackMixin
 from .status_bar import StatusBarMixin
-from .configuration import ConfigurationMixin, WX_EDITOR_NAVIGATION_KEYS, control_value
+from .configuration import ConfigurationMixin, WX_KEY_EDITORS, confirm_viewer_action, control_value
 from .settings_panel import SettingsPanelMixin, SettingsSection
 
 
@@ -94,6 +95,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         self.accelerated_canvas = False
         self.indextablegui = None
         self.aboutgui = None
+        self._available_update = None
         self.icon = wx.Icon(get_resource_path(
             'mulimgviewer.png'), wx.BITMAP_TYPE_PNG)
         self.SetIcon(self.icon)
@@ -127,12 +129,13 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         if not self.session.has_source:self.update_status_bar_for_current_page()
         self._bind_settings_wheel_guard()
 
-        def _bind_accel_guard_recursive(parent):
+        def _bind_accel_guard_recursive(parent, in_editor=False):
             for child in parent.GetChildren():
-                if isinstance(child, (wx.TextCtrl, wx.SearchCtrl, wx.ComboBox, wx.SpinCtrl, wx.SpinCtrlDouble)):
+                tracks_focus = in_editor or isinstance(child, WX_KEY_EDITORS)
+                if tracks_focus:
                     child.Bind(wx.EVT_SET_FOCUS, self.disable_accel)
                     child.Bind(wx.EVT_KILL_FOCUS, self.enable_accel)
-                _bind_accel_guard_recursive(child)
+                _bind_accel_guard_recursive(child, tracks_focus)
         _bind_accel_guard_recursive(self)
         self._sync_accelerator_focus()
         self._restore_window_state()
@@ -147,10 +150,17 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             if isinstance(section, SettingsSection):
                 section._update_caption()
         self.update_hotkey_menu_labels()
+        self._update_shortcut_help()
+        self._update_sidebar_tooltip()
         self._sync_title_controls()
         self.update_status_bar_for_current_page()
         self._present_export_feedback()
         self._refresh_power_tooltip()
+        for key in ('cache_frames', 'cache_multiplier'):
+            field = getattr(self, key)
+            effective = getattr(field, '_invalid_cache_effective', None)
+            if effective is not None:
+                field.SetToolTip(self.session.cache_validation_message(key, effective, tr))
         self._layout_settings_sections()
 
     def _bind_control_events(self):
@@ -217,8 +227,10 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             if not hasattr(field, '_cache_input_background'):
                 field._cache_input_background = field.GetBackgroundColour()
                 tip = field.GetToolTip()
-                field._cache_input_tip = tip.GetTip() if tip else 'Integer >= 1'
-            if key in feedback['errors']:
+                if not hasattr(field, '_cache_input_tip'):
+                    field._cache_input_tip = tip.GetTip() if tip else 'Integer >= 1'
+            field._invalid_cache_effective = effective if key in feedback['errors'] else None
+            if field._invalid_cache_effective is not None:
                 field.SetBackgroundColour(wx.Colour(255, 225, 225))
                 field.SetToolTip(feedback['errors'][key])
             else:
@@ -259,17 +271,20 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
     def on_video_field_enter(self, event):
         """在视频设置的数值框里按回车: 立刻提交, 并把光标收掉。"""
         self.on_cache_num_change(None)
-        self._blur_settings_field()
-        if event is not None:
-            event.Skip()
+        self._moving_cache_focus = True
+        try:
+            self._blur_settings_field()
+        finally:
+            self._moving_cache_focus = False
 
     def on_cache_num_change(self, event):
-        if not getattr(self, '_is_closing', False) and not self.session.replacing_input:
+        if not self._is_closing and not getattr(self, '_moving_cache_focus', False):
             result = self.session.change_cache_settings(
                 {key: getattr(self, key).GetValue() for key in ('cache_frames', 'cache_multiplier')})
-            if self.session.has_source and self.session.waiting_for_page:
-                self.show_img(submitted=True)
-            self._present_cache_settings(self.session.playback_feedback(result, tr))
+            if result is not None:
+                if self.session.has_source and self.session.waiting_for_page:
+                    self.show_img(submitted=True)
+                self._present_cache_settings(self.session.playback_feedback(result, tr))
         if event is not None:
             event.Skip()
 
@@ -345,7 +360,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
                 pending = self.session.submit_load(paths, options, parallel_list=parallel_list)
                 self.update_status_bar_for_current_page()
                 def ready(future):
-                    if self.session.closed.is_set():
+                    if self.session.is_closed:
                         return
                     if wx.IsMainThread():
                         self._complete_input_load(future, mode, completed)
@@ -363,7 +378,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         return True
 
     def _complete_input_load(self, pending, mode, completed):
-        if self.session.closed.is_set():
+        if self.session.is_closed:
             return
         try:
             pending.result()
@@ -513,8 +528,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         if self.start_flag and event.GetKeyCode() == wx.WXK_ESCAPE and event.GetModifiers() == wx.MOD_NONE:
             self._cancel_canvas_drag()
             return
-        if getattr(self, '_editing_accelerators', False) and event.GetKeyCode() in WX_EDITOR_NAVIGATION_KEYS:
-            event.Skip()
+        if self._handle_sidebar_shortcut(event):
             return
         if self.session.saving or self.session.playing:
             modifiers = wx.ACCEL_NORMAL
@@ -524,14 +538,13 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
                 modifiers |= wx.ACCEL_ALT
             if event.ShiftDown():
                 modifiers |= wx.ACCEL_SHIFT
-            if (modifiers, event.GetKeyCode()) == self.parse_hotkey(self.hotkeys['pause_tasks']):
+            binding = self.hotkeys['pause_tasks']
+            if not self._editor_keeps_shortcut(binding) and (modifiers, event.GetKeyCode()) == self.parse_hotkey(binding):
                 self.pause_tasks(None)
                 return
         if (event.GetKeyCode() == ord('S') and event.GetModifiers() == wx.MOD_SHIFT
                 and not event.IsAutoRepeat()):
-            editing = (wx.TextCtrl, wx.Choice, wx.ComboBox, wx.CheckBox, wx.Slider,
-                       wx.SpinCtrl, wx.SpinCtrlDouble)
-            if not isinstance(wx.Window.FindFocus(), editing):
+            if not self._editing_accelerators:
                 self.accelerated_canvas = not self.accelerated_canvas
                 return
         event.Skip()
@@ -660,7 +673,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             self.update_status_bar_for_current_page()
 
         def completed(future):
-            if self.session.closed.is_set():
+            if self.session.is_closed:
                 return
             if wx.IsMainThread():
                 self._finish_refresh(future, options, page_version, focus)
@@ -670,7 +683,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         pending.add_done_callback(completed)
 
     def _finish_refresh(self, pending, submitted, page_version, focus):
-        if self.session.closed.is_set():
+        if self.session.is_closed:
             return
         try:
             outcome = pending.result()
@@ -684,7 +697,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
     def _present_command_error(self, error):
         self.update_status_bar_for_current_page()
         if not self.session.has_status_error(error):
-            self.SetStatusText_(['-1', '-1', str(error), '-1'])
+            self.SetStatusText_(['-1', '-1', tr(str(error)), '-1'])
 
     def _present_refresh(self, result, submitted, page_version, focus):
         move_focus = (self.session.video_mode and focus is not None and wx.Window.FindFocus() == focus
@@ -772,8 +785,13 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         return path
 
     def _choose_output_directory(self):
-        dlg = wx.DirDialog(None, tr("Choose output dir"), "",
-                        wx.DD_DEFAULT_STYLE | wx.DD_DIR_MUST_EXIST)
+        try:
+            initial = Path(self.out_path_str).expanduser() if self.out_path_str else None
+            directory = str(initial) if initial is not None and initial.is_dir() else ''
+        except (OSError, RuntimeError, ValueError):
+            directory = ''
+        dlg = wx.DirDialog(self, tr("Choose output dir"), directory,
+                           wx.DD_DEFAULT_STYLE | wx.DD_DIR_MUST_EXIST)
 
         try:
             if dlg.ShowModal() == wx.ID_OK:
@@ -941,13 +959,37 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             self._show_canvas_pause(was_playing)
             self.show_img(submitted=True)
 
-    def img_right_click(self, event):
-        self.on_right_click(event)
-
     def on_right_click(self, event):
+        if isinstance(event, wx.ContextMenuEvent):
+            viewport = self.scrolledWindow_img
+            source = event.GetEventObject()
+            while isinstance(source, wx.Window) and source is not viewport:
+                source = source.GetParent()
+            if source is not viewport:
+                event.Skip()
+                return
+            position = event.GetPosition()
+            stage = wx.Rect(viewport.ClientToScreen((0, 0)), viewport.GetClientSize())
+            canvas = getattr(self, 'img_last', None)
+            visible = wx.Rect()
+            if canvas and self.session.canvas_has_geometry:
+                visible = wx.Rect(canvas.ClientToScreen((0, 0)), canvas.GetClientSize())
+                visible.Intersect(stage)
+            if position == wx.DefaultPosition:
+                anchor = stage if visible.IsEmpty() else visible
+                position = wx.Point(anchor.x + anchor.width // 2, anchor.y + anchor.height // 2)
+            point = wx.Point(-1, -1)
+            if visible.Contains(position):
+                point = canvas.ScreenToClient(position)
+                if isinstance(canvas, TiledImageCanvas):
+                    point = canvas.image_point(point)
+            self._show_canvas_menu(point.x, point.y, self.ScreenToClient(position))
+        else:
+            self._show_canvas_menu(*event.GetPosition(), self.ScreenToClient(wx.GetMousePosition()))
+
+    def _show_canvas_menu(self, x, y, client_pos):
         if self.session.replacing_input:
             return
-        x, y = event.GetPosition()
         press = self._press_canvas(x, y, tool='magnifier' if self.magnifier.Value else None, context=True)
         grid, slot, revision = press['grid'], press['slot'], press['revision']
         box_target = revision, press['selection_revision']
@@ -1019,19 +1061,14 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
                 target = revision, slot
                 inject_title_id = wx.Window.NewControlId()
                 display_title = new_title[:20] + "..." if len(new_title) > 20 else new_title
-                menu.Append(inject_title_id, tr(CANVAS_MENU_LABELS["inject"]).format(title=display_title))
+                menu.Append(inject_title_id, tr(CANVAS_MENU_LABELS["inject"]).format(title=display_title.replace("&", "&&")))
                 def inject_title_directly(evt):
                     self.inject_new_title(new_title, target=target)
                 menu.Bind(wx.EVT_MENU, inject_title_directly, id=inject_title_id)
-                menu.AppendSeparator()
         try:
-            mouse_screen_pos = wx.GetMousePosition()
-            client_pos = self.ScreenToClient(mouse_screen_pos)
-        except:
-            client_pos = wx.Point(100, 100)
-
-        self.PopupMenu(menu, client_pos)
-        menu.Destroy()
+            popup_canvas_menu(self, menu, client_pos)
+        finally:
+            menu.Destroy()
 
     def _present_context_box_edit(self, action, target, colour=None):
         revision, selection_revision = target
@@ -1311,9 +1348,18 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         self._sidebar_sash_changed(event)
 
     def about_gui(self, event, update=False, new_version=None):
-        self.aboutgui = About(self, self.version,
-                              update=update, new_version=new_version)
+        if update:
+            self._available_update = new_version
+        if self.aboutgui:
+            if update:
+                self.aboutgui.show_available_update(new_version)
+            self.aboutgui.Raise()
+            self.aboutgui.close_button.SetFocus()
+            return
+        self.aboutgui = About(self, self.version, update=bool(self._available_update),
+                              new_version=self._available_update)
         self.aboutgui.Show(True)
+        self.aboutgui.close_button.SetFocus()
 
     def index_table_gui(self, event):
         if not self.session.can_open_index():
@@ -1324,11 +1370,12 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             self.indextablegui.m_search_txt.SetFocus()
             return
         catalog = self.session.index_catalog
-        self.indextablegui = IndexTable(self, catalog(), self.out_path_str, refresh=catalog,
-            on_jump_item=self._jump_to_index_item, on_locate=self.session.index_location,
+        self.indextablegui = IndexTable(self, catalog(), lambda: self.out_path_str, refresh=catalog,
+            on_jump_row=self._jump_to_index_row, on_locate=self.session.index_location,
             validate_context=self.session.validate_index_context, search_index=self.session.search_index,
             auto_export=self.session.auto_export_index(self.out_path_str),
             export_workbook=self.session.export_index_workbook, export_dataset=self.session.export_dataset_index)
+        self.indextablegui.m_search_txt.SetFocus()
 
     def title_down_up_fc(self, event):
         if self.title_down_up.Value:
@@ -1408,6 +1455,11 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         walk(self.scrolledWindow_set)
 
 
+    def _show_algorithm_message(self, title, message, icon):
+        with wx.MessageDialog(self, message, tr(title), wx.OK | icon) as dialog:
+            dialog.SetOKLabel(tr('Close'))
+            dialog.ShowModal()
+
     def add_custom_algorithm(self, event):
         path = self.addfunc.GetValue().strip()
         if not path:
@@ -1416,39 +1468,38 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         try:
             result = self.session.algorithms({'action': 'add', 'path': path})
         except (OSError, ValueError, RuntimeError) as error:
-            wx.MessageBox(tr("Failed to add algorithm: {exc}").format(exc=error),
-                          tr("Add Failed"), wx.OK | wx.ICON_ERROR)
+            self._show_algorithm_message('Add Failed',
+                                         tr('Failed to add algorithm: {exc}').format(exc=tr(str(error))),
+                                         wx.ICON_ERROR)
             return
         self.addfunc.ChangeValue("")
         self._present_algorithm_registry(result)
         name = result['names'][result['selection']]
-        wx.MessageBox(tr("Algorithm '{algorithm_name}' added successfully!").format(algorithm_name=name),
-                      tr("Add Success"), wx.OK | wx.ICON_INFORMATION)
+        self._show_algorithm_message('Add Success',
+                                     tr("Algorithm '{algorithm_name}' added successfully!").format(algorithm_name=name),
+                                     wx.ICON_INFORMATION)
 
     def remove_custom_algorithm(self, event):
         name = self.customfunc_choice.GetStringSelection()
         if not name:
-            wx.MessageBox(tr("Please select an algorithm to remove first!"), tr("No Algorithm Selected"),
-                          wx.OK | wx.ICON_WARNING)
+            self._show_algorithm_message('No Algorithm Selected',
+                                         tr('Please select an algorithm to remove first!'), wx.ICON_WARNING)
             return
-        dlg = wx.MessageDialog(
-            self, tr("Are you sure you want to remove algorithm '{selected_algorithm}'?").format(selected_algorithm=name),
-            tr("Confirm Removal"), wx.YES_NO | wx.ICON_QUESTION)
-        try:
-            if dlg.ShowModal() != wx.ID_YES:
-                return
-        finally:
-            dlg.Destroy()
+        question = tr("Are you sure you want to remove algorithm '{selected_algorithm}'?").format(selected_algorithm=name)
+        if not confirm_viewer_action(self, 'Confirm Removal', question, 'Remove'):
+            return
 
         try:
             result = self.session.algorithms({'action': 'remove', 'name': name})
         except (OSError, ValueError, RuntimeError) as error:
-            wx.MessageBox(tr("Failed to remove algorithm: {exc}").format(exc=error),
-                          tr("Remove Failed"), wx.OK | wx.ICON_ERROR)
+            self._show_algorithm_message('Remove Failed',
+                                         tr('Failed to remove algorithm: {exc}').format(exc=tr(str(error))),
+                                         wx.ICON_ERROR)
             return
         self._present_algorithm_registry(result)
-        wx.MessageBox(tr("Algorithm '{selected_algorithm}' removed successfully!").format(selected_algorithm=name),
-                      tr("Remove Success"), wx.OK | wx.ICON_INFORMATION)
+        self._show_algorithm_message('Remove Success',
+                                     tr("Algorithm '{selected_algorithm}' removed successfully!").format(selected_algorithm=name),
+                                     wx.ICON_INFORMATION)
 
     def _present_algorithm_registry(self, result):
         self.customfunc_choice.SetItems(result['names'])
@@ -1525,14 +1576,11 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         self.img_last.Bind(wx.EVT_LEAVE_WINDOW, self._clear_canvas_hover)
         self.img_last.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._cancel_canvas_drag)
         bind_mouse(wx.EVT_LEFT_UP, self.img_left_release)
-        bind_mouse(wx.EVT_RIGHT_DOWN, self.img_right_click)
         bind_mouse(wx.EVT_MOUSEWHEEL, self.img_wheel)
         self._img_bindings_target = self.img_last
 
     def disable_accel(self, event):
-        self._editing_accelerators = True
-        self.SetAcceleratorTable(self._editing_acceltbl)
-        self.update_hotkey_menu_labels()
+        self._set_accelerator_focus(event.GetEventObject())
         event.Skip()
 
     def enable_accel(self, event):

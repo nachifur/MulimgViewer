@@ -266,3 +266,7 @@ msgstr "**Di Cache frame frames** Di inner radius Di Multiply am by e dey Multip
 
 msgid "Eco、Balanced、Performance、Maximum 提供不同的 CPU 和内存预算。持续速度还取决于解码、算法、拼接和磁盘。缓存会随浏览位置更新；需要长期保留的结果请导出。"
 msgstr "Di Eco, Balanced, Performance, and Maximum offer different CPU and memory budgets. Di Sustained speed also depend on decoding, algorithms, stitching, and disk I/O. Di cache follow your browsing position Di result wey dey need to keep"
+
+
+msgid "先点保存也可以。如果还没有可用的输出目录，程序会请你选一个，再保存刚才点保存时的画面。取消选目录，就取消这次保存。"
+msgstr "You fit click Save first. If no usable output folder dey, choose one when app ask. App saves di picture wey show when you click. Cancel folder picker to cancel di save."

@@ -92,3 +92,7 @@ msgstr "Vista en el navegador local"
 
 msgid "先在工具栏选择输入模式，再点击文件夹按钮浏览本机文件或目录。Parallel manual 可按显示顺序添加多个来源。Refresh 应用设置；启用放大镜后拖动画框；Save 导出。在终端按 Ctrl+C 结束服务。"
 msgstr "Elige el modo de entrada en la barra de herramientas y pulsa el icono de carpeta. En Parallel manual, añade las fuentes en el orden deseado. Refresh aplica los ajustes. Activa la lupa antes de dibujar un recuadro. Save exporta el resultado. Ctrl+C en la terminal detiene el servidor."
+
+
+msgid "启动后优先使用已安装的 Chrome、Edge 或 Chromium 打开独立窗口。无法打开独立窗口时，改用默认浏览器。终端会显示 `127.0.0.1` 开头的本机地址。文件和输出目录均在运行 MulimgViewer 的电脑上。关闭应用窗口或在终端按 `Ctrl+C` 可退出。"
+msgstr "Se intenta abrir una ventana independiente en Chrome, Edge o Chromium. Si no es posible, se abre el navegador predeterminado. El terminal muestra la dirección local `127.0.0.1`. Las fuentes y destinos están en el equipo que ejecuta MulimgViewer. Cierra la ventana o pulsa `Ctrl+C` para salir."

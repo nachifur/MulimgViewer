@@ -559,3 +559,16 @@ msgstr "The [translation guide](localization.md) covers desktop catalogs, comple
 #: ../dev/dev.md:26
 msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
 msgstr "The browser reads the packaged `browser/form.json`. Run `python tools/generate_gui.py --browser-only` to update this form without wxFormBuilder. Add `--check` to verify that the form matches the FBP definitions."
+
+
+msgid "Web GUI"
+msgstr "Browser GUI"
+
+msgid "`browser/browser.html` · `browser/browser_controls.py` · `browser/web_view.py`"
+msgstr "`browser/browser.html` · `browser/browser_controls.py` · `browser/web_view.py`"
+
+msgid "ViewerSession"
+msgstr "ViewerSession"
+
+msgid "`src/viewer_session.py` · `src/viewer_backend.py`"
+msgstr "`src/viewer_session.py` · `src/viewer_backend.py`"

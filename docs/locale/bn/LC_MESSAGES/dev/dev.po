@@ -260,3 +260,19 @@ msgstr "মুক্তির প্রস্তুতি"
 
 msgid "维护者请按[新版本构建与发布](release.md)准备发布提交、验证安装包并推送正式标签。"
 msgstr "দেখুন [একটি প্রকাশনা তৈরি করুন এবং প্রকাশ করুন](release.md) রিলিজ কমিট প্রস্তুত করতে, প্যাকেজগুলি যাচাই করতে এবং রিলিজ ট্যাগ টিপতে।"
+
+
+msgid "Web GUI"
+msgstr "ওয়েব ইন্টারফেস"
+
+msgid "`browser/browser.html` · `browser/browser_controls.py` · `browser/web_view.py`"
+msgstr "`browser/browser.html` · `browser/browser_controls.py` · `browser/web_view.py`"
+
+msgid "ViewerSession"
+msgstr "ViewerSession"
+
+msgid "`src/viewer_session.py` · `src/viewer_backend.py`"
+msgstr "`src/viewer_session.py` · `src/viewer_backend.py`"
+
+msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
+msgstr "ব্রাউজার প্যাকেজের `browser/form.json` পড়ে। wxFormBuilder ছাড়াই এটি আপডেট করতে `python tools/generate_gui.py --browser-only` চালান। FBP-এর সঙ্গে মিল পরীক্ষা করতে `--check` যোগ করুন।"

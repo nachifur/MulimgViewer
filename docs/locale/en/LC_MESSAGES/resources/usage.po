@@ -412,3 +412,7 @@ msgstr "Magnifiers"
 
 msgid "拼接输出 PNG：左列原图、右列 Gaussian Blur，下排为两列各自的放大细节"
 msgstr "Exported PNG: original on the left, Gaussian Blur on the right, corresponding detail crops below"
+
+
+msgid "先点保存也可以。如果还没有可用的输出目录，程序会请你选一个，再保存刚才点保存时的画面。取消选目录，就取消这次保存。"
+msgstr "You can click Save first. If no usable output folder is set, choose one when prompted. The app saves the view from when you clicked Save. Cancel the folder picker to cancel the save."

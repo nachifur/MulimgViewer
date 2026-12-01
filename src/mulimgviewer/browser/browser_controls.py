@@ -3,14 +3,15 @@ from ..src.viewer_session import ViewerSession
 import json
 from functools import lru_cache
 from pathlib import Path
-from ..src.config_values import (CONFIGURATION_DRAFT_DELAY_MS, EDIT_MENU_ACTIONS, format_hotkey_for_menu,
-                                 EDITOR_NAVIGATION_KEYS, STAGED_VIEW_CONTROLS, STATIC_MENU_HOTKEYS,
-                                 hotkey_parts, sidebar_width_dip)
+from ..src.config_values import (CONFIGURATION_DRAFT_DELAY_MS, EDIT_MENU_ACTIONS, configuration_export_path, format_hotkey_for_menu,
+                                 SIDEBAR_KEYBOARD_STEP_DIP, SIDEBAR_RESIZE_KEYS, SIDEBAR_RESIZE_MODIFIERS,
+                                 SIDEBAR_SHORTCUT_HINT, STAGED_VIEW_CONTROLS, STATIC_MENU_HOTKEYS, hotkey_parts,
+                                 shortcut_editor_scope, shortcut_help, sidebar_width_dip)
 from ..src.custom_func.main import get_available_algorithms
 from ..src.index_model import INDEX_CACHE_PROBE_INTERVAL_MS, INDEX_CACHE_PROBE_LIMIT, INDEX_COPY_ERROR
 from ..src.image_encoding import SAVE_CONTROL_CONDITIONS
 from ..src.render_layout import bundled_title_fonts
-from ..src.utils import browse_local_sources, local_file_destination
+from ..src.utils import browse_local_sources
 
 PACKAGE = Path(__file__).resolve().parents[1]
 
@@ -33,16 +34,15 @@ class BrowserSession(ViewerSession):
                                         else config_path.parent if config_path else self.root)
         self.sidebar_width = None
         self.hotkeys = dict(self.default_hotkeys)
-        self.default_exif = dict(self.exif)
+        self.default_exif = self.exif_configuration()['exif_display']
         self.language = 'en'
         self._draft_revisions = {}
         if config_path:
             try:
-                config = self._restore_configuration('session')
-                self.options.update(config['output'])
+                self._restore_configuration('session')
             except (OSError,ValueError,KeyError,TypeError) as error:
                 self.status = f'Could not restore settings: {error}'
-        self.apply_budget(self.options['power_mode'])
+        self.apply_budget(self.configuration_values()['power_mode'])
 
 
     def _configuration_store(self):
@@ -58,14 +58,11 @@ class BrowserSession(ViewerSession):
         with self.lock:
             return callback()
 
-    def _configuration_snapshot(self, options, *, role='session'):
-        document = self.capture_configuration(
-            self._configuration_store(), options, role=role,
-            presentation=dict(language=self.language, hotkeys=self.hotkeys, settings_sections=self.sections))
-        window_state = document.get('window_state')
-        document['window_state'] = {**(window_state if isinstance(window_state, dict) else {}),
-                                    'sidebar_width_dip': self.sidebar_width}
-        return document
+    def _configuration_snapshot(self, options, *, role='session', hotkeys=None):
+        return self.capture_configuration(
+            self._configuration_store(), options, role=role, sidebar_width=self.sidebar_width,
+            presentation=dict(language=self.language, hotkeys=self.hotkeys if hotkeys is None else hotkeys,
+                              settings_sections=self.sections))
 
     def _restore_configuration(self, role, document=None, *, path=None):
         config, _ = self.restore_configuration(
@@ -79,10 +76,11 @@ class BrowserSession(ViewerSession):
                          for key, default in self.default_sections.items()} if isinstance(sections, dict) else dict(self.default_sections)
         return config
 
-    def persist(self):
+    def persist(self, hotkeys=None):
         if self.config_path:
             options = self.configuration_values()
-            self._configuration_store().save('session', self._configuration_snapshot(options))
+            document = self._configuration_snapshot(options, hotkeys=hotkeys)
+            self._configuration_store().save('session', document)
 
     def update_sections(self, sections):
         if not isinstance(sections, dict) or any(
@@ -130,7 +128,7 @@ class BrowserSession(ViewerSession):
             self.update_sections(data['settings_sections'])
             document = self._configuration_snapshot(options, role='load' if action == 'save' else 'session')
             if action == 'export-file':
-                path = local_file_destination(data['directory'], data['name'], '.json', 'JSON (*.json)')
+                path = configuration_export_path(data['directory'], data['name'])
                 try:
                     self.export_configuration_file(store, path, document, overwrite=data.get('overwrite') is True)
                 except FileExistsError:
@@ -156,13 +154,14 @@ class BrowserSession(ViewerSession):
         raise ValueError('Unknown configuration action')
 
     def preferences(self,data):
-        self.hotkeys = self.update_preferences(data, self.hotkeys, self.default_hotkeys)
+        if data:
+            self.hotkeys = self.update_preferences(data, self.hotkeys, self.default_hotkeys, persist=self.persist)
         menu = {}
         for action, (name, label) in EDIT_MENU_ACTIONS.items():
             modifiers, key = hotkey_parts(self.hotkeys[action])
             menu[name] = dict(action=action, label=label, shortcut=format_hotkey_for_menu(self.hotkeys[action]),
-                              modifiers=modifiers, key=key)
-        return dict(hotkeys=self.hotkeys, edit_menu=menu, settings_sections=self.sections, sidebar_width=self.sidebar_width, exif_display=self.exif, defaults=dict(hotkeys=self.default_hotkeys,exif_display=self.default_exif))
+                              modifiers=modifiers, key=key, editor_scope=shortcut_editor_scope(modifiers, key))
+        return dict(hotkeys=self.hotkeys, edit_menu=menu, shortcut_help=shortcut_help(self.hotkeys, self._translate()), settings_sections=self.sections, sidebar_width=self.sidebar_width, exif_display=self.exif_configuration()['exif_display'], defaults=dict(hotkeys=self.default_hotkeys,exif_display=self.default_exif))
 
     def translations(self,code=None):
         from ..src.languages import LANGUAGE_INFO
@@ -182,7 +181,12 @@ class BrowserSession(ViewerSession):
         messages = catalog(code)
         canvas_menu = {action: messages.get(label, label) for action, label in CANVAS_MENU_LABELS.items()}
         return dict(code=code,languages={k:v[0] for k,v in LANGUAGE_INFO.items()},
-                    messages=messages,canvas_menu=canvas_menu,manual=LANGUAGE_INFO[code][1])
+                    messages=messages,canvas_menu=canvas_menu,manual=LANGUAGE_INFO[code][1],
+                    shortcut_help=shortcut_help(self.hotkeys, self._translate()),
+                    cache_error_templates={
+                        key: self.cache_validation_message(key, '{effective}', self._translate())
+                        for key in ('cache_frames', 'cache_multiplier')
+                    })
 
     files = staticmethod(browse_local_sources)
 
@@ -191,14 +195,18 @@ class BrowserSession(ViewerSession):
         from .. import __version__
         from ..src.utils import about_details
 
-        shortcuts = {
-            name: dict(modifiers=modifiers, key=key)
-            for name, shortcut in STATIC_MENU_HOTKEYS.items()
-            for modifiers, key in [hotkey_parts(shortcut)]
-        }
+        shortcuts = {}
+        for name, shortcut in STATIC_MENU_HOTKEYS.items():
+            modifiers, key = hotkey_parts(shortcut)
+            binding = shortcuts[name] = dict(modifiers=modifiers, key=key)
+            scope = shortcut_editor_scope(modifiers, key)
+            if scope:
+                binding['editor_scope'] = scope
         form = _browser_form()
         return dict(panes=form['panes'], menus=form['menus'], draft_delay_ms=CONFIGURATION_DRAFT_DELAY_MS,
-                    menu_shortcuts=shortcuts, editor_navigation_keys=EDITOR_NAVIGATION_KEYS,
+                    menu_shortcuts=shortcuts, sidebar_keyboard_step=SIDEBAR_KEYBOARD_STEP_DIP,
+                    sidebar_resize=dict(keys=SIDEBAR_RESIZE_KEYS, modifiers=SIDEBAR_RESIZE_MODIFIERS,
+                                        hint=SIDEBAR_SHORTCUT_HINT),
                     index_probe={'interval_ms': INDEX_CACHE_PROBE_INTERVAL_MS, 'limit': INDEX_CACHE_PROBE_LIMIT},
                     index_copy_error=INDEX_COPY_ERROR, staged_view_controls=STAGED_VIEW_CONTROLS,
                     save_control_conditions=SAVE_CONTROL_CONDITIONS,
@@ -247,7 +255,8 @@ class BrowserSession(ViewerSession):
         return super().index(data, export_directory=export_directory, translate=self._translate(), cancel=cancel)
 
     def snapshot(self):
-        return self.presentation_snapshot(self._translate()), self.frame
+        state = self.presentation_snapshot(self._translate())
+        return state, self.published_canvas_file(str(state['revision']))
 
     def presented_state(self, revision, *, display_seconds=None):
         return self.poll_presentation(revision, self._translate(), display_seconds=display_seconds)

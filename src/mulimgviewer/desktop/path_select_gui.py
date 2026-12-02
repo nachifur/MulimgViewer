@@ -114,5 +114,3 @@ class PathSelectFrameGui ( wx.Frame ):
 
 	def on_apply( self, event ):
 		event.Skip()
-
-

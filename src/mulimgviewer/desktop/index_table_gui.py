@@ -216,5 +216,3 @@ class IndexTableGui ( wx.Frame ):
 	def index_details_splitterOnIdle( self, event ):
 		self.index_details_splitter.SetSashPosition( -110 )
 		self.index_details_splitter.Unbind( wx.EVT_IDLE )
-
-

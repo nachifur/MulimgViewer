@@ -524,4 +524,3 @@ class ConfigurationStore:
             return
         paths = {'save': self.directory / 'userdef_config.json', 'session': self.session_path}
         write_config(paths[role], document)
-

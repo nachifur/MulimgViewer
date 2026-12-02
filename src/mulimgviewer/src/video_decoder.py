@@ -465,6 +465,41 @@ except (ImportError, OSError):
     av = None
 
 
+class NativePngEncoder:
+    """Encode an already converted RGB plane without rereading Pillow pixels."""
+
+    def __init__(self, level=1):
+        self.level = int(level)
+        self.codec = None
+        self.size = None
+        self.available = True
+
+    def encode(self, rgb):
+        if not self.available:
+            return None
+        try:
+            size = rgb.width, rgb.height
+            if self.size != size:
+                codec = av.CodecContext.create('png', 'w')
+                codec.width, codec.height = size
+                codec.pix_fmt = 'rgb24'
+                codec.time_base = Fraction(1, 1)
+                codec.thread_count = 1
+                codec.options = {'compression_level': str(self.level), 'pred': 'up'}
+                codec.open()
+                if codec.options:
+                    self.available = False
+                    return None
+                self.codec, self.size = codec, size
+            packets = self.codec.encode(rgb)
+            if len(packets) == 1:
+                return packets[0]
+        except (av.FFmpegError, ValueError, AttributeError):
+            self.available = False
+            self.codec = None
+        return None
+
+
 class DecoderSession:
     def __init__(self, path, fps, fast_seek, pixels, threads=1):
         self.path, self.fps, self.fast_seek = str(path), fps, fast_seek
@@ -478,6 +513,7 @@ class DecoderSession:
         self.opens = self.decoded = self.seeks = 0
         self.packet_index = None
         self.packet_index_failed = False
+        self._rgb_converter = self._png_encoder = None
 
     def close(self):
         if self.packet_index is not None:self.packet_index.close()
@@ -485,6 +521,7 @@ class DecoderSession:
             self.iterator = None
             self.container.close()
         self.container = self.stream = None
+        self._rgb_converter = self._png_encoder = None
         self.next_index = 0
 
     def _open(self):
@@ -583,25 +620,29 @@ class DecoderSession:
         yield frame
         yield from iterator
 
-    @staticmethod
-    def _buffered_image(frame):
+    def _buffered_image(self, frame, png_encoder=None):
         # Let Pillow's native raw decoder read the strided RGB plane directly.
         # This removes PyAV.to_image's Python row loop, bytearray and bytes
         # copies. The resulting RGB image OWNS its pixels; it never aliases a
         # codec buffer or depends on decoder/container lifetime.
         try:
-            rgb = frame.reformat(format='rgb24')
+            if self._rgb_converter is None:
+                self._rgb_converter = av.video.reformatter.VideoReformatter()
+            rgb = self._rgb_converter.reformat(frame, format='rgb24')
             plane = rgb.planes[0]
             if plane.line_size < rgb.width * 3 or plane.buffer_size < plane.line_size * rgb.height:
                 raise ValueError('Unsupported video buffer stride')
-            return Image.frombytes('RGB', (rgb.width, rgb.height), plane,
-                                   'raw', 'RGB', plane.line_size, 1)
+            image = Image.frombytes('RGB', (rgb.width, rgb.height), plane,
+                                    'raw', 'RGB', plane.line_size, 1)
         except (AttributeError, TypeError, ValueError, NotImplementedError):
             # Keep the established conversion for older buffer APIs/formats.
             # Do not catch MemoryError and allocate another full-size image.
             return frame.to_image()
+        if png_encoder is not None:
+            image._video_cache_png = png_encoder.encode(rgb)
+        return image
 
-    def frames(self, first, last, step, cancelled, buffer_images=False):
+    def frames(self, first, last, step, cancelled, buffer_images=False, encode_png=False, *, wanted=None):
         if cancelled():return
         opened = self.container is None
         if opened:
@@ -613,6 +654,11 @@ class DecoderSession:
             except CancelledError:
                 self.close()
                 return
+        png_encoder = None
+        if buffer_images and encode_png:
+            if self._png_encoder is None or self._png_encoder.level != encode_png:
+                self._png_encoder = NativePngEncoder(encode_png)
+            png_encoder = self._png_encoder
         for frame in self.iterator:
             if cancelled():
                 # The generator has consumed this frame. Advance even when a
@@ -626,7 +672,7 @@ class DecoderSession:
                 self.anchors[index] = int(frame.pts)
                 if len(self.anchors) > 4096:
                     self.anchors.popitem(last=False)
-            if index >= first and (index-first) % step == 0:
+            if index >= first and (index-first) % step == 0 and (wanted is None or index in wanted):
                 rotation = getattr(frame, 'rotation', 0)
                 # Arbitrary/mirrored display matrices retain FFmpeg's exact
                 # autorotation path rather than silently changing the image.
@@ -638,8 +684,9 @@ class DecoderSession:
                         raise ValueError('Display-matrix API unavailable; use FFmpeg autorotation')
                     if values[0]*values[4]-values[1]*values[3] < 0 or rotation % 90:
                         raise ValueError('Unsupported display transform; use FFmpeg autorotation')
-                image = self._buffered_image(frame) if buffer_images else frame.to_image()
                 transform = {90:Image.ROTATE_90,180:Image.ROTATE_180,270:Image.ROTATE_270}.get(int(rotation)%360)
+                image = (self._buffered_image(frame, png_encoder if transform is None else None)
+                         if buffer_images else frame.to_image())
                 if transform is not None:
                     image = image.transpose(transform)
                 yield index, image
@@ -660,6 +707,32 @@ class DecoderBank:
     @property
     def available(self):
         return av is not None
+
+    def probe_metadata(self, path):
+        """Use complete container headers without launching one process per file."""
+        if not self.available:
+            return None
+        try:
+            with av.open(str(path), metadata_errors='replace') as container:
+                stream = next(iter(container.streams.video), None)
+                if stream is None:
+                    return None
+                rate, frames = stream.average_rate, stream.frames
+                duration = (stream.duration or 0) * (stream.time_base or 0)
+                width, height = stream.codec_context.width, stream.codec_context.height
+                if not rate or min(frames, duration, width, height) <= 0:
+                    return None
+                # Fall back for guessed, incomplete or inconsistent metadata.
+                if abs(frames / rate - duration) > max(.1, 2 / rate):
+                    return None
+                return {'streams': [{
+                    'codec_type': 'video', 'width': width, 'height': height,
+                    'avg_frame_rate': str(rate), 'r_frame_rate': str(stream.base_rate or '0/1'),
+                    'nb_frames': frames, 'duration': float(duration),
+                    'start_time': float((stream.start_time or 0) * stream.time_base),
+                }]}
+        except (av.FFmpegError, OSError, ValueError, AttributeError):
+            return None
 
     def configure(self, limit):
         # A GUI policy update must not wait while a background trim closes a

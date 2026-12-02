@@ -178,19 +178,27 @@ def selection_fields(manager, cfg, grid, batch, selected_box, box_count, transla
                                          f'{mode}\n{info["source"]}\n{detail}' if info else mode)
 
 
-def status_widths(width, measured, padding=24):
+STATUS_WIDTH_POLICY = dict(mode=(125, 260), page=(260, 520), source=180, output=140, padding=24, source_share=.65)
+
+
+def status_widths(width, measured):
     """Protect selection information; let long paths share the remaining room."""
     width = max(4, int(width))
-    preferred = [max(125, min(260, measured[0]+padding)),
-                 max(260, min(520, measured[1]+padding)), 180, 140]
+    policy = STATUS_WIDTH_POLICY
+    padding = policy['padding']
+    mode_min, mode_max = policy['mode']
+    page_min, page_max = policy['page']
+    preferred = [max(mode_min, min(mode_max, measured[0]+padding)),
+                 max(page_min, min(page_max, measured[1]+padding)), policy['source'], policy['output']]
     if sum(preferred) > width:
         total = sum(preferred)
         result = [max(1, int(value * width / total)) for value in preferred]
     else:
         spare = width-sum(preferred)
         result = preferred[:]
-        result[2] += int(spare*.65)
-        result[3] += spare-int(spare*.65)
+        source_spare = int(spare * policy['source_share'])
+        result[2] += source_spare
+        result[3] += spare - source_spare
     result[-1] += width-sum(result)
     return result
 

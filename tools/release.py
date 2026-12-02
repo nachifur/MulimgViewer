@@ -25,7 +25,7 @@ def verify_wheel(wheel, version):
         resources = ["browser/browser.html", "browser/form.json", "desktop/main_gui.fbp", "desktop/about_gui.fbp", "desktop/path_select_gui.fbp", "desktop/index_table_gui.fbp", "mulimgviewer.png", "mulimgviewer.svg", "configs/setting_limits.json", "configs/default_config.json",
                      "configs/config_schema.json", "configs/userdef_config.json"]
         for pattern in ("src/custom_func/*/main.py", "src/custom_func/*/plugin.json",
-                        "font/using/*", "images/*.png"):
+                        "font/using/*", "images/*.png", "browser/assets/*.css", "browser/assets/*.js"):
             resources.extend(path.relative_to(package).as_posix()
                              for path in package.glob(pattern) if path.is_file())
         missing = sorted(name for name in resources if f"mulimgviewer/{name}" not in archive.namelist())

@@ -2,7 +2,7 @@
 from concurrent.futures import CancelledError, TimeoutError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import SpooledTemporaryFile, TemporaryDirectory
 from time import monotonic
 import json
 import os
@@ -11,11 +11,12 @@ import subprocess
 import sys
 import threading
 import webbrowser
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .. import __version__
 from ..src.index_model import index_export_path
-from ..src.utils import latest_release_tag, startup_image_source
+from ..src.utils import get_resource_path, latest_release_tag, startup_image_source
 
 
 def _standalone_browser():
@@ -43,7 +44,7 @@ def _standalone_browser():
 class ViewerServer(ThreadingHTTPServer):
     tab_close_grace = 2.0
 
-    def __init__(self, address, handler):
+    def __init__(self, address, handler, session, tab_session_factory):
         super().__init__(address, handler)
         self.browser_process = None
         self.browser_profile = None
@@ -56,16 +57,76 @@ class ViewerServer(ThreadingHTTPServer):
         self.index_views = {}
         self.index_searches = {}
         self.index_views_lock = threading.Lock()
+        self._primary_session = session
+        self._tab_session_factory = tab_session_factory
+        self._primary_claimed = False
+        self._tab_sessions = {}
+
+    def session_for_tab(self, token):
+        if self._tab_session_factory is None or not token:
+            return self._primary_session
+        with self._tab_condition:
+            if token in self._closed_tabs:
+                return None
+            session = self._tab_sessions.get(token)
+            if session is None:
+                if self._primary_claimed:
+                    session = self._tab_session_factory()
+                    session.asynchronous = True
+                else:
+                    session = self._primary_session
+                    self._primary_claimed = True
+                self._tab_sessions[token] = session
+            return session
+
+    def close_tab_session(self, token):
+        self.note_browser_tab(token, closed=True)
+        if self._tab_session_factory is None or not token:
+            return
+        with self._tab_condition:
+            self._closed_tabs.add(token)
+            session = self._tab_sessions.pop(token, None)
+        if session is None:
+            return
+        with self.index_views_lock:
+            for key in [key for key in self.index_views if key[0] is session]:
+                self.index_views.pop(key).set()
+                self.index_searches.pop(key, None)
+        session.close(wait=False, remove_cache=True)
 
     def open_window(self, url):
         executable = _standalone_browser()
         if executable is None:
             return False
-        profile = TemporaryDirectory(prefix='mulimg-browser-')
         try:
+            bounds, maximized = self._primary_session.browser_window_state()
+        except (OSError, ValueError, TypeError):
+            bounds, maximized = None, False
+        profile = TemporaryDirectory(prefix='mulimg-browser-')
+        app_url = url + 'window'
+        arguments = [executable, '--app=' + app_url, '--user-data-dir=' + profile.name,
+                     '--disable-background-mode', '--no-first-run', '--no-default-browser-check']
+        try:
+            if maximized:
+                arguments.append('--start-maximized')
+                if bounds:
+                    # Chromium forces a normal window when size or position is
+                    # passed on the command line. Seed the isolated app profile
+                    # so a later unmaximize still restores the saved rectangle.
+                    origin = urlsplit(app_url)
+                    app = f'{origin.hostname}_{origin.path}'
+                    placement = dict(left=bounds['x'], top=bounds['y'], right=bounds['x'] + bounds['w'],
+                                     bottom=bounds['y'] + bounds['h'], maximized=True)
+                    default_profile = Path(profile.name) / 'Default'
+                    default_profile.mkdir()
+                    (default_profile / 'Preferences').write_text(json.dumps({
+                        'browser': {'app_window_placement': {app: placement}}
+                    }), encoding='utf-8')
+            elif bounds:
+                arguments.extend((f"--window-size={bounds['w']},{bounds['h']}",
+                                  f"--window-position={bounds['x']},{bounds['y']}"))
             self.browser_process = subprocess.Popen(
-                [executable, '--app=' + url + 'window', '--user-data-dir=' + profile.name,
-                 '--disable-background-mode', '--no-first-run', '--no-default-browser-check'],
+                arguments,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             profile.cleanup()
@@ -107,6 +168,12 @@ class ViewerServer(ThreadingHTTPServer):
             self.index_views.clear()
             self.index_searches.clear()
         super().server_close()
+        if self._tab_session_factory is not None:
+            with self._tab_condition:
+                sessions = [session for session in self._tab_sessions.values() if session is not self._primary_session]
+                self._tab_sessions.clear()
+            for session in sessions:
+                session.close()
         process, self.browser_process = self.browser_process, None
         profile, self.browser_profile = self.browser_profile, None
         try:
@@ -125,14 +192,27 @@ class ViewerServer(ThreadingHTTPServer):
                     print(f'Unable to remove temporary browser profile: {error}', flush=True)
 
 
-def start(session, *, standalone=False, input_path=None, check_updates=False):
+def start(session, *, standalone=False, input_path=None, check_updates=False, tab_session_factory=None):
+    primary_session = session
     session.asynchronous = True
-    html = Path(__file__).with_name('browser.html').read_bytes()
+    browser_directory = Path(__file__).parent
+    html = (browser_directory / 'browser.html').read_bytes()
+    asset_types = {'.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'}
+    assets = {
+        f'/assets/{path.name}': (path.read_bytes(), asset_types[path.suffix])
+        for path in (browser_directory / 'assets').iterdir()
+        if path.is_file() and path.suffix in asset_types
+    }
     source = startup_image_source(input_path)
     initial_options = {'choice_input_mode': 0, 'video_mode': False} if source is not None else {}
     initial_input = None
+    initial_revision = None
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+        disable_nagle_algorithm = True
+        timeout = 15
+
         def reply(self, status, content=b'', kind='text/plain', filename=None, *, in_status=False):
             self.send_response(status)
             self.send_header('Content-Type', kind)
@@ -168,13 +248,22 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
         def do_GET(self):
             if self.path == '/app-icon.svg' and self.local():
                 return self.reply(200, (Path(__file__).resolve().parents[1] / 'mulimgviewer.svg').read_bytes(), 'image/svg+xml')
+            if self.path == '/flip-cursor.png' and self.local():
+                return self.reply_file(get_resource_path('images/flip_cursor.png'), 'image/png')
             if self.path in ('/', '/window') and self.local():
                 return self.reply(200, html, 'text/html; charset=utf-8')
+            if self.path.startswith('/assets/') and self.local():
+                asset = assets.get(self.path)
+                return self.reply(200, *asset) if asset is not None else self.reply(404)
             if not self.allowed():
                 return self.reply(403)
-            if self.path in ('/layout', '/state'):
-                self.server.note_browser_tab(self.headers.get('X-Viewer-Tab'))
+            tab = self.headers.get('X-Viewer-Tab')
             try:
+                session = self.server.session_for_tab(tab)
+                if session is None:
+                    return self.reply(410)
+                if self.path in ('/layout', '/state'):
+                    self.server.note_browser_tab(tab)
                 if self.path == '/export-state':
                     previous = self.headers.get('X-Export-After')
                     if previous is not None:
@@ -194,15 +283,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                 if self.path == '/layout':
                     return self.reply(200, json.dumps(session.form_layout()).encode(), 'application/json')
                 if self.path == '/settings':
-                    def read_fields():
-                        fields = session.fields()
-                        if initial_input is not None and not initial_input.done():
-                            for field in fields:
-                                if field['name'] in initial_options:
-                                    field['value'] = initial_options[field['name']]
-                        return fields
-
-                    return self.reply(200, json.dumps(session.call(read_fields)).encode(), 'application/json')
+                    return self.reply(200, json.dumps(session.call(session.fields)).encode(), 'application/json')
                 if self.path == '/state':
                     revision = self.headers.get('X-Presented')
                     try:
@@ -211,7 +292,28 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                         duration = None
                     if duration is not None and not 0 <= duration <= 60:
                         duration = None
-                    state = session.call(lambda: session.presented_state(revision, display_seconds=duration))
+                    wait_for_frame = self.headers.get('X-Wait-Frame') == '1'
+                    if wait_for_frame:
+                        # Recheck after clearing the signal so a completed
+                        # frame cannot be lost between the poll and the wait.
+                        session.video_notice.clear()
+
+                    def read_state(display_seconds=None):
+                        state = session.presented_state(revision, display_seconds=display_seconds)
+                        if session is primary_session and initial_input is not None:
+                            state['startup_pending'] = not initial_input.done()
+                            if (not state['startup_pending'] and not initial_input.cancelled()
+                                    and initial_input.exception() is None
+                                    and state['input_revision'] == initial_revision):
+                                state['startup_controls'] = initial_options
+                        return state
+
+                    state = session.call(lambda: read_state(duration))
+                    if wait_for_frame and state['playing'] and state['mode'] == 'Video' and state['waiting']:
+                        # Keep the GUI and command handlers independent of
+                        # this bounded wait by releasing the session lock.
+                        if session.video_notice.wait(.040):
+                            state = session.call(read_state)
                     state['available_update'] = self.server.available_update
                     return self.reply(200, json.dumps(state).encode(), 'application/json')
                 if self.path.startswith('/pixel/'):
@@ -236,33 +338,82 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                 return self.reply(503, str(error).encode())
             self.reply(404)
 
-        def do_POST(self):
-            action = None
+        def read_source_list(self, size, metadata_limit):
+            header = self.rfile.readline(min(size, metadata_limit + 1))
+            if not header.endswith(b'\n') or len(header) > metadata_limit:
+                self.close_connection = True
+                raise ValueError('Invalid source list metadata')
             try:
-                size = int(self.headers.get('Content-Length', '0'))
-                if not 0 < size <= 65536:
-                    return self.reply(400)
-                payload = self.rfile.read(size)
+                data = json.loads(header)
+                if not isinstance(data, dict):
+                    raise ValueError('Invalid source list metadata')
+                remaining = size - len(header)
+                # Roll large transfers to disk while receiving the request.
+                with SpooledTemporaryFile(max_size=metadata_limit, mode='w+b') as stream:
+                    while remaining:
+                        chunk = self.rfile.read(min(remaining, metadata_limit))
+                        if not chunk:
+                            raise ValueError('Incomplete source list')
+                        stream.write(chunk)
+                        remaining -= len(chunk)
+                    stream.seek(0)
+                    data['manual_text'] = stream.read().decode('utf-8')
+            except (ValueError, OSError):
+                self.close_connection = True
+                raise
+            data['action'] = 'open'
+            data.pop('paths', None)
+            return data
+
+        def do_POST(self):
+            action = session = None
+            try:
+                try:
+                    size = int(self.headers.get('Content-Length', '0'))
+                except ValueError:
+                    size = 0
+                standard_limit = 64 * 1024
+                size_limit = 8 * 1024 * 1024 if self.path == '/command' else standard_limit
                 if not self.allowed() or self.headers.get('Origin') != 'http://'+self.server.address:
+                    self.close_connection = True
                     return self.reply(403)
-                if self.path not in ('/command','/index','/files','/language','/preferences','/algorithms','/configuration','/tab-close'):
+                if self.headers.get('Transfer-Encoding') or size <= 0:
+                    self.close_connection = True
+                    return self.reply(400)
+                source_list = self.path == '/open-sources'
+                if not source_list and size > size_limit:
+                    self.close_connection = True
+                    return self.reply(413, b'Source list is too large')
+                if self.path not in ('/command','/open-sources','/index','/files','/language',
+                                     '/preferences','/algorithms','/configuration','/tab-close'):
+                    self.close_connection = True
                     return self.reply(404)
-                data = json.loads(payload)
+                data = (self.read_source_list(size, standard_limit) if source_list
+                        else json.loads(self.rfile.read(size)))
                 if not isinstance(data,dict):
                     return self.reply(400)
+                if not source_list and size > standard_limit and data.get('action') != 'open':
+                    return self.reply(413)
+                tab = self.headers.get('X-Viewer-Tab')
+                session = self.server.session_for_tab(tab)
+                if session is None:
+                    return self.reply(204 if self.path == '/tab-close' else 410)
                 if self.path == '/tab-close':
-                    tab = self.headers.get('X-Viewer-Tab')
                     draft = data.get('draft')
+                    geometry = data.get('geometry')
                     try:
                         if draft is not None:
                             if not isinstance(draft, dict) or draft.get('action') != 'draft':
                                 return self.reply(400)
                             session.call(lambda: session.configuration(draft, tab=tab))
+                        if geometry is not None:
+                            if not isinstance(geometry, dict):
+                                return self.reply(400)
+                            session.call(lambda: session.save_browser_window_bounds(geometry))
                     finally:
-                        self.server.note_browser_tab(tab, closed=True)
+                        self.server.close_tab_session(tab)
                     return self.reply(204)
                 if self.path == '/configuration':
-                    tab = self.headers.get('X-Viewer-Tab')
                     result = session.call(lambda: session.configuration(data, tab=tab))
                     return self.reply(200, json.dumps(result).encode(), 'application/json')
                 if self.path == '/algorithms':
@@ -277,7 +428,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                         result = session.call(lambda: session.translations(data.get('code')))
                     return self.reply(200,json.dumps(result).encode(),'application/json')
                 if self.path == '/index':
-                    return self.index_request(data)
+                    return self.index_request(session, data)
                 action = data['action']
                 if action in ('open', 'open-parallel-list'):
                     listing = data['path'] if action == 'open-parallel-list' else None
@@ -315,26 +466,27 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
                 except ConnectionError:
                     return  # The browser may have already aborted the download.
             except (KeyError,ValueError,TypeError,OSError,IndexError,AttributeError) as error:
-                return self.command_error(400, action, error)
+                return self.command_error(session, 400, action, error)
             except (TimeoutError,RuntimeError) as error:
-                return self.command_error(503, action, error)
+                return self.command_error(session, 503, action, error)
             except Exception as error:
                 return self.reply(500,str(error).encode())
 
-        def command_error(self, status, action, error):
+        def command_error(self, session, status, action, error):
             reports_status = self.path in ('/configuration', '/language', '/preferences') or action in (
                 'open', 'open-parallel-list', 'refresh', 'zoom-display', 'save-parallel-list', 'inject',
                 'canvas-press', 'rotate', 'flip', 'move-box', 'create-box', 'delete-context-box', 'clear-context-boxes')
-            in_status = reports_status and session.call(lambda: session.has_status_error(error))
+            in_status = reports_status and session is not None and session.call(lambda: session.has_status_error(error))
             return self.reply(status, str(error).encode(), 'text/plain; charset=utf-8', in_status=in_status)
 
-        def index_request(self, data):
-            token = data.get('scope')
+        def index_request(self, session, data):
+            scope = data.get('scope')
+            token = (session, scope) if scope is not None else None
             if data.get('open_view'):
-                token = uuid4().hex
+                scope = uuid4().hex
                 with self.server.index_views_lock:
-                    self.server.index_views[token] = threading.Event()
-                return self.reply(200, json.dumps({'scope': token}).encode(), 'application/json')
+                    self.server.index_views[session, scope] = threading.Event()
+                return self.reply(200, json.dumps({'scope': scope}).encode(), 'application/json')
             if data.get('close_view'):
                 with self.server.index_views_lock:
                     view = self.server.index_views.pop(token, None)
@@ -347,6 +499,9 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
             if token is not None and view is None:
                 return self.reply(409, b'Index view is closed')
             cancel = view.is_set if view is not None else None
+            if data.get('validate_context'):
+                session.call(lambda: session.validate_index_context(data.get('context')))
+                return self.reply(204)
             if data.get('cancel_search') or ('search' in data and 'search_revision' in data):
                 revision = data.get('search_revision')
                 if view is None or type(revision) is not int or revision < 1:
@@ -395,11 +550,12 @@ def start(session, *, standalone=False, input_path=None, check_updates=False):
         def log_message(self, *args):
             pass
 
-    server = ViewerServer(('127.0.0.1',0), Handler)
+    server = ViewerServer(('127.0.0.1',0), Handler, session, tab_session_factory)
     server.address = '127.0.0.1:'+str(server.server_port)
     url = 'http://'+server.address+'/'
     print('MulimgViewer Web:',url,flush=True)
     if source is not None:
+        initial_revision = session.input_revision + 1
         initial_input = session.submit_load([str(source)], initial_options)
     if check_updates:
         def check_release():

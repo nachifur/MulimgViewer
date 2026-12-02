@@ -52,6 +52,9 @@ class AboutGui ( wx.Frame ):
 		self.releases_link = wx.adv.HyperlinkCtrl( self, wx.ID_ANY, u"Releases", u"https://github.com/nachifur/MulimgViewer/releases", wx.DefaultPosition, wx.DefaultSize, wx.adv.HL_DEFAULT_STYLE )
 		about_links_sizer.Add( self.releases_link, 0, wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, 10 )
 
+		self.documentation_link = wx.adv.HyperlinkCtrl( self, wx.ID_ANY, u"Documentation", wx.EmptyString, wx.DefaultPosition, wx.DefaultSize, wx.adv.HL_DEFAULT_STYLE )
+		about_links_sizer.Add( self.documentation_link, 0, wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, 10 )
+
 
 		about_footer_sizer.Add( about_links_sizer, 1, wx.ALIGN_CENTER_VERTICAL, 0 )
 

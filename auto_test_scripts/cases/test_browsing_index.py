@@ -436,8 +436,11 @@ class IndexWindowTests(unittest.TestCase):
             self.window._select_index(0,preserve_details=True)
         self.assertEqual(details.GetValue(),before)
         self.assertEqual(details.GetInsertionPoint(),14)
-        with patch.object(details,'HasFocus',return_value=False):
-            self.window._select_index(0,preserve_details=True)
+        import wx
+
+        blur = wx.FocusEvent(wx.EVT_KILL_FOCUS.typeId, details.GetId())
+        blur.SetEventObject(details)
+        details.GetEventHandler().ProcessEvent(blur)
         self.assertIn('Cached',details.GetValue())
         self.assertEqual(details.GetInsertionPoint(),14)
 

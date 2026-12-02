@@ -33,7 +33,8 @@ def start_save(viewer,event=None,*,selection_only=False,selection=None):
     settings = {name: control_value(name, viewer._config_controls[name]) for name in EXPORT_SETTINGS}
     result = viewer.session.press_export_button(
         settings, viewer.out_path_str, viewer.choice_output.GetSelection(),
-        selection=selection, selection_only=selection_only, notify=deliver)
+        selection=selection, selection_only=selection_only, notify=deliver,
+        presented_revision=None if selection_only else viewer.session.revision)
     if result['decision'] == 'choose-directory':
         ticket = result['ticket']
         try:

@@ -1,12 +1,13 @@
 """Status bar presentation for wxPython."""
+import wx
+
+from ..src.config_values import COMMAND_ERROR_DURATION_MS
 from ..src.localization import tr
 from ..src.status_bar import output_status_text, status_widths
 
 
 class StatusBarMixin:
     def _init_status_bar(self):
-        import wx
-
         self._status_field_tooltips = [''] * 4
         style = self.main_status_bar.GetWindowStyleFlag() & ~(wx.STB_ELLIPSIZE_START | wx.STB_ELLIPSIZE_END)
         self.main_status_bar.SetWindowStyleFlag(style | wx.STB_ELLIPSIZE_MIDDLE)
@@ -71,11 +72,30 @@ class StatusBarMixin:
             self._fit_status_fields()
         self._status_field_tooltips[3] = text
         self.save_butoon.Enable(feedback['can_press'])
+        self.menu_save.Enable(feedback['can_press'])
         self.save_butoon.SetToolTip(feedback['tooltip'])
 
+    def show_transient_command_error(self, text):
+        self._transient_command_error = text
+        timer = getattr(self, '_command_error_timer', None)
+        if timer is not None:
+            timer.Stop()
+        self._command_error_timer = wx.CallLater(COMMAND_ERROR_DURATION_MS, self._clear_transient_command_error)
+        self.update_status_bar_for_current_page()
+
+    def _clear_transient_command_error(self):
+        self._transient_command_error = None
+        self._command_error_timer = None
+        if self and not self._is_closing:
+            self.update_status_bar_for_current_page()
+
     def update_status_bar_for_current_page(self):
+        self._sync_navigation_availability()
         fields = self.session.status_fields(tr, box_enabled=self.select_img_box.Value,
                                            mode=self.choice_input_mode.GetSelection())
+        transient = getattr(self, '_transient_command_error', None)
+        if transient:
+            fields[2] = transient, transient
         self.SetStatusText_([fields[0][0], fields[1][0], fields[2][0], '-1'])
         for i, (_, tip) in enumerate(fields[:3]):
             self._status_field_tooltips[i] = tip

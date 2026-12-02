@@ -32,7 +32,11 @@ def main():
         directory = get_resource_path('configs')
         profile = SessionProfile.for_application(directory)
         session = BrowserSession(configuration_directory=directory, session_profile=profile)
-        server = start(session, standalone=True, input_path=file_name, check_updates=True)
+        def new_tab_session():
+            return BrowserSession(configuration_directory=directory, session_profile=SessionProfile(profile.path))
+
+        server = start(session, standalone=True, input_path=file_name, check_updates=True,
+                       tab_session_factory=new_tab_session)
         try:
             server.wait_for_window()
         except KeyboardInterrupt:
@@ -42,7 +46,8 @@ def main():
                 server.shutdown()
                 server.server_close()
             finally:
-                session.close()
+                if not session.is_closed:
+                    session.close()
         return
     if sys.platform == 'win32':
         import ctypes

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
+from typing import Optional
 
 from .cache_layout import open_rendered_canvas, page_name, save_cache_image, source_names, write_source_catalog
 from .custom_func.contract import display_grid, display_indices, original_index, processing_indices
@@ -587,6 +588,14 @@ EXPORT_SETTINGS = (
 
 
 @dataclass(frozen=True)
+class ExportPresentation:
+    batch: int
+    files: tuple
+    groups: object
+    source_slots: object
+
+
+@dataclass(frozen=True)
 class ExportRequest:
     settings: dict
     directory: str
@@ -595,9 +604,10 @@ class ExportRequest:
     grid: int
     painted_page: int
     selection_only: bool = False
+    presentation: Optional[ExportPresentation] = None
 
 
-def prepare_export(session, settings, boxes, control):
+def prepare_export(session, settings, boxes, control, presentation=None):
     """Freeze source identity, encoding and resource limits before queuing an export."""
     manager=session.manager.video_stitch_snapshot()
     # Rendering snapshots deliberately drop pixel and painted source state.
@@ -608,6 +618,11 @@ def prepare_export(session, settings, boxes, control):
     manager.flist=list(getattr(session.manager,'flist',()))
     manager._flist_groups=copy.deepcopy(getattr(session.manager,'_flist_groups',None))
     manager._status_source_slots=copy.deepcopy(getattr(session.manager,'_status_source_slots',None))
+    if presentation is not None:
+        manager.set_action_count(presentation.batch)
+        manager.flist = list(presentation.files)
+        manager._flist_groups = copy.deepcopy(presentation.groups)
+        manager._status_source_slots = copy.deepcopy(presentation.source_slots)
     params = manager.layout_params
     for index, name in ((5, 'output_scale'), (31, 'magnifier_out_scale')):
         pair = [float(value) for value in settings[name].split(',')]
@@ -629,7 +644,7 @@ def prepare_export(session, settings, boxes, control):
         setattr(config,name,list(getattr(config,name)))
     manager.video_mode=bool(config.video_mode)
     if config.video_mode:manager.layout_params[11]=False
-    config.cache_save_format=manager_cache_format(manager)
+    config.cache_save_format = manager.resolved_cache_format = manager_cache_format(manager, viewer_format)
     config.save_quality=quality
     # Reserve a bounded quarter for independent codecs; rendering gets the rest.
     decoder_budget=max(0,int(config.memory_budget or 0)//4) if config.video_mode and av is not None else 0
@@ -706,7 +721,8 @@ def start_session_export(session, request, control, deliver, *, prepared=None):
     def progress(value):
         percent=min(99,int(value*100))
         if percent!=last[0]:last[0]=percent;deliver(f'Saving: {percent}%')
-    manager, config, decoder = prepared if prepared is not None else prepare_export(session, settings, boxes, control)
+    manager, config, decoder = (prepared if prepared is not None else
+                                prepare_export(session, settings, boxes, control, request.presentation))
     processing = session.processing
     bulk=bool(settings['auto_save_all'] and not selection_only)
     key=repr((settings,mode,boxes,str(directory),manager.layout_params,tuple(manager.gap_color),manager.img_alpha,

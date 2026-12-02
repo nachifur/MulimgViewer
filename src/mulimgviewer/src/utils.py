@@ -57,6 +57,8 @@ def local_file_destination(directory, name, suffix, invalid_name):
     if not directory.is_dir():
         raise ValueError('Choose output dir')
     path = directory / name
+    if not path.suffix and not name.endswith('.'):
+        return path.with_suffix(suffix)
     if path.suffix.lower() != suffix:
         raise ValueError(invalid_name)
     return path
@@ -76,12 +78,88 @@ def publish_local_file(temporary, destination, *, overwrite):
         raise
 
 
+class PickerLocations:
+    """Remember the last confirmed folder per picker and input type."""
+
+    def __init__(self):
+        self._locations = {}
+
+    @staticmethod
+    def _key(purpose, mode, video):
+        if purpose == 'export':
+            purpose = 'output'
+        if purpose in ('open', 'manual', 'parallel-list'):
+            return purpose, mode, video
+        return purpose,
+
+    def initial(self, purpose, mode=None, video=None, preferred=''):
+        remembered = self._locations.get(self._key(purpose, mode, video))
+        for candidate in (preferred, remembered):
+            if candidate:
+                try:
+                    folder = Path(candidate).expanduser()
+                    if folder.is_dir():
+                        return str(folder.resolve())
+                except (OSError, ValueError, RuntimeError):
+                    pass
+        return str(Path.home())
+
+    def remember(self, purpose, path, mode=None, video=None):
+        try:
+            selected = Path(path).expanduser()
+            folder = selected if selected.is_dir() else selected.parent
+            if folder.is_dir():
+                self._locations[self._key(purpose, mode, video)] = str(folder.resolve())
+        except (OSError, ValueError, RuntimeError):
+            pass
+
+
+def resolve_picker_save_target(path, base, filename):
+    if not path:
+        raise ValueError('Enter a path')
+    target = base / Path(path).expanduser()
+    typed = path
+    if target.is_dir():
+        if not filename:
+            return {'directory': str(target.resolve(strict=True)), 'name': ''}
+        target = target / Path(filename).expanduser()
+        if target.is_dir():
+            return {'directory': str(target.resolve(strict=True)), 'name': '', 'navigate': True}
+        typed = filename
+    if typed.endswith(os.sep) or (os.altsep and typed.endswith(os.altsep)):
+        raise ValueError('Choose a folder')
+    directory = target.parent.resolve(strict=True)
+    if not directory.is_dir():
+        raise ValueError('Choose a folder')
+    return {'directory': str(directory), 'name': target.name}
+
+
+def create_picker_folder(directory, name):
+    if (not isinstance(name, str) or not name.strip() or name in ('.', '..')
+            or (os.name == 'nt' and name.endswith((' ', '.')))
+            or any(character in name for character in '/\\:\0')):
+        raise ValueError('Invalid folder name')
+    if not directory.is_dir():
+        raise ValueError('Choose a folder')
+    child = directory / name
+    try:
+        child.mkdir()
+    except FileExistsError:
+        raise ValueError('Folder already exists') from None
+    return {'path': str(child)}
+
+
 def browse_local_sources(data):
-    from heapq import nsmallest
+    from heapq import nlargest, nsmallest
     from .video_source import VIDEO_EXTENSIONS
     raw = str(data.get('path') or '').strip().strip('"')
     base = Path(data.get('base') or Path.cwd())
+    if data.get('save_target') is True:
+        filename = str(data.get('name') or '').strip().strip('"')
+        return resolve_picker_save_target(raw, base, filename)
     target = (base / Path(raw).expanduser() if raw else Path.home()).resolve(strict=True)
+    if 'create_folder' in data:
+        return create_picker_folder(target, data['create_folder'])
     is_folder = target.is_dir()
     kind = data.get('kind', 'all')
     if data.get('resolve_only') or not is_folder:
@@ -90,8 +168,14 @@ def browse_local_sources(data):
         return dict(path=str(target), directory=is_folder)
     directory = target
     offset = max(0, int(data.get('offset', 0)))
+    order = data.get('sort', 'name-asc')
+    if order not in ('name-asc', 'name-desc', 'modified-asc', 'modified-desc'):
+        raise ValueError('Invalid file sort order')
+    by_modified = order.startswith('modified')
+    descending = order.endswith('desc')
 
-    extensions = {'list': ('.txt', '.csv'), 'video': VIDEO_EXTENSIONS, 'config': ('.json',)}.get(kind)
+    extensions = {'list': ('.txt', '.csv'), 'video': VIDEO_EXTENSIONS,
+                  'config': ('.json',), 'workbook': ('.xlsx',)}.get(kind)
 
     def visible_entries(listing):
         for entry in listing:
@@ -102,11 +186,31 @@ def browse_local_sources(data):
             if not folder and (kind == 'folder' or
                                extensions is not None and not entry.name.lower().endswith(extensions)):
                 continue
-            yield entry.name, folder
+            modified = 0
+            if by_modified:
+                try:
+                    modified = entry.stat().st_mtime_ns
+                except OSError:
+                    continue
+            yield entry.name, folder, modified
 
+    def sort_key(item):
+        name, folder, modified = item
+        group = folder if descending else not folder
+        return group, modified, name.casefold(), name
+
+    selection = data.get('select_files') is True
+    remaining = data.get('remaining') is True
     with os.scandir(directory) as listing:
-        entries = nsmallest(offset + 201, visible_entries(listing),
-                           key=lambda item: (not item[1], item[0].casefold(), item[0]))[offset:]
+        if selection or remaining:
+            entries = sorted(visible_entries(listing), key=sort_key, reverse=descending)
+            if selection:
+                return {'paths': [str(directory / name) for name, folder, _ in entries if not folder]}
+            entries = entries[offset:]
+        elif descending:
+            entries = nlargest(offset + 201, visible_entries(listing), key=sort_key)[offset:]
+        else:
+            entries = nsmallest(offset + 201, visible_entries(listing), key=sort_key)[offset:]
     locations = [str(Path.home()), str(Path.cwd()), directory.anchor]
     if os.name == 'nt':
         from ctypes import create_unicode_buffer, windll
@@ -119,9 +223,10 @@ def browse_local_sources(data):
         desktop = Path.home() / 'Desktop'
         if desktop.is_dir():
             locations.insert(1, str(desktop))
-    return dict(path=str(directory),parent=str(directory.parent),locations=list(dict.fromkeys(locations)),more=len(entries)>200,
+    return dict(path=str(directory),parent=str(directory.parent),locations=list(dict.fromkeys(locations)),
+                more=not remaining and len(entries)>200,
                 entries=[dict(name=name,path=str(directory/name),directory=is_dir)
-                         for name,is_dir in entries[:200]])
+                         for name,is_dir,_ in (entries if remaining else entries[:200])])
 
 
 

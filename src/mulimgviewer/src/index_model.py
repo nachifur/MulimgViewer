@@ -18,6 +18,17 @@ from .video_source import frame_filename, page_count, page_segments
 
 
 # Index data, visual order, and Excel export
+def index_row_for_identifier(text, total):
+    """Convert a one-based entry to a row in the current index view."""
+    if not isinstance(text, str):
+        raise ValueError('Invalid index entry')
+    if total <= 0:
+        return None
+    text = text.strip()
+    identifier = int(text) if len(text) <= 18 and re.fullmatch(r'[+-]?[0-9]+', text) else 1
+    return min(total, max(1, identifier)) - 1
+
+
 # Visual order and IDs
 def visual_cells(outer, inner, vertical=(False,False)):
     """Invert renderer reshape_higher_dim, then visit global screen rows.
@@ -34,6 +45,7 @@ def visual_cells(outer, inner, vertical=(False,False)):
             yield y+1,x+1,group*(subrows*subcols)+item
 
 
+INDEX_PANE_MINIMUM_DIP = 80
 INDEX_CACHE_PROBE_LIMIT = 80
 INDEX_CACHE_PROBE_INTERVAL_MS = 500
 INDEX_COPY_ERROR = "Could not copy the path. Select it in the details field to copy manually."

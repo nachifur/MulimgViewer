@@ -9,8 +9,11 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 import wx
 from mulimgviewer.desktop.about import About
+from mulimgviewer.desktop.localization import current_language, set_language
 from mulimgviewer.desktop.path_select import PathSelectFrame
 from mulimgviewer.desktop.virtual_index_list import VirtualIndexList
+from mulimgviewer.src.languages import LANGUAGE_INFO
+from mulimgviewer.src.localization import catalog
 
 
 class AuxiliaryWindowTests(unittest.TestCase):
@@ -51,6 +54,19 @@ class AuxiliaryWindowTests(unittest.TestCase):
         self.assertEqual(frame.project_link.GetURL(), 'https://github.com/nachifur/MulimgViewer')
         frame.about_txt.SetSelection(0, 7)
         self.assertTrue(frame.about_txt.GetStringSelection())
+
+    def test_about_documentation_link_follows_interface_language(self):
+        frame = About(None, 'test')
+        self.windows.append(frame)
+        previous = current_language()
+        try:
+            for code in ('zh_CN', 'en'):
+                set_language(code)
+                self.assertEqual(frame.documentation_link.GetURL(), LANGUAGE_INFO[code][1])
+                self.assertEqual(frame.documentation_link.GetLabel(),
+                                 catalog(code).get('Documentation', 'Documentation'))
+        finally:
+            set_language(previous)
 
     def test_about_description_and_formats_use_the_same_labeled_format(self):
         frame = About(None, 'test')
@@ -163,7 +179,7 @@ class AuxiliaryWindowTests(unittest.TestCase):
             self.assertIn('*.rmvb', dialog.call_args.kwargs['wildcard'])
             dialog.return_value.Destroy.assert_called_once()
         self.assertEqual(frame._paths(), paths)
-        self.assertEqual(frame._last_video_dir, str(self.root))
+        self.assertEqual(frame.picker_locations.initial('manual', 2, True), str(self.root))
         self.assertEqual(frame.GetTitle(), 'Parallel video sources')
 
     def test_rejected_selection_stays_editable_with_the_backend_error(self):
@@ -180,6 +196,9 @@ class AuxiliaryWindowTests(unittest.TestCase):
                 completed(False, 'Source does not exist')
                 self.assertTrue(frame.IsEnabled())
                 self.assertIn('Source does not exist', frame.source_hint.GetLabel())
+                with patch('mulimgviewer.desktop.path_select.tr', side_effect=lambda key: 'Translated: ' + key):
+                    frame._refresh_language()
+                    self.assertEqual(frame.source_hint.GetLabel(), 'Translated: Source does not exist')
                 self.assertEqual(frame._paths(), paths)
 
     def test_existing_repeated_video_sources_remain_separate_sources(self):

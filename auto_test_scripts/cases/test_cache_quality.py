@@ -66,14 +66,34 @@ class CacheQualityTests(unittest.TestCase):
                 finally:
                     cache.close();cache.cleanup_future.result(timeout=10)
 
+    def test_preview_auto_uses_drive_space_and_independent_png_tiers(self):
+        from types import SimpleNamespace
+        from mulimgviewer.src.image_encoding import cache_policy
+
+        options = dict(cache_save_format=2, cache_quality_follow_save=False,
+                       cache_jpg_quality=71, save_quality=95, cache_png_compression=2,
+                       png_compression=1, cache_png_compression_follow_save=False)
+        for free, expected in ((120_000, (1, 1)), (80_000, (1, 6)), (40_000, (0, 6))):
+            with self.subTest(free=free), patch('mulimgviewer.src.image_encoding.disk_usage',
+                                               return_value=SimpleNamespace(free=free)):
+                policy = cache_policy(options, self.root, 10_000)
+                self.assertEqual((policy['format'], policy['png_level']), expected)
+                self.assertGreater(policy['estimated_bytes'], 0)
+        options['cache_save_format'] = 1
+        self.assertEqual(cache_policy(options, self.root, 10_000)['png_level'], 9)
+        options['cache_png_compression_follow_save'] = True
+        self.assertEqual(cache_policy(options, self.root, 10_000)['png_level'], 6)
+
     def test_png_encoding_preserves_pixels_and_jpeg_does_not_tint_with_gap_color(self):
         from mulimgviewer.src.cache_layout import save_cache_image
         with Image.new('RGBA',(16,16),(220,40,80,128)) as source:
             png=self.root/'pixels.png';jpg=self.root/'pixels.jpeg'
-            save_cache_image(source,png,'png');save_cache_image(source,jpg,'jpeg')
-            with Image.open(png) as actual:
-                self.assertEqual(actual.mode,'RGBA')
-                self.assertEqual(actual.tobytes(),source.tobytes())
+            save_cache_image(source,jpg,'jpeg')
+            for level in (1, 6, 9):
+                save_cache_image(source,png,'png',png_level=level)
+                with Image.open(png) as actual:
+                    self.assertEqual(actual.mode,'RGBA')
+                    self.assertEqual(actual.tobytes(),source.tobytes())
             with Image.open(jpg) as actual:
                 self.assertEqual(actual.mode,'RGB')
                 self.assertTrue(all(abs(a-b)<=3 for a,b in zip(actual.getpixel((0,0)),(237,147,167))))

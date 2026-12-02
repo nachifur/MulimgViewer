@@ -4,7 +4,7 @@ from ..src.config_values import (SIDEBAR_KEYBOARD_STEP_DIP, SIDEBAR_RESIZE_KEYS,
 import wx
 
 from ..src.localization import tr
-from ..src.image_encoding import SAVE_CONTROL_CONDITIONS
+from ..src.image_encoding import CACHE_POLICY_FIELDS, SAVE_CONTROL_CONDITIONS
 
 _SIDEBAR_WX_KEYS = {getattr(wx, f'WXK_{name}'): name for name in SIDEBAR_RESIZE_KEYS}
 
@@ -119,16 +119,23 @@ class SettingsPanelMixin:
         self._layout_settings_sections()
 
     def _initialize_settings_panels(self):
-        for widget in (self.save_format,self.pdf_compression,self.cache_save_format):
+        self._jpg_cache_group = self.cache_quality_follow_save.GetContainingSizer()
+        self._png_cache_group = self.cache_png_compression_follow_save.GetContainingSizer()
+        for widget in (self.save_format, self.pdf_compression, self.png_compression,
+                       self.cache_save_format, self.cache_png_compression):
             widget.Bind(wx.EVT_CHOICE,self._on_save_encoding_change)
-        self.cache_quality_follow_save.Bind(wx.EVT_CHECKBOX,self._on_save_encoding_change)
+        for widget in (self.cache_quality_follow_save, self.cache_png_compression_follow_save,
+                       self.parallel_to_sequential, self.parallel_sequential):
+            widget.Bind(wx.EVT_CHECKBOX, self._on_save_encoding_change)
+        for widget in (self.cache_frames, self.cache_multiplier, self.row_col, self.row_col_one_img):
+            widget.Bind(wx.EVT_TEXT, self._on_save_encoding_change)
         directory = self.output_directory
         directory.SetWindowStyleFlag(directory.GetWindowStyleFlag() | wx.TE_PROCESS_ENTER)
         directory.Bind(wx.EVT_TEXT, self._on_output_directory_edit)
         directory.Bind(wx.EVT_KILL_FOCUS, self._commit_output_directory)
         directory.Bind(wx.EVT_TEXT_ENTER, self._commit_output_directory)
         for widget in (self.save_quality,self.cache_jpg_quality):
-            widget.Bind(wx.EVT_SLIDER,self._on_quality_slider)
+            widget.Bind(wx.EVT_SLIDER, self._on_save_encoding_change)
         self._sync_save_controls()
 
     def expand_settings_sections(self,event):
@@ -141,15 +148,6 @@ class SettingsPanelMixin:
         self._layout_settings_sections()
         self._schedule_configuration_draft()
 
-    def _on_quality_slider(self,event):
-        self._sync_quality_labels()
-        event.Skip()
-
-    def _sync_quality_labels(self):
-        self.save_quality_value.SetLabel(str(self.save_quality.GetValue()))
-        self.cache_quality_value.SetLabel(str(self._effective_cache_quality()))
-        self.cache_quality_value.Enable(self.cache_jpg_quality.IsEnabled())
-
     def _on_save_encoding_change(self,event):
         self._sync_save_controls()
         if event is not None:event.Skip()
@@ -157,16 +155,60 @@ class SettingsPanelMixin:
     def _sync_save_controls(self):
         values = dict(save_format=self.save_format.GetSelection(),
                       pdf_compression=self.pdf_compression.GetSelection(),
-                      cache_quality_follow_save=self.cache_quality_follow_save.GetValue(),
-                      cache_save_format=self.cache_save_format.GetSelection(),
                       video_mode=self.video_mode.GetValue(), loaded_video=self.session.video_mode)
         for name, alternatives in SAVE_CONTROL_CONDITIONS.items():
             getattr(self, name).Enable(any(all(values[key] == value for key, value in condition.items())
                                           for condition in alternatives))
-        self._sync_quality_labels()
+        self.save_quality_value.SetLabel(str(self.save_quality.GetValue()))
+        from .configuration import control_value
+        policy = self.session.cache_policy_feedback({
+            name: control_value(name, getattr(self, name)) for name in CACHE_POLICY_FIELDS
+        })
+        jpg = policy['format'] == 0
+        sizer = self.performance_settings_pane_content.GetSizer()
+        if self.cache_quality_follow_save.IsShown() != jpg:
+            sizer.Show(self._jpg_cache_group, jpg, recursive=True)
+        if self.cache_png_compression_follow_save.IsShown() == jpg:
+            sizer.Show(self._png_cache_group, not jpg, recursive=True)
+        self.cache_jpg_quality.Show(policy['jpg_slider'])
+        self.cache_jpg_quality.SetName(tr('Cache JPG quality'))
+        self.cache_png_compression.Show(policy['png_choice'])
+        self.cache_png_compression.SetName(tr('Cache PNG compression'))
+        self.cache_quality_value.Show(policy['jpg_slider'])
+        self.cache_quality_value.SetLabel(str(policy['jpg_quality']))
+        width = self.cache_quality_value.GetTextExtent('100')[0] + self.FromDIP(4)
+        if self.cache_quality_value.GetMinSize().width != width:
+            self.cache_quality_value.SetMinSize((width, -1))
 
-    def _effective_cache_quality(self):
-        return self.save_quality.GetValue() if self.cache_quality_follow_save.GetValue() else self.cache_jpg_quality.GetValue()
+        png_label = tr(policy['png_label'])
+        for checkbox, independent, caption, effective in (
+            (self.cache_quality_follow_save, policy['jpg_independent'],
+             'Use saved JPG quality', policy['jpg_quality']),
+            (self.cache_png_compression_follow_save, policy['png_independent'],
+             'Use saved PNG compression', png_label),
+        ):
+            label = (tr(caption) if independent or policy['auto'] else
+                     tr('Using export value: {value}').format(value=effective))
+            checkbox.SetLabel(label)
+
+        summary = 'In use: {value}' if policy['applied'] else 'After refresh: {value}'
+        format_label = tr(policy['format_label'])
+        if not jpg or not policy['jpg_independent']:
+            format_label += ' · ' + str(policy['jpg_quality'] if jpg else png_label)
+        self.cache_format_result.SetLabel(tr(summary).format(value=format_label))
+        self.cache_format_result.Show(policy['auto'])
+        if policy['free_bytes'] is not None:
+            self.cache_format_result.SetToolTip(tr('Estimated cache: {size} MiB. Free on drive: {free} MiB.').format(
+                size=round(policy['estimated_bytes'] / 2**20), free=round(policy['free_bytes'] / 2**20)))
+        else:
+            self.cache_format_result.UnsetToolTip()
+        if not getattr(self, '_cache_layout_pending', False):
+            self._cache_layout_pending = True
+            wx.CallAfter(self._layout_cache_controls)
+
+    def _layout_cache_controls(self):
+        self._cache_layout_pending = False
+        self._layout_settings_sections()
 
     def _set_output_directory(self, value):
         self.out_path_str = str(value).strip()

@@ -3,13 +3,15 @@ from ..src.viewer_session import ViewerSession
 import json
 from functools import lru_cache
 from pathlib import Path
-from ..src.config_values import (CONFIGURATION_DRAFT_DELAY_MS, EDIT_MENU_ACTIONS, configuration_export_path, format_hotkey_for_menu,
+from ..src.status_bar import STATUS_WIDTH_POLICY
+from ..src.config_values import (COMMAND_ERROR_DURATION_MS, CONFIGURATION_DRAFT_DELAY_MS, EDIT_MENU_ACTIONS, FIT_WINDOW_MINIMUM, configuration_export_path, format_hotkey_for_menu,
                                  SIDEBAR_KEYBOARD_STEP_DIP, SIDEBAR_RESIZE_KEYS, SIDEBAR_RESIZE_MODIFIERS,
                                  SIDEBAR_SHORTCUT_HINT, STAGED_VIEW_CONTROLS, STATIC_MENU_HOTKEYS, hotkey_parts,
                                  shortcut_editor_scope, shortcut_help, sidebar_width_dip)
+from ..src.config_values import SessionProfile
 from ..src.custom_func.main import get_available_algorithms
-from ..src.index_model import INDEX_CACHE_PROBE_INTERVAL_MS, INDEX_CACHE_PROBE_LIMIT, INDEX_COPY_ERROR
-from ..src.image_encoding import SAVE_CONTROL_CONDITIONS
+from ..src.index_model import INDEX_CACHE_PROBE_INTERVAL_MS, INDEX_CACHE_PROBE_LIMIT, INDEX_COPY_ERROR, INDEX_PANE_MINIMUM_DIP
+from ..src.image_encoding import CACHE_POLICY_FIELDS, SAVE_CONTROL_CONDITIONS
 from ..src.render_layout import bundled_title_fonts
 from ..src.utils import browse_local_sources
 
@@ -37,6 +39,7 @@ class BrowserSession(ViewerSession):
         self.default_exif = self.exif_configuration()['exif_display']
         self.language = 'en'
         self._draft_revisions = {}
+        self._window_geometry_revision = 0
         if config_path:
             try:
                 self._restore_configuration('session')
@@ -88,12 +91,49 @@ class BrowserSession(ViewerSession):
             raise ValueError('Invalid settings sections')
         self.sections.update(sections)
 
+    @staticmethod
+    def normalize_browser_bounds(bounds):
+        if not isinstance(bounds, dict):
+            return None
+        x, y, width, height = (bounds.get(key) for key in ('x', 'y', 'w', 'h'))
+        if (any(type(value) is not int for value in (x, y, width, height))
+                or abs(x) > 100000 or abs(y) > 100000
+                or not 100 <= width <= 32767 or not 100 <= height <= 32767):
+            return None
+        return dict(x=x, y=y, w=width, h=height)
+
+    def browser_window_state(self):
+        if self.config_path is not None:
+            profile = self._session_profile or SessionProfile(self.config_path)
+            state = profile.read().get('window_state')
+            if isinstance(state, dict):
+                return self.normalize_browser_bounds(state.get('browser_bounds')), state.get('browser_maximized') is True
+        return None, False
+
+    def save_browser_window_bounds(self, message):
+        revision = message.get('revision')
+        maximized = message.get('maximized', False)
+        bounds = self.normalize_browser_bounds(message.get('bounds'))
+        if (type(revision) is not int or revision < 1 or type(maximized) is not bool
+                or (not maximized and bounds is None) or (maximized and message.get('bounds') is not None)):
+            raise ValueError('Invalid browser window geometry')
+        if revision > self._window_geometry_revision and self.config_path is not None:
+            profile = self._session_profile or SessionProfile(self.config_path)
+            state = {'browser_maximized': maximized}
+            if bounds is not None:
+                state['browser_bounds'] = bounds
+            profile.update_window_state(state)
+            self._window_geometry_revision = revision
+
     def configuration(self, data, *, tab=None):
         with self.configuration_feedback():
             return self._configuration_command(data, tab)
 
     def _configuration_command(self, data, tab):
         action = data.get('action')
+        if action == 'browser-window':
+            self.save_browser_window_bounds(data)
+            return {}
         if action == 'sidebar-width':
             requested = data['width']
             width = sidebar_width_dip({'sidebar_width_dip': requested})
@@ -188,7 +228,13 @@ class BrowserSession(ViewerSession):
                         for key in ('cache_frames', 'cache_multiplier')
                     })
 
-    files = staticmethod(browse_local_sources)
+    def files(self, data):
+        picker = data.get('picker')
+        if picker is not None:
+            path = self.picker_locations.initial(picker['purpose'], picker.get('mode'), picker.get('video'),
+                                                 preferred=data.get('path', ''))
+            data = {**data, 'path': path}
+        return browse_local_sources(data)
 
     @staticmethod
     def form_layout():
@@ -204,12 +250,16 @@ class BrowserSession(ViewerSession):
                 binding['editor_scope'] = scope
         form = _browser_form()
         return dict(panes=form['panes'], menus=form['menus'], draft_delay_ms=CONFIGURATION_DRAFT_DELAY_MS,
+                    command_error_duration_ms=COMMAND_ERROR_DURATION_MS,
                     menu_shortcuts=shortcuts, sidebar_keyboard_step=SIDEBAR_KEYBOARD_STEP_DIP,
                     sidebar_resize=dict(keys=SIDEBAR_RESIZE_KEYS, modifiers=SIDEBAR_RESIZE_MODIFIERS,
                                         hint=SIDEBAR_SHORTCUT_HINT),
                     index_probe={'interval_ms': INDEX_CACHE_PROBE_INTERVAL_MS, 'limit': INDEX_CACHE_PROBE_LIMIT},
+                    index_pane_minimum=INDEX_PANE_MINIMUM_DIP,
                     index_copy_error=INDEX_COPY_ERROR, staged_view_controls=STAGED_VIEW_CONTROLS,
-                    save_control_conditions=SAVE_CONTROL_CONDITIONS,
+                    save_control_conditions=SAVE_CONTROL_CONDITIONS, cache_policy_fields=CACHE_POLICY_FIELDS,
+                    fit_window_minimum=FIT_WINDOW_MINIMUM,
+                    status_width_policy=STATUS_WIDTH_POLICY,
                     viewport_steps={'normal': ViewerSession.canvas_viewport_step(),
                                     'accelerated': ViewerSession.canvas_viewport_step(True)},
                     about=dict(details=about_details(__version__), links=form['links']))

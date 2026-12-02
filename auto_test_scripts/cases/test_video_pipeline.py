@@ -1,6 +1,7 @@
 """Budget admission, exact incremental decode and disk-backed large layouts."""
 import copy
 import gc
+import io
 import os
 import shutil
 import subprocess
@@ -536,6 +537,42 @@ class DecoderAccuracyTests(unittest.TestCase):
         finally:session.close()
         gc.collect()
         self.assertEqual(saved.convert('RGB').tobytes(),self.expected[20])
+
+    def test_sparse_cache_refill_converts_only_missing_ordinals(self):
+        session = DecoderSession(self.path, 10., False, 96 * 64)
+        try:
+            with patch.object(session, '_buffered_image', wraps=session._buffered_image) as convert:
+                frames = list(session.frames(12, 24, 3, lambda: False, buffer_images=True,
+                                             encode_png=True, wanted={12, 18, 24}))
+                self.assertEqual(convert.call_count, 3)
+            self.assertEqual([i for i, _ in frames], [12, 18, 24])
+            self.assertEqual([image.tobytes() for _, image in frames],
+                             [self.expected[i] for i in (12, 18, 24)])
+            converter, encoder = session._rgb_converter, session._png_encoder
+            index, image = next(session.frames(25, 25, 1, lambda: False, buffer_images=True, encode_png=True))
+            self.assertEqual((index, image.tobytes()), (25, self.expected[25]))
+            self.assertIs(session._rgb_converter, converter)
+            self.assertIs(session._png_encoder, encoder)
+        finally:
+            session.close()
+
+    def test_native_png_cache_preserves_decoded_pixels_and_frame_order(self):
+        session = DecoderSession(self.path, 10., False, 96 * 64)
+        try:
+            frames = list(session.frames(12, 24, 3, lambda: False, buffer_images=True, encode_png=True))
+        finally:
+            session.close()
+        self.assertEqual([index for index, _ in frames], [12, 15, 18, 21, 24])
+        for index, image in frames:
+            with Image.open(io.BytesIO(bytes(image._video_cache_png))) as png:
+                self.assertEqual(png.mode, 'RGB')
+                self.assertEqual(png.tobytes(), self.expected[index])
+
+    def test_native_probe_reads_complete_headers_without_guessing_missing_fields(self):
+        stream, = DecoderBank().probe_metadata(self.path)['streams']
+        self.assertEqual((stream['width'], stream['height'], stream['nb_frames']), (96, 64, 80))
+        self.assertEqual(Fraction(stream['avg_frame_rate']), 10)
+        self.assertIsNone(DecoderBank().probe_metadata(Path(self.temp.name) / 'missing.mp4'))
 
     def test_skip_indices_and_fast_seek_are_exact(self):
         session = DecoderSession(self.path,10.,True,96*64)

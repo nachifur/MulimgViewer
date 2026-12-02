@@ -6,7 +6,7 @@ from pathlib import Path
 from ..src.config_values import STATIC_MENU_HOTKEYS, hotkey_parts, normalize_hotkeys, shortcut_editor_scope, shortcut_help
 from ..src.config_values import CONTROL_NAMES, EDIT_MENU_ACTIONS, format_hotkey_for_menu, write_config
 from . import localization
-from ..src.config_values import CONFIGURATION_DRAFT_DELAY_MS, synchronize
+from ..src.config_values import CONFIGURATION_DRAFT_DELAY_MS, configuration_export_path, synchronize
 from ..src.utils import get_resource_path
 
 
@@ -300,6 +300,8 @@ class ConfigurationMixin:
                     self._save_session_configuration()
             except (OSError, ValueError, TypeError) as error:
                 self._present_command_error(error)
+            else:
+                self.update_status_bar_for_current_page()
 
     def _stop_configuration_draft_timer(self):
         timer, self._configuration_draft_timer = self._configuration_draft_timer, None
@@ -351,8 +353,7 @@ class ConfigurationMixin:
         self._present_playback_settings(playback, show_applied_skip=False)
         self._restore_sidebar_width(full_config.get('window_state', {}))
         self.apply_hotkeys(full_config.get('hotkeys', {}))
-        if not self.session.has_source:
-            self.update_status_bar_for_current_page()
+        self.update_status_bar_for_current_page()
 
 
     def reset_configuration(self, event):
@@ -360,13 +361,16 @@ class ConfigurationMixin:
 
     def import_configuration(self, event):
         title = localization.tr('Import configuration file')
-        with wx.FileDialog(self, title, wildcard='JSON (*.json)|*.json',
-                           style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dialog:
+        locations = self.session.picker_locations
+        with wx.FileDialog(self, title, defaultDir=locations.initial('configuration-import'),
+                           wildcard='JSON (*.json)|*.json', style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dialog:
             while dialog.ShowModal() == wx.ID_OK:
+                path = dialog.GetPath()
+                locations.remember('configuration-import', path)
                 try:
                     with self.session.configuration_feedback():
                         config, playback = self.session.restore_configuration(
-                            self._configuration_store(), 'import', path=dialog.GetPath(),
+                            self._configuration_store(), 'import', path=path,
                             defaults=self._gui_config_defaults)
                 except (OSError, ValueError, TypeError) as error:
                     self._present_command_error(error)
@@ -377,12 +381,16 @@ class ConfigurationMixin:
 
     def export_configuration(self, event):
         title = localization.tr('Export configuration file')
-        with wx.FileDialog(self, title, defaultDir=self.out_path_str, defaultFile='mulimgviewer-settings.json',
+        locations = self.session.picker_locations
+        directory = locations.initial('configuration-export', preferred=self.out_path_str)
+        with wx.FileDialog(self, title, defaultDir=directory, defaultFile='mulimgviewer-settings.json',
                            wildcard='JSON (*.json)|*.json', style=wx.FD_SAVE) as dialog:
             while dialog.ShowModal() == wx.ID_OK:
-                path = dialog.GetPath()
+                chosen = Path(dialog.GetPath())
+                locations.remember('configuration-export', chosen)
                 try:
                     with self.session.configuration_feedback():
+                        path = str(configuration_export_path(chosen.parent, chosen.name))
                         store = self._configuration_store()
                         document = self._capture_configuration()
                         try:
@@ -408,16 +416,17 @@ class ConfigurationMixin:
                                        ('exif_display', 'EXIF', self.session.exif_configuration()['exif_display'])):
                 page = wx.ScrolledWindow(tabs)
                 page.SetScrollRate(0, self.FromDIP(12))
-                rows = wx.FlexGridSizer(cols=2, vgap=self.FromDIP(4), hgap=self.FromDIP(10))
-                rows.AddGrowableCol(1)
+                shortcuts = key == 'hotkeys'
+                rows = wx.FlexGridSizer(cols=2 if shortcuts else 1, vgap=self.FromDIP(4), hgap=self.FromDIP(10))
+                rows.AddGrowableCol(1 if shortcuts else 0)
                 controls[key] = fields = {}
                 for name, value in values.items():
-                    label = EDIT_MENU_ACTIONS[name][1] if key == 'hotkeys' else name
-                    rows.Add(wx.StaticText(page, label=tr(label)), 0, wx.ALIGN_CENTER_VERTICAL)
-                    if key == 'hotkeys':
+                    if shortcuts:
+                        label = tr(EDIT_MENU_ACTIONS[name][1])
+                        rows.Add(wx.StaticText(page, label=label), 0, wx.ALIGN_CENTER_VERTICAL)
                         fields[name] = wx.TextCtrl(page, value=value)
                     else:
-                        fields[name] = wx.CheckBox(page)
+                        fields[name] = wx.CheckBox(page, label=tr(name))
                         fields[name].SetValue(value)
                     rows.Add(fields[name], 0, wx.EXPAND)
                 page.SetSizer(rows)

@@ -90,5 +90,6 @@ def install_language_menu(frame):
         item = menu.AppendRadioItem(wx.ID_ANY, name)
         frame._language_items[code] = item
         frame.Bind(wx.EVT_MENU, lambda event, selected=code: select(selected), item)
-    frame.main_menu_bar.Append(menu, "Language")
+    bar = frame.main_menu_bar
+    bar.Insert(bar.GetMenuCount() - 1, menu, "Language")
     bind_window(frame)

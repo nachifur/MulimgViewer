@@ -4,6 +4,15 @@ import wx
 
 # Shared navigation controls
 class NavigationMixin:
+    def _sync_navigation_availability(self):
+        enabled = self.session.has_source
+        if enabled == getattr(self, '_navigation_available', None):
+            return
+        self._navigation_available = enabled
+        for control in (self.left_arrow_button, self.right_arrow_button, self.play,
+                        self.slider_value, self.slider_img, self.menu_last, self.menu_next):
+            control.Enable(enabled)
+
     def _note_page_edit(self, event):
         self._page_text_edited = True
         self._page_edit_version += 1
@@ -46,6 +55,36 @@ class NavigationMixin:
         return True
 
 
+class PerformanceTooltip(wx.PopupWindow):
+    def __init__(self, target):
+        super().__init__(target, wx.BORDER_SIMPLE)
+        self.target = target
+        self.label = wx.StaticText(self)
+        self.SetBackgroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_INFOBK))
+        self.label.SetForegroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_INFOTEXT))
+        layout = wx.BoxSizer(wx.VERTICAL)
+        layout.Add(self.label, 1, wx.ALL, self.FromDIP(8))
+        self.SetSizer(layout)
+
+    def present(self, text):
+        if self.label.GetLabel() != text:
+            self.label.SetLabel(text)
+            self.label.Wrap(self.FromDIP(420))
+            self.Fit()
+        anchor = self.target.GetScreenRect()
+        monitor = wx.Display.GetFromWindow(self.target)
+        work_area = wx.Display(max(0, monitor)).GetClientArea()
+        width, height = self.GetSize()
+        x = max(work_area.x, min(anchor.x, work_area.GetRight() - width + 1))
+        y = anchor.GetBottom() + 1
+        if y + height > work_area.GetBottom() + 1:
+            y = max(work_area.y, anchor.y - height)
+        if self.GetPosition() != (x, y):
+            self.Move((x, y))
+        if not self.IsShown():
+            self.Show()
+
+
 # Video playback and display
 class VideoPlaybackMixin:
     """GUI-thread playback, video mode transitions and asynchronous display callbacks.
@@ -72,9 +111,22 @@ class VideoPlaybackMixin:
         if reschedule and self.session.playing and not self.session.waiting_for_page:
             self._schedule_playback_tick()
 
-    def _show_thread_pipeline_status(self, event):
+    def _show_power_tooltip(self, event):
+        self._power_tip_visible = True
         self._refresh_power_tooltip()
         event.Skip()
+
+    def _leave_power_tooltip(self, event):
+        target = self.power_mode
+        focused = event.GetEventType() != wx.wxEVT_KILL_FOCUS and target.HasFocus()
+        if not focused and not target.GetScreenRect().Contains(wx.GetMousePosition()):
+            self._hide_power_tooltip()
+        event.Skip()
+
+    def _hide_power_tooltip(self):
+        self._power_tip_visible = False
+        if self._power_tooltip:
+            self._power_tooltip.Hide()
 
 
     def _on_interval_text_edited(self, event):
@@ -103,7 +155,11 @@ class VideoPlaybackMixin:
         value = self.interval.GetValue()
         changed = False
         if edited or value != getattr(self, '_last_interval_writeback', None):
-            changed = self.session.set_playback_interval(value, edited=edited)
+            try:
+                changed = self.session.set_playback_interval(value, edited=edited)
+            except ValueError as error:
+                self._present_command_error(error)
+                self._schedule_configuration_draft()
         self._interval_user_edited = False
         self._write_interval(self.session.playback_controls().interval_text)
         return changed

@@ -1,7 +1,8 @@
 """About-window content; layout and events are owned by about_gui.fbp."""
 import wx
 from .about_gui import AboutGui
-from .localization import bind_window, tr
+from .localization import bind_window, current_language, tr
+from ..src.languages import LANGUAGE_INFO
 from ..src.utils import about_details, get_resource_path
 
 
@@ -20,6 +21,7 @@ class About(AboutGui):
 
     def _refresh_language(self):
         version, update, new_version = self._version_info
+        self.documentation_link.SetURL(LANGUAGE_INFO[current_language()][1])
         self.about_txt.Clear()
         self.about_txt.BeginFontSize(max(9, self.GetFont().GetPointSize()))
         if update:

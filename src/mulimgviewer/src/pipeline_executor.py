@@ -34,11 +34,16 @@ class PipelineWorkers:
         self.stages = (StageExecutor(self, 0), StageExecutor(self, 1))
 
     def configure(self, extract, stitch, memory_budget=None, costs=(1, 1), total_budget=None):
+        limits = [max(1, int(extract)), max(1, int(stitch))]
+        budget = sum(limits) if total_budget is None else max(2, int(total_budget))
+        costs = [max(1, int(cost)) for cost in costs]
         with self.lock:
-            self.limits = [max(1, int(extract)), max(1, int(stitch))]
-            self.total_budget = sum(self.limits) if total_budget is None else max(2,int(total_budget))
+            if (self.limits, self.total_budget, self.memory_budget, self.costs) == (limits, budget, memory_budget, costs):
+                return
+            self.limits = limits
+            self.total_budget = budget
             self.memory_budget = memory_budget
-            self.costs = [max(1, int(cost)) for cost in costs]
+            self.costs = costs
             self._dispatch()
 
     def reset_activity(self):
@@ -171,11 +176,15 @@ class PipelineWorkers:
 
     def _dispatch(self):
         # All calls hold the lock. Never invoke user Future callbacks here.
-        while self._cpu_used() < self.total_budget:
+        while (cpu_left := self.total_budget - self._cpu_used()) > 0:
+            budget = self.memory_budget
+            memory_left = None if budget is None else budget - self._memory_used()
+            downstream_memory = min((size for size, _ in self._downstream_waiters.values()), default=0)
             chosen = None
             best_rank = None
-            # First honor stage reservations. Then lend otherwise idle CPU
-            # permits to runnable work, but NEVER lend unaccounted memory.
+            # Prefer reserved lanes on equal deadlines. A page needed sooner
+            # may borrow idle permits from the other stage, within the same
+            # CPU and memory limits.
             for borrow in (False, True):
                 for stage in (1, 0):
                     if not borrow and self.active[stage] >= self.limits[stage]:
@@ -186,20 +195,20 @@ class PipelineWorkers:
                         if stage==0 and self._downstream_waiters:
                             # Lend only genuinely idle downstream capacity.
                             if borrow and self.active[0]>=self.limits[0]:continue
-                            needed=min(size for size,_ in self._downstream_waiters.values())
-                            if self.memory_budget is not None and self._memory_used()+self.costs[0]*cpu+needed>self.memory_budget:continue
+                            if memory_left is not None and self.costs[0] * cpu + downstream_memory > memory_left:
+                                continue
                         coordinator=len(job)>6 and job[6]
                         if coordinator:
                             cap=self.total_budget if coordinator=='ready' else self.limits[1]
                             if self.coordinators>=max(1,min(cap,self.pool._max_workers-1)):continue
                             cpu=0
                         charge = self.costs[stage]*cpu
-                        charge = min(charge,self.memory_budget) if self.memory_budget is not None else charge
-                        if self._cpu_used()+cpu > self.total_budget:
+                        charge = min(charge, budget) if budget is not None else charge
+                        if cpu > cpu_left:
                             continue
                         if not borrow and self.active[stage]+cpu > self.limits[stage]:
                             continue
-                        if self.memory_budget is not None and self._memory_used()+charge > self.memory_budget:
+                        if memory_left is not None and charge > memory_left:
                             continue
                         key = (stage, job[4]) if job[4] is not None else None
                         if job[0].cancelled() or key is None or key not in self.keys:
@@ -210,7 +219,7 @@ class PipelineWorkers:
                             break
                     if chosen is not None and best_rank == (0, 0):
                         break
-                if chosen is not None:
+                if chosen is not None and best_rank == (0, 0):
                     break
             if chosen is None:
                 return

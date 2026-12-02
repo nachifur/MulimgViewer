@@ -15,6 +15,10 @@
     0,
     100
   ],
+  "cache_png_compression": [
+    0,
+    2
+  ],
   "choice_normalized_size": [
     0,
     2

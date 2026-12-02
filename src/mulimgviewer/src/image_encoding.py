@@ -1,6 +1,9 @@
 """Shared image format and compression policies for preview caches and export."""
 from contextlib import contextmanager
 from io import BytesIO
+import math
+from shutil import disk_usage
+import zlib
 
 
 JPG = 0
@@ -13,12 +16,61 @@ SAVE_CONTROL_CONDITIONS = {
     'png_compression': ({'save_format': 1},),
     'pdf_compression': ({'save_format': 2},),
     'save_quality': ({'save_format': 0}, {'save_format': 2, 'pdf_compression': 1}),
-    'cache_jpg_quality': ({'cache_quality_follow_save': False, 'cache_save_format': 0},
-                          {'cache_quality_follow_save': False, 'cache_save_format': 2}),
     'move_file': ({'video_mode': False, 'loaded_video': False},),
 }
 
 LEGACY_TO_CURRENT = {0: PNG, 1: PDF, 2: JPG}
+
+
+PNG_LEVELS = (1, 6, 9)
+PNG_CHOICES = ('Fast', 'Balanced', 'Smaller file')
+CACHE_FORMAT_CHOICES = ('JPG (lossy)', 'PNG (lossless)', 'Auto')
+CACHE_POLICY_FIELDS = ('cache_save_format', 'cache_quality_follow_save', 'cache_jpg_quality',
+                       'cache_png_compression_follow_save', 'cache_png_compression', 'png_compression',
+                       'save_quality', 'cache_frames', 'cache_multiplier', 'parallel_sequential',
+                       'parallel_to_sequential', 'row_col_one_img', 'row_col')
+
+
+def cache_png_level(owner):
+    return getattr(owner, 'cache_png_compression_level', PNG_LEVELS[0])
+
+
+def cache_png_options(level):
+    if level == PNG_LEVELS[0]:
+        return dict(compress_level=level, compress_type=zlib.Z_RLE)
+    return dict(compress_level=level)
+
+
+def cache_policy(options, root, window_pixels):
+    """Choose an on-disk cache policy from the estimated peak window."""
+    selection = options['cache_save_format']
+    if not 0 <= selection < len(CACHE_FORMAT_CHOICES):
+        raise ValueError('Invalid setting: cache_save_format')
+    if not 0 <= options['cache_png_compression'] < len(PNG_LEVELS):
+        raise ValueError('Invalid setting: cache_png_compression')
+    follow_jpg = options['cache_quality_follow_save']
+    follow_png = options['cache_png_compression_follow_save']
+    quality = options['save_quality'] if follow_jpg else options['cache_jpg_quality']
+    level = PNG_LEVELS[options['png_compression'] if follow_png else options['cache_png_compression']]
+    free = None
+    fast_bytes = window_pixels * 3
+    compact_bytes = window_pixels * 3 // 2
+    if selection == 2:
+        try:
+            free = disk_usage(root).free
+        except OSError:
+            pass
+        # Leave headroom for other sessions and temporary writes.
+        budget = free // 4 if free is not None else 0
+        if not follow_png:
+            level = PNG_LEVELS[0] if fast_bytes <= budget else PNG_LEVELS[1]
+        selection = int((fast_bytes if level == PNG_LEVELS[0] else compact_bytes) <= budget)
+    size = (fast_bytes if level == PNG_LEVELS[0] else compact_bytes) if selection else (
+        window_pixels * (100 + 3 * quality) // 400)
+    return dict(format=selection, png_level=level, png_label=PNG_CHOICES[PNG_LEVELS.index(level)],
+                jpg_quality=quality, auto=options['cache_save_format'] == 2,
+                jpg_independent=not follow_jpg, png_independent=not follow_png,
+                estimated_bytes=size, free_bytes=free)
 
 
 # Cache format selection
@@ -27,8 +79,7 @@ def cache_extension(config):
 
 
 def resolve_cache_format(selection,save_format=0,output_scale=(1,1)):
-    """Keep legacy jpg=0/png=1; auto=2 resolves from captured output settings."""
-    import math
+    """Resolve export scratch encoding from the captured output settings."""
     if selection!=2:return 1 if selection==1 else 0
     try:
         scales=tuple(float(value) for value in output_scale)
@@ -38,6 +89,8 @@ def resolve_cache_format(selection,save_format=0,output_scale=(1,1)):
 
 
 def manager_cache_format(manager,save_format=None):
+    if save_format is None and hasattr(manager, 'resolved_cache_format'):
+        return manager.resolved_cache_format
     params=getattr(manager,'layout_params',())
     selection=params[41] if len(params)>41 else getattr(manager,'cache_save_format',0)
     output=(params[35] if len(params)>35 else 0) if save_format is None else save_format

@@ -4,8 +4,10 @@ from dataclasses import dataclass, field, replace
 from typing import Optional
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor, wait
 from .index_model import (INDEX_CACHE_PROBE_LIMIT, IndexCatalog, export_filename, index_cache_present, index_cache_status,
+                          index_row_for_identifier,
                           index_display_entry, view_columns, write_index_xlsx)
-from .export_controller import EXPORT_SETTINGS, ExportControl, ExportRequest, prepare_export, start_session_export
+from .export_controller import (EXPORT_SETTINGS, ExportControl, ExportPresentation, ExportRequest,
+                                prepare_export, start_session_export)
 import json
 import weakref
 import shutil
@@ -14,6 +16,7 @@ import math
 from pathlib import Path
 from contextlib import contextmanager
 from .canvas import CanvasTileReader, DISPLAY_TILE_SIZE, tiled_display
+from .config_values import DISPLAY_SETTINGS, PENDING_DISPLAY_SETTINGS
 from tempfile import TemporaryDirectory
 from threading import Condition, RLock, Event
 from time import monotonic
@@ -26,6 +29,7 @@ from .render_layout import title_font_catalog
 from .data import INPUT_NAMES, ImgData, SharedConfig, loaded_input_mode
 from .status_bar import display_grid_order, image_memory_tooltip, output_status_text, selection_fields, source_slot
 from .viewer_backend import ViewerBackend, ViewerParameters, PublishedPage
+from .utils import PickerLocations
 from .utils_img import ImgManager
 from .video_source import folder_videos, page_count, read_video_file_list
 
@@ -67,6 +71,7 @@ class RefreshOutcome:
     result: RefreshResult
     row_col: Optional[str]
     scale: Optional[str]
+    scale_input: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +117,7 @@ class ViewerSession:
         if frame_output not in ("file", "pixels"):
             raise ValueError("frame_output must be file or pixels")
         self.frame_output = frame_output
+        self.picker_locations = PickerLocations()
         self.lock = RLock()
         self.directory = TemporaryDirectory(prefix="mulimg-session-") if cache_root is None else None
         self.root = Path(self.directory.name if self.directory else cache_root)
@@ -167,6 +173,8 @@ class ViewerSession:
         self.last_position = None
         self.canvas_info = None
         self.presented_batch = None
+        self._recent_export_frames = {}
+        self._recent_index_positions = {}
         self.input_feedback = None
         self.canvas_box_selection = None
         self.status_grid = 0
@@ -183,6 +191,7 @@ class ViewerSession:
         self._input_executor = None
         self._pending_input = None
         self._command_completion = None
+        self._display_zoom_tail = None
         self._pending_refresh = None
         self._input_replacing = Event()
         self._preferred_video_mode = None
@@ -353,7 +362,20 @@ class ViewerSession:
         store.export_file(path, document, overwrite=overwrite)
         self._show_action_notice('Exported: {path}', path=str(path))
 
+    def _display_settings_for_cache(self, values):
+        draft = {**self.options, **values}
+        fields = DISPLAY_SETTINGS
+        if draft['cache_save_format'] != 1 and draft['cache_quality_follow_save']:
+            fields = fields | {'save_quality'}
+        if draft['cache_save_format'] != 0 and draft['cache_png_compression_follow_save']:
+            fields = fields | {'png_compression'}
+        return fields
+
     def set_configuration_draft(self, values):
+        previous = self._configuration_draft or self.options
+        if any(previous.get(name, self.options.get(name)) != values[name]
+               for name in self._display_settings_for_cache(values).intersection(values)):
+            self.action_notice = None
         self._configuration_draft = dict(values)
 
     def _retain_configuration_edits(self, submitted, previous):
@@ -549,7 +571,7 @@ class ViewerSession:
                     return {'row_col': row_col} if row_col is not None else None
                 controls = self.playback_controls()
                 return dict(row_col=row_col, manual_interval=controls.manual_interval,
-                            interval_text=controls.interval_text)
+                            interval_text=controls.interval_text, video_mode=self.video_mode)
 
             return self._complete_preparation(pending, install)
 
@@ -739,9 +761,11 @@ class ViewerSession:
             return self.input_feedback[:2] == ('Input error', message)
         return not self._display_error and self.action_notice == (message, {})
 
-    def cancel_source_selection(self, mode, video):
+    def cancel_source_selection(self, mode, video, *, input_revision=None):
         if type(mode) is not int or not 0 <= mode <= 3 or type(video) is not bool:
             raise ValueError('Invalid input selection')
+        if input_revision is not None and input_revision != self.input_revision:
+            return
         if self._pending_input is None and self._pending_refresh is None:
             self.input_feedback = ('Cancelled', 'Input selection cancelled', mode, video, '')
 
@@ -785,6 +809,7 @@ class ViewerSession:
         self._playback_started_at = self._requested_playback_batch = self._acknowledged_revision = None
         self.last_position = self._index_selection = None
         self._index_visible = self._pending_index_selection = None
+        self._recent_index_positions.clear()
         self._fit_target = None
         self.canvas_info = self.presented_batch = None
         self.displayed_video_key = None
@@ -847,6 +872,7 @@ class ViewerSession:
                 if not videos:
                     raise ValueError('No supported video files found in the selected input. Turn off Video mode to open image directories')
                 budget = resource_budget(options['power_mode'], True)
+                cfg.power_mode = options['power_mode']
                 cfg.thread, cfg.memory_budget = budget.workers, budget.memory
                 cache_dir = self.root / str(self.serial + 1) if self.directory is not None else self.root
                 pipeline = self._new_video_pipeline(cfg, manager, cache_dir=cache_dir, page_event=self.video_notice)
@@ -860,7 +886,7 @@ class ViewerSession:
                     pipeline = self._new_video_pipeline(cfg, manager, cache_dir=self.root)
             boxes, colours = (self.boxes, self.box_colours) if preserve else ((), ())
             params = backend.apply_parameters(ViewerParameters.capture(
-                options, boxes, colours, self.fonts, bool(boxes)))
+                options, boxes, colours, self.fonts, bool(boxes)), self.root, pipeline)
         except Exception:
             if pipeline is not None:
                 pipeline.shutdown(wait=True)
@@ -941,7 +967,12 @@ class ViewerSession:
         self.options['interval'] = str(manual)
         return abs(previous - interval) > 1e-9
 
+    def _require_stable_input(self):
+        if self.replacing_input:
+            raise ValueError('A source selection is already loading')
+
     def set_playback_interval(self, value, *, edited):
+        self._require_stable_input()
         value = self.configure({'interval': value})['interval']
         changed = self.commit_interval(value, edited=edited)
         self.settings_changed('interval')
@@ -1042,6 +1073,8 @@ class ViewerSession:
             live = ('interval', 'video_mode', 'choice_input_mode', 'power_mode', 'cache_frames', 'cache_multiplier')
             preserve_interval = (not interval_edited and
                                  self.play_interval_setting(options['interval']) == float(self.playback_controls().manual_interval))
+            if page is None and self.has_source:
+                page = self.requested_page() + 1
             job = RefreshJob(options, page, magnifier, interval_edited, future,
                              tuple((key, self.options[key]) for key in live) if future is not None else (),
                              dict(self._configuration_draft or {}), self._navigation_revision, preserve_interval)
@@ -1140,11 +1173,63 @@ class ViewerSession:
                        check_sources=True, zoom_direction=None, accelerated=False):
         """Submit a refresh or zoom and return a future for the applied settings."""
         with self.lock:
-            options = self._refresh_options(options, zoom_direction, accelerated)
-            zoom = zoom_direction is not None
-            job = self.begin_refresh(options, page=page, magnifier=magnifier,
-                                     interval_edited=interval_edited, check_sources=check_sources and not zoom)
-            return self._complete_preparation(job.future, lambda: self._complete_refresh(job, zoom=zoom))
+            args = dict(magnifier=magnifier, interval_edited=interval_edited, check_sources=check_sources,
+                        zoom_direction=zoom_direction, accelerated=accelerated)
+            if zoom_direction is None:
+                return self._submit_refresh(options, page=page, **args)
+            scale = options.get('show_scale', self.options['show_scale']) if isinstance(options, dict) else None
+            previous = self._display_zoom_tail
+            if previous is None or previous[0].done():
+                pending = self._submit_refresh(options, page=page, scale_input=scale, **args)
+            else:
+                pending = self._queue_display_zoom(previous, options, page, scale, args)
+            self._display_zoom_tail = pending, scale
+            return pending
+
+    def _submit_refresh(self, options, *, page, magnifier, interval_edited, check_sources,
+                        zoom_direction, accelerated, scale_input=None):
+        options = self._refresh_options(options, zoom_direction, accelerated)
+        zoom = zoom_direction is not None
+        job = self.begin_refresh(options, page=page, magnifier=magnifier,
+                                 interval_edited=interval_edited, check_sources=check_sources and not zoom)
+        return self._complete_preparation(
+            job.future, lambda: self._complete_refresh(job, zoom=zoom, scale_input=scale_input))
+
+    def _queue_display_zoom(self, previous, options, page, scale, args):
+        result = Future()
+        previous_result, previous_scale = previous
+        input_revision, navigation_revision = self.input_revision, self._navigation_revision
+
+        def deliver(completed):
+            try:
+                outcome = completed.result()
+            except Exception as error:
+                result.set_exception(error)
+            else:
+                result.set_result(outcome)
+
+        def start(completed):
+            if not result.set_running_or_notify_cancel():
+                return
+            try:
+                with self.lock:
+                    if self.closed.is_set() or input_revision != self.input_revision:
+                        raise CancelledError()
+                    values, base = options, scale
+                    if not completed.cancelled() and completed.exception() is None:
+                        previous_outcome = completed.result()
+                        if scale in (previous_scale, previous_outcome.scale_input):
+                            base = previous_outcome.scale
+                            values = {**options, 'show_scale': base}
+                    target = page if navigation_revision == self._navigation_revision else None
+                    pending = self._submit_refresh(values, page=target, scale_input=base, **args)
+            except Exception as error:
+                result.set_exception(error)
+            else:
+                pending.add_done_callback(deliver)
+
+        previous_result.add_done_callback(start)
+        return result
 
     def _refresh_options(self, options, zoom_direction, accelerated):
         try:
@@ -1160,12 +1245,12 @@ class ViewerSession:
             raise
         return options
 
-    def _complete_refresh(self, job, *, zoom=False):
+    def _complete_refresh(self, job, *, zoom=False, scale_input=None):
         result = self.finish_refresh(job)
         self.settings_changed()
         row_col = self.resolved_grid_setting(job.options['row_col']) if result.page is not None else None
         scale = self.options['show_scale'] if zoom else None
-        return RefreshOutcome(result, row_col, scale)
+        return RefreshOutcome(result, row_col, scale, scale_input)
 
     def refresh_feedback(self, outcome):
         result = outcome.result
@@ -1206,7 +1291,7 @@ class ViewerSession:
             if page is None:
                 page = manager.action_count + 1
             # Validate before moving the cursor or submitting work.
-            params = self.prepare_layout(options, magnifier)
+            params = self.prepare_layout(options, magnifier, recheck_cache_space=True)
         self.set_input_video_mode(options['video_mode'])
         self._fit_target = None
         playback = self.commit_playback_settings(options, interval_edited=interval_edited)
@@ -1413,7 +1498,7 @@ class ViewerSession:
         return True
 
     def apply_parameters(self, snapshot):
-        params = self.backend.apply_parameters(snapshot)
+        params = self.backend.apply_parameters(snapshot, self.root, self.video_pipeline)
         self.options.update({key: list(value) if isinstance(value, tuple) else value
                              for key, value in snapshot.options.items()})
         return params
@@ -1453,7 +1538,8 @@ class ViewerSession:
         manager = self.manager
         return (source, repr(params), repr(boxes), tuple(manager.gap_color),
                 manager.img_alpha, manager.img_stitch_mode, self.cfg.cache_save_format,
-                self.cfg.save_quality, hash(manager._custom_algorithm_registry))
+                self.cfg.save_quality, getattr(self.cfg, 'cache_png_compression_level', 1),
+                hash(manager._custom_algorithm_registry))
 
     @property
     def layout_ready(self):
@@ -1527,9 +1613,10 @@ class ViewerSession:
         self.options.update(options)
         return params, changed
 
-    def prepare_layout(self, options, magnifier, *, keep_algorithms=False):
+    def prepare_layout(self, options, magnifier, *, keep_algorithms=False, recheck_cache_space=False):
         snapshot = ViewerParameters.capture(options, self.boxes, self.box_colours, self.fonts, magnifier)
-        params = self.backend.apply_parameters(snapshot)
+        params = self.backend.apply_parameters(snapshot, self.root, self.video_pipeline,
+                                               recheck_cache_space=recheck_cache_space)
         if keep_algorithms and len(self.manager.layout_params) > 40:
             for index in (32, 36, 37, 38, 39, 40):
                 params[index] = self.manager.layout_params[index]
@@ -1601,7 +1688,12 @@ class ViewerSession:
         self._budget_reclaim(previous_key, mode)
         return True
 
+    @property
+    def applied_power_mode(self):
+        return self.options['power_mode']
+
     def change_power_mode(self, mode):
+        self._require_stable_input()
         if type(mode) is not int or mode not in range(1, 5):
             raise ValueError('Invalid power mode')
         changed = self.apply_budget(mode)
@@ -1871,8 +1963,8 @@ class ViewerSession:
         with Image.open(target) as header:
             size, mode = header.size, header.mode
         old, self.frame = self.frame, target
-        can_sample_exactly = mode in ('RGBA', 'LA', 'P')
-        self._canvas_tiles.set_source(target if tiled_display(size) or can_sample_exactly else None)
+        # Tiles and pixel reads decode on demand, including ordinary opaque pages.
+        self._canvas_tiles.set_source(target)
         if old:
             old.unlink(missing_ok=True)
         self._accept_rendered_page(page.batch, page.state, (size, mode),
@@ -2109,6 +2201,16 @@ class ViewerSession:
             manager.img = image
             manager.set_action_count(batch)
         self.presented_batch = batch
+        context = self.video_context if self.video_mode else self.image_context
+        snapshot = ExportPresentation(batch, tuple(getattr(manager, 'flist', ())),
+                                      copy.deepcopy(getattr(manager, '_flist_groups', None)),
+                                      copy.deepcopy(getattr(manager, '_status_source_slots', None)))
+        self._recent_export_frames[self.revision] = context, snapshot
+        history_limit = 8 if self.frame_output == 'file' else 1
+        if len(self._recent_export_frames) > history_limit:
+            expired = next(iter(self._recent_export_frames))
+            self._recent_export_frames.pop(expired)
+            self._recent_index_positions.pop(expired, None)
         self.canvas_info = canvas_info
         self._presented_video_token = video_token
         self._accept_index_page(batch)
@@ -2178,22 +2280,37 @@ class ViewerSession:
             self.toggle_playback()
         return grid
 
-    def press_canvas(self, x, y, *, select_box=False, tool=None, context=False, revision=None):
+    def canvas_interaction_notice(self, revision=None, *, presentation_pending=False):
+        if self.waiting_for_page or presentation_pending:
+            return 'Wait for the requested page to display'
+        if revision is not None and revision != self.revision:
+            return 'The page changed. Select the image again.'
+        return None
+
+    def can_open_canvas_menu(self):
+        return not self.replacing_input
+
+    def press_canvas(self, x, y, *, select_box=False, tool=None, context=False, revision=None,
+                     presentation_pending=False):
         """Handle a pointer press against the same published page in either client."""
         if tool not in (None, 'magnifier', 'rotate', 'flip'):
             raise ValueError('Unknown canvas tool')
-        if revision is not None and revision != self.revision:
-            message = 'The page changed. Select the image again.'
+        if context and not self.can_open_canvas_menu():
+            return None
+        message = self.canvas_interaction_notice(revision, presentation_pending=presentation_pending)
+        if message is not None:
             self._show_action_notice(message)
-            raise ValueError(message)
+            if not context:
+                raise ValueError(message)
         drawing = not context and tool == 'magnifier' and not select_box
         edit = tool if not context and tool in ('rotate', 'flip') else None
-        grid = self.select_canvas_point(x, y, select_box=select_box, hold=context or drawing or bool(edit))
+        grid = None if message else self.select_canvas_point(
+            x, y, select_box=select_box, hold=context or drawing or bool(edit))
         if grid is not None and edit:
             self.commit_canvas_image_edit(edit, self.slot, revision=self.revision)
         result = dict(revision=self.revision, grid=grid, slot=self.slot if grid is not None else None,
                       selected_box=self.selected_box if grid is not None else -1,
-                      boxes=len(self.boxes), status=self.status if grid is not None else '',
+                      boxes=0 if message else len(self.boxes), status=self.status if grid is not None else '',
                       drawing=drawing and grid is not None, edit=edit if grid is not None else None)
         if context:
             if grid is None:
@@ -2334,6 +2451,8 @@ class ViewerSession:
                 or any(type(c) is not int or not 0 <= c <= 255 for c in colour)):
             raise ValueError('Invalid zoom box colour')
         self.options['checkBox_auto_draw_color'] = False
+        if self._configuration_draft is not None:
+            self._configuration_draft.pop('checkBox_auto_draw_color', None)
         self.box_colours[self.selected_box] = tuple(colour)
         self.redraw_after_edit()
         return CanvasBoxEdit(True, manual_colour=True)
@@ -2353,6 +2472,8 @@ class ViewerSession:
         self.selected_box = -1
         if not self.boxes:
             self.options['box_position'] = self.defaults['box_position']
+            if self._configuration_draft is not None:
+                self._configuration_draft.pop('box_position', None)
         return True
 
     def video_allocation_changed(self):
@@ -2440,6 +2561,11 @@ class ViewerSession:
                     if arguments:
                         notice = notice.format(**arguments)
                 source = source_tip = notice
+            elif self._configuration_draft and any(
+                self._configuration_draft.get(name, self.options.get(name)) != self.options.get(name)
+                for name in self._display_settings_for_cache(self._configuration_draft)
+            ):
+                source = source_tip = translate(PENDING_DISPLAY_SETTINGS)
             elif self.settings_notice and not self.waiting_for_page:
                 source = source_tip = translate(self.settings_notice)
         output = self.export_feedback(translate)['text']
@@ -2570,7 +2696,7 @@ class ViewerSession:
         if self.awaiting_presentation():
             return False
         if self.cfg.video_mode and self.video_pipeline is not None:
-            self.video_pipeline._refresh_playback_interval(reschedule=False)
+            self.video_pipeline._refresh_playback_interval(reschedule=False, polling=True)
         delay = self.playback_delay(now)
         if delay is None or delay > 1e-6:
             return False
@@ -2619,13 +2745,6 @@ class ViewerSession:
             self.action_notice = None
         return advanced
 
-    def note_pending_settings(self, group):
-        self.action_notice = None
-        self.settings_notice = {
-            'parallel': '***Parallel setting changed, press Refresh to apply***',
-            'algorithms': 'Algorithm settings changed; press Refresh to apply',
-        }[group]
-
     def settings_changed(self, *fields):
         """Keep the editor copy current when a live setting changes."""
         if self._configuration_draft is not None:
@@ -2648,6 +2767,9 @@ class ViewerSession:
     def _remember_index_grid(self, grid):
         if self._index_visible is not None:
             self._index_selection = (*self._index_visible, grid)
+            order = display_grid_order(self.manager)
+            if grid in order:
+                self._recent_index_positions[self.revision] = (*self._index_visible, order.index(grid))
 
     def _accept_index_page(self, page):
         self._index_visible = (page, self.index_context())
@@ -2655,7 +2777,7 @@ class ViewerSession:
         pending, self._pending_index_selection = self._pending_index_selection, None
         if pending is not None and pending[:2] == self._index_visible and order:
             rank = pending[2]
-            self._remember_index_grid(order[rank] if 0 <= rank < len(order) else order[0])
+            self._index_selection = (*self._index_visible, order[rank] if 0 <= rank < len(order) else order[0])
         selection = self._index_selection
         if selection is None or selection[:2] != self._index_visible or selection[2] not in order:
             self._index_selection = None
@@ -2663,18 +2785,16 @@ class ViewerSession:
         else:
             self.status_grid = selection[2]
         self.slot = source_slot(self.manager, self.status_grid) or 0
+        rank = order.index(self.status_grid) if self._index_selection is not None else 0
+        self._recent_index_positions[self.revision] = (*self._index_visible, rank)
 
-    def index_location(self, model=None):
+    def index_location(self, model=None, *, presented_revision=None):
         model = self.index_catalog() if model is None else model
-        if self._index_visible is None or self._index_visible[1] != model.context:
+        revision = self.revision if presented_revision is None else presented_revision
+        position = self._recent_index_positions.get(revision) if type(revision) is int else None
+        if position is None or position[1] != model.context:
             return None
-        page = self._index_visible[0]
-        order = display_grid_order(self.manager)
-        selection = self._index_selection
-        rank = 0
-        if (selection is not None and selection[:2] == (page, model.context)
-                and selection[2] in order):
-            rank = order.index(selection[2])
+        page, _, rank = position
         row = model.locate_visual_row(page, rank)
         return dict(page=page, rank=rank, context=model.context, row=row) if row is not None else None
 
@@ -2712,6 +2832,7 @@ class ViewerSession:
         return bool(getattr(self.manager, 'dataset_mode', False) and directory)
 
     def can_open_index(self):
+        self._require_stable_input()
         if self.has_source:
             return True
         self._show_action_notice('First select an input')
@@ -2812,20 +2933,19 @@ class ViewerSession:
         with self.lock:
             self.validate_index_context(data.get('context'))
             model = self.index_catalog()
+            total = model.rows(view)
+            if 'row_identifier' in data:
+                return {'row': index_row_for_identifier(data['row_identifier'], total)}
             directory = self.options['output_directory'] if self._export_directory is None else self._export_directory
             automatic_export = self.auto_export_index(directory)
-            total = model.rows(view)
             start = max(0, min(int(data.get('offset', 0)), max(0, total - 1)))
             locate = bool(data.get('locate') and view == 2)
-            location = self.index_location(model) if locate else None
-            if locate:
-                if 'presented_revision' in data:
-                    if data['presented_revision'] != self.revision:
-                        location = None
-                elif location is None:
-                    raise ValueError('No displayed image to locate')
-                if location is not None:
-                    start = location['row']
+            revision = data.get('presented_revision', self.revision)
+            location = self.index_location(model, presented_revision=revision) if locate and type(revision) is int else None
+            if location is not None:
+                start = location['row']
+            elif locate and 'presented_revision' not in data:
+                raise ValueError('No displayed image to locate')
         if data.get('export'):
             directory = self.root if export_directory is None else export_directory
             path = Path(directory) / export_filename(view, model.video)
@@ -2833,7 +2953,9 @@ class ViewerSession:
             return path
         batch_size = 50
         rows = [self.index_entry(model, view, i, translate) for i in range(start, min(start + batch_size, total))]
-        return dict(columns=[col.label for col in view_columns(view, model.video)], total=total, offset=start,
+        columns = view_columns(view, model.video)
+        return dict(columns=[column.label for column in columns],
+                    column_widths=[column.width for column in columns], total=total, offset=start,
                     batch_size=batch_size,
                     export_name=export_filename(view, model.video),
                     context=model.context, summary=model.summary_fields(), automatic_export=automatic_export,
@@ -2979,7 +3101,14 @@ class ViewerSession:
                 self.toggle_export_pause()
             if decision not in ('start', 'choose-directory'):
                 return {'decision': decision}
-            if self.waiting_for_page or (presented_revision is not None and presented_revision != self.revision):
+            presentation = None
+            if presented_revision is not None and self.playing and not selection_only:
+                frame = self._recent_export_frames.get(presented_revision)
+                context = self.video_context if self.video_mode else self.image_context
+                if frame is not None and frame[0] == context:
+                    presentation = frame[1]
+            if presentation is None and (self.waiting_for_page or
+                                         (presented_revision is not None and presented_revision != self.revision)):
                 self._report_export_error('Wait for the requested page to display')
                 return {'decision': 'unavailable'}
             current_selection = [self.revision, self.slot, self.status_grid]
@@ -2990,12 +3119,15 @@ class ViewerSession:
             self.cancel_export_directory()
             try:
                 request = self.capture_export_request(
-                    values, directory, mode, grid=grid, selection_only=selection_only)
+                    values, directory, mode, grid=grid, selection_only=selection_only,
+                    painted_page=presentation.batch if presentation else None)
+                if presentation is not None:
+                    request = replace(request, presentation=presentation)
                 if decision == 'start':
                     self.start_export(request, notify=notify)
                     return {'decision': decision}
                 control = ExportControl(Event())
-                prepared = prepare_export(self, request.settings, request.boxes, control)
+                prepared = prepare_export(self, request.settings, request.boxes, control, request.presentation)
             except (TypeError, ValueError, OSError) as error:
                 self._report_export_error(str(error))
                 return {'decision': 'unavailable'}
@@ -3141,9 +3273,34 @@ class ViewerSession:
         with self.lock:
             return self.refresh_feedback(self._complete_refresh(job, zoom=action == 'zoom-display'))
 
+    def cache_policy_feedback(self, values):
+        from .image_encoding import CACHE_FORMAT_CHOICES
+        if not isinstance(values, dict):
+            raise ValueError('Expected settings')
+        limits = {'cache_save_format': (0, 2), 'cache_png_compression': (0, 2),
+                  'png_compression': (0, 2), 'save_quality': (0, 100), 'cache_jpg_quality': (0, 100)}
+        options = {**self.options, **{
+            key: value for key, value in values.items()
+            if key in self.defaults and type(value) is type(self.defaults[key])
+            and (key not in limits or limits[key][0] <= value <= limits[key][1])
+        }}
+        backend = self.backend
+        cache_options = backend.cache_policy_options(options)
+        applied = self.has_source and cache_options == getattr(backend, 'applied_cache_options', None)
+        policy = (backend.applied_cache_policy if applied else
+                  backend.resolve_cache_policy(cache_options, self.root, self.video_pipeline))
+        return dict(policy, applied=applied, format_label=CACHE_FORMAT_CHOICES[policy['format']],
+                    jpg_slider=policy['format'] == 0 and policy['jpg_independent'],
+                    png_choice=policy['format'] == 1 and policy['png_independent'] and not policy['auto'])
+
     def handle(self, data):
         action = data['action']
-        if action in ('interval', 'play') and 'interval' in data and not self.replacing_input:
+        if action == 'remember-picker-directory':
+            self.picker_locations.remember(data['purpose'], data['path'], data.get('mode'), data.get('video'))
+            return
+        if action == 'cache-policy':
+            return self.cache_policy_feedback(data.get('settings', {}))
+        if action == 'interval' or (action == 'play' and 'interval' in data and not self.replacing_input):
             self.set_playback_interval(data['interval'], edited=True)
             if action == 'interval':
                 controls = self.playback_controls()
@@ -3178,14 +3335,23 @@ class ViewerSession:
                 self.presentation_failed('Could not display the rendered page')
             return
         if action == 'cancel-input':
-            self.cancel_source_selection(data['mode'], data['video'])
+            self.cancel_source_selection(data['mode'], data['video'], input_revision=data.get('input_revision'))
             return
         if action == 'manual-sources':
-            return {'paths': self.manual_source_paths(data.get('video'))}
+            return {'paths': self.manual_source_paths(data.get('video')), 'input_revision': self.input_revision}
         if action == 'seek':
             return {'page': self.seek(data['page'])}
         if action == 'recolour-box':
             return self.recolour_canvas_box(data['colour'], select_box=self.box_selection_enabled(data)).settings()
+        if action == 'clear':
+            return self.delete_canvas_boxes(double_click=data.get('gesture') == 'double-click',
+                                            select_box=self.box_selection_enabled(data),
+                                            revision=data.get('revision')).settings()
+        if action == 'delete-box':
+            return self.delete_canvas_boxes(selected_only=self.box_selection_enabled(data)).settings()
+        if action == 'nudge-box':
+            self.move_canvas_box(int(data['dx']), int(data['dy']), accelerated=data.get('accelerated', False))
+            return
         if action == 'cache-settings':
             result = self.change_cache_settings(data['settings'])
             if result is None:
@@ -3193,9 +3359,16 @@ class ViewerSession:
             feedback = self.playback_feedback(result)
             feedback['values'] = {key: feedback['values'][key] for key in ('cache_frames', 'cache_multiplier')}
             return feedback
+        if action == 'canvas-menu-available':
+            return {'available': self.can_open_canvas_menu()}
+        if action == 'index-available':
+            return {'available': self.can_open_index()}
+        if action == 'power-mode':
+            self.change_power_mode(data.get('mode'))
+            return
         if self.replacing_input and action not in (
                 'pause', 'cancel-save', 'resume-save', 'previous', 'next', 'play',
-                'canvas-press', 'canvas-drag', 'clear', 'delete-box', 'nudge-box',
+                'canvas-press', 'canvas-drag',
                 'move-box', 'create-box', 'delete-context-box', 'clear-context-boxes',
                 'rotate', 'flip', 'inject', 'box-selection'):
             raise ValueError('A source selection is already loading')
@@ -3209,17 +3382,9 @@ class ViewerSession:
             if self.saving and self.export_control.paused:
                 self.toggle_export_pause()
             return
-        if action == 'power-mode':
-            self.change_power_mode(data.get('mode'))
-            return
-        if action == 'staged-view-setting':
-            self.note_pending_settings(data['group'])
-            return
         if action == 'box-selection':
             self.set_canvas_box_selection(data['enabled'], reset=True)
             return
-        if action == 'index-available':
-            return {'available': self.can_open_index()}
         if action == 'save-parallel-list':
             return {'path': str(self.save_parallel_paths(data['directory']))}
         if action == 'open-parallel-list':
@@ -3238,8 +3403,6 @@ class ViewerSession:
                 wait((job.future,))
             return self.finish_refresh_command(job, action)
         context_press = action == 'canvas-press' and data.get('context')
-        if context_press and self.replacing_input:
-            return
         if m is None and not context_press and action != 'clear-context-boxes':
             raise ValueError('Open a source first')
         if self.waiting_for_page and action in ('box', 'select', 'save'):
@@ -3253,14 +3416,11 @@ class ViewerSession:
             if 'interval' in data:
                 controls = self.playback_controls()
                 return dict(manual_interval=controls.manual_interval, interval_text=controls.interval_text)
-        elif action == 'clear':
-            return self.delete_canvas_boxes(double_click=data.get('gesture') == 'double-click',
-                                            select_box=self.box_selection_enabled(data),
-                                            revision=data.get('revision')).settings()
         elif action == 'canvas-press':
             return self.press_canvas(*data['points'], select_box=self.box_selection_enabled(data),
                                      tool=data.get('tool'), context=bool(data.get('context')),
-                                     revision=int(data['revision']))
+                                     revision=int(data['revision']),
+                                     presentation_pending=data.get('presentation_pending') is True)
         elif action == 'canvas-drag':
             self.commit_canvas_drag(*data['points'], revision=int(data['revision']), colour=data.get('colour'))
         elif action in ('box', 'select'):
@@ -3287,10 +3447,6 @@ class ViewerSession:
                     'delete-context-box': 'delete', 'clear-context-boxes': 'clear'}[action]
             return self.edit_context_box(edit, data['revision'], data.get('colour'),
                                          selection_revision=data.get('selection_revision')).settings()
-        elif action == 'nudge-box':
-            self.move_canvas_box(int(data['dx']), int(data['dy']), accelerated=data.get('accelerated', False))
-        elif action == 'delete-box':
-            return self.delete_canvas_boxes(selected_only=self.box_selection_enabled(data)).settings()
         elif action in ('rotate','flip','inject'):
             slot = int(data.get('slot', self.slot))
             self.commit_canvas_image_edit(action, slot, revision=int(data['revision']), title=data.get('title'))

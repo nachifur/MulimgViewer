@@ -10,9 +10,11 @@ from .localization import bind_window, tr
 from ..src.index_model import (
     INDEX_CACHE_PROBE_INTERVAL_MS,
     INDEX_CACHE_PROBE_LIMIT,
+    INDEX_PANE_MINIMUM_DIP,
     INDEX_COPY_ERROR,
     index_cache_present,
     index_export_path,
+    index_row_for_identifier,
     export_filename,
     index_display_cells,
     index_display_entry,
@@ -24,9 +26,12 @@ from ..src.index_model import (
 
 class IndexTable(IndexTableGui):
     def __init__(self, parent, catalog, out_path_str='', on_jump=None, refresh=None, auto_export=False, show=True, on_locate=None, on_jump_item=None,
-                 validate_context=None, export_workbook=None, export_dataset=None, search_index=None, on_jump_row=None):
+                 validate_context=None, export_workbook=None, export_dataset=None, search_index=None, on_jump_row=None,
+                 picker_locations=None):
         super().__init__(parent)
         self.catalog = catalog
+        self.index_details_splitter.SetMinimumPaneSize(self.FromDIP(INDEX_PANE_MINIMUM_DIP))
+        self.picker_locations = picker_locations
         self._output_directory = out_path_str if callable(out_path_str) else lambda: out_path_str
         self.on_jump, self.refresh_model = on_jump, refresh
         self.on_locate, self.on_jump_item, self.on_jump_row = on_locate, on_jump_item, on_jump_row
@@ -46,6 +51,17 @@ class IndexTable(IndexTableGui):
         self.id_list, self.id = [], 0
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self.m_search_txt.Bind(wx.EVT_TEXT, self._search_text_changed)
+        self.path_details.Bind(wx.EVT_KILL_FOCUS, self._on_details_blur)
+        self.index_table.Bind(wx.EVT_LIST_COL_CLICK, self._pick_resize_column)
+        self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
+        path_actions = self.copy_frame_button.GetContainingSizer()
+        self.row_id_label = wx.StaticText(self.m_panel1, label='Go to ID')
+        self.row_id = wx.TextCtrl(self.m_panel1, value='1', size=self.FromDIP((90, -1)),
+                                  style=wx.TE_PROCESS_ENTER)
+        for control in (self.row_id_label, self.row_id):
+            path_actions.Add(control, 0, wx.ALL | wx.ALIGN_CENTER_VERTICAL, 5)
+        self.row_id.SetMaxLength(18)
+        self.row_id.Bind(wx.EVT_TEXT_ENTER, self._go_to_row_id)
         self.change_view(None)
         self.resize_controls_row(None)
         self.Layout()
@@ -79,6 +95,7 @@ class IndexTable(IndexTableGui):
         self._search_cancel.set()
         self._revision += 1
         self.id_list, self.id = [], 0
+        self._resize_column = 0
         caption = self.view_choice.GetStringSelection()
         self.view = next((i for i, name in enumerate(('Sources', 'Pages', 'Visual items'))
                           if caption in (name, tr(name))), 0)
@@ -93,11 +110,22 @@ class IndexTable(IndexTableGui):
         self._selected_index = None
         self._refresh_language()
         self.path_details.ChangeValue('')
+        self.row_id.ChangeValue('1')
+        self.row_id.Enable(self.index_table.GetItemCount() > 0)
         self.copy_frame_button.Disable(); self.copy_source_button.Disable(); self.jump_button.Disable()
         self._update_buttons()
 
     def _refresh_language(self):
         self.m_search_txt.SetDescriptiveText(tr('Name, path, page:12 or id:25'))
+        caption = tr('Go to ID')
+        self.row_id_label.SetLabel(caption)
+        self.row_id.SetName(caption)
+        for control, label in ((self.view_choice, 'View'), (self.m_search_txt, 'Search'),
+                               (self.path_details, 'Path details'),
+                               (self.b_last_txt, 'Previous match'), (self.b_next_txt, 'Next match')):
+            control.SetName(tr(label))
+        self.b_last_txt.SetToolTip(tr('Previous match'))
+        self.b_next_txt.SetToolTip(tr('Next match'))
         for n, column in enumerate(view_columns(self.view, self.catalog.video)):
             item = self.index_table.GetColumn(n)
             item.SetText(tr(column.label))
@@ -188,6 +216,61 @@ class IndexTable(IndexTableGui):
         self.m_search_txt.ChangeValue('')
         self.match_label.SetLabel(tr('Search cleared'))
 
+    def _pick_resize_column(self, event):
+        self._resize_column = event.GetColumn()
+        event.Skip()
+
+    def _resize_with_key(self, event):
+        if event.GetModifiers() != (wx.MOD_ALT | wx.MOD_SHIFT):
+            return False
+        key = event.GetKeyCode()
+        step = self.FromDIP(16)
+        if key in (wx.WXK_UP, wx.WXK_DOWN):
+            splitter = self.index_details_splitter
+            height = splitter.GetClientSize().height - splitter.GetSashSize()
+            minimum = min(splitter.GetMinimumPaneSize(), max(0, height // 2))
+            position = splitter.GetSashPosition() + (step if key == wx.WXK_DOWN else -step)
+            splitter.SetSashPosition(max(minimum, min(height - minimum, position)))
+            return True
+        count = self.index_table.GetColumnCount()
+        if not count:
+            return False
+        if key == wx.WXK_HOME:
+            self._resize_column = (self._resize_column + 1) % count
+            self.match_label.SetLabel(self.index_table.GetColumn(self._resize_column).GetText())
+        elif key in (wx.WXK_LEFT, wx.WXK_RIGHT):
+            column = self._resize_column
+            width = self.index_table.GetColumnWidth(column) + (step if key == wx.WXK_RIGHT else -step)
+            self.index_table.SetColumnWidth(column, max(self.FromDIP(40), width))
+        else:
+            return False
+        return True
+
+    def _on_key(self, event):
+        if self._resize_with_key(event):
+            return
+        if event.GetKeyCode() != wx.WXK_ESCAPE or event.GetModifiers() != wx.MOD_NONE:
+            event.Skip()
+            return
+        focus = wx.Window.FindFocus()
+        if (focus is self.m_search_txt or (focus and self.m_search_txt.IsDescendant(focus))) and self.m_search_txt.GetValue():
+            self.clear_search(None)
+        else:
+            self.close(event)
+
+    def _go_to_row_id(self, event):
+        total = self.index_table.GetItemCount()
+        if not total or not self._catalog_is_current():
+            return
+        row = index_row_for_identifier(self.row_id.GetValue(), total)
+        self._invalidate_search()
+        self.match_label.SetLabel(tr('Double-click a row to go to its page; counters start at 1'))
+        self.row_id.ChangeValue(str(row + 1))
+        self.index_table.Select(row)
+        self.index_table.Focus(row)
+        self.index_table.EnsureVisible(row)
+        self._select_index(row)
+
     def _show_match_status(self):
         self.match_label.SetLabel(tr('Match {current}/{total}').format(current=self.id+1,total=len(self.id_list))
                                  + (tr(' (first 10000)') if getattr(self, '_matches_limited', False) else ''))
@@ -223,11 +306,16 @@ class IndexTable(IndexTableGui):
         if not self._catalog_is_current():
             return
         title = tr('Export index')
-        with wx.FileDialog(self, title, defaultDir=self._output_directory(),
+        directory = self._output_directory()
+        if self.picker_locations is not None:
+            directory = self.picker_locations.initial('index-export', preferred=directory)
+        with wx.FileDialog(self, title, defaultDir=directory,
                            defaultFile=export_filename(self.view,self.catalog.video), wildcard='Excel workbook (*.xlsx)|*.xlsx',
                            style=wx.FD_SAVE) as dialog:
             while dialog.ShowModal() == wx.ID_OK:
                 chosen = Path(dialog.GetPath())
+                if self.picker_locations is not None:
+                    self.picker_locations.remember('index-export', chosen)
                 try:
                     path = index_export_path(chosen.parent, chosen.name)
                     overwrite = path.exists()
@@ -331,23 +419,32 @@ class IndexTable(IndexTableGui):
 
     def _select_index(self, index, preserve_details=False):
         self._selected_index=index
+        if not self.row_id.HasFocus():
+            self.row_id.ChangeValue(str(index + 1))
         state = self._cache_states.get(self.catalog.row(2, index)[6]) if self.view == 2 else None
         entry = index_display_entry(self.catalog, self.view, index, state, translate=tr, include_cells=False)
         self._selected_entry = entry
-        text = entry['details']
-        details=self.path_details
-        selection=details.GetSelection()
-        reading=preserve_details and (details.HasFocus() or selection[0]!=selection[1])
-        if details.GetValue()!=text and not reading:
-            position=details.GetInsertionPoint()
-            scroll=details.GetScrollPos(wx.VERTICAL)
-            details.ChangeValue(text)
-            if preserve_details:
-                details.SetInsertionPoint(min(position,details.GetLastPosition()))
-                details.ScrollLines(scroll-details.GetScrollPos(wx.VERTICAL))
+        self._present_path_details(entry['details'], preserve=preserve_details)
         self.copy_frame_button.Enable(bool(entry['path']))
         self.copy_source_button.Enable(bool(entry['source']))
         self.jump_button.Enable(True)
+
+    def _present_path_details(self, text, *, preserve=False, force=False):
+        details = self.path_details
+        first, last = details.GetSelection()
+        if details.GetValue() == text or (preserve and not force and (details.HasFocus() or first != last)):
+            return
+        position = details.GetInsertionPoint()
+        scroll = details.GetScrollPos(wx.VERTICAL)
+        details.ChangeValue(text)
+        if preserve:
+            details.SetInsertionPoint(min(position, details.GetLastPosition()))
+            details.ScrollLines(scroll - details.GetScrollPos(wx.VERTICAL))
+
+    def _on_details_blur(self, event):
+        if not self._closed and self._selected_entry is not None:
+            self._present_path_details(self._selected_entry['details'], preserve=True, force=True)
+        event.Skip()
 
     def _copy_path(self, value):
         if not value:

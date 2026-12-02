@@ -240,6 +240,78 @@ class VideoGuiAsyncTests(unittest.TestCase):
             left.assert_called_once_with(event)
             self.assertEqual(zoom.call_count, 1)
 
+    def test_consecutive_canvas_wheel_steps_are_applied_after_pending_layout_refresh(self):
+        from threading import Event
+
+        folder = Path('wheel-images').absolute()
+        folder.mkdir()
+        Image.new('RGB', (80, 48)).save(folder / 'sample.png')
+        frame = self.frame
+        frame.video_mode.SetValue(False)
+        frame.row_col.ChangeValue('1,1')
+        frame.show_scale.ChangeValue('1,1')
+        self.assertTrue(frame._open_input([str(folder)], 2, video=False))
+        frame.parallel_to_sequential.SetValue(True)
+        frame.magnifier.SetValue(True)
+        event = Mock()
+        event.GetWheelRotation.return_value = 120
+        event.ControlDown.return_value = True
+        started, release = Event(), Event()
+        prepare = frame.session._prepare_image_refresh
+
+        def delay(*args, **kwargs):
+            started.set()
+            if not release.wait(10):
+                raise RuntimeError('Timed out waiting to release the layout refresh')
+            return prepare(*args, **kwargs)
+
+        with patch.object(frame.session, '_prepare_image_refresh', side_effect=delay):
+            try:
+                frame.img_wheel(event)
+                self.assertTrue(started.wait(4))
+                frame.img_wheel(event)
+                self.assertEqual(frame.show_scale.GetValue(), '1,1')
+            finally:
+                release.set()
+            self.pump_until(lambda: frame.show_scale.GetValue() == '1.2,1.2')
+        self.assertEqual(frame.session.options['show_scale'], '1.2,1.2')
+        self.assertFalse(getattr(frame, '_transient_command_error', None))
+
+    def test_source_replacement_guards_live_controls_and_initial_index_open(self):
+        self._use_image_input()
+        frame = self.frame
+        session = frame.session
+        power = session.options['power_mode']
+        interval = session.playback_controls()
+        session._input_replacing.set()
+        try:
+            frame.power_mode.SetSelection(0 if power != 1 else 1)
+            frame.on_power_mode_changed(None)
+            self.assertEqual(frame.power_mode.GetSelection(), power - 1)
+            self.assertEqual(session.options['power_mode'], power)
+            frame.interval.SetValue('0.123')
+            frame.on_interval_changed(Mock())
+            self.assertEqual(frame.interval.GetValue(), interval.interval_text)
+            self.assertEqual(session.playback_controls().manual_interval, interval.manual_interval)
+            frame.index_table_gui(None)
+            self.assertIsNone(frame.indextablegui)
+            self.assertIn('A source selection is already loading', frame._transient_command_error)
+        finally:
+            session._input_replacing.clear()
+
+    def test_canvas_tool_changes_only_the_image_cursor(self):
+        frame = self.frame
+        self.warm_current_window()
+        with patch.object(frame, 'SetCursor') as window_cursor, \
+                patch.object(frame.img_last, 'SetCursor', wraps=frame.img_last.SetCursor) as canvas_cursor:
+            frame.magnifier.SetValue(True)
+            frame.magnifier_fc(None)
+            self.assertTrue(canvas_cursor.call_args.args[0].IsOk())
+            frame.magnifier.SetValue(False)
+            frame.magnifier_fc(None)
+            self.assertFalse(canvas_cursor.call_args.args[0].IsOk())
+            window_cursor.assert_not_called()
+
     def test_magnifier_preview_capture_releases_on_escape_and_outside_mouseup(self):
         frame = self.frame
         self.warm_current_window()
@@ -1206,10 +1278,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(vm.shared_config.thread_allocation['stitch'], 3)
             # Pool publication occurs on a worker; its wx tooltip delivery is
             # a separate queued event and can follow the state change.
-            self.pump_until(lambda: self.frame.power_mode.GetToolTip() is not None
+            self.pump_until(lambda: bool(self.frame._power_tip_text)
                 and self.frame.session.video_pipeline._extract_threads==1)
             self.assertEqual(self.frame.session.video_pipeline._extract_threads,1)
-            self.assertIn('Active: Decode:',self.frame.power_mode.GetToolTip().GetTip())
+            self.assertIn('Active: Decode:',self.frame._power_tip_text)
         finally:
             release.set()
 
@@ -1271,13 +1343,31 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.play_timer.Stop()
             self.frame._cancel_pending_frame_wait()
 
+    def test_power_tooltip_opens_on_focus_and_escape_hides_it(self):
+        frame = self.frame
+        target = frame.power_mode
+        frame.Show()
+        try:
+            target.SetFocus()
+            self.pump_until(lambda: target.HasFocus() and frame._power_tooltip is not None
+                            and frame._power_tooltip.IsShown())
+            self.assertIn('Active: Decode:', frame._power_tip_text)
+            event = Mock()
+            event.GetKeyCode.return_value = wx.WXK_ESCAPE
+            event.GetModifiers.return_value = wx.MOD_NONE
+            frame._handle_viewer_key(event)
+            self.assertFalse(frame._power_tooltip.IsShown())
+            self.assertTrue(target.HasFocus())
+        finally:
+            frame.Hide()
+
     def test_power_tooltip_shows_cached_measurements_and_real_playback_fps(self):
         self.frame.session.resource_monitor.read_snapshot = Mock(return_value=dict(
             cpu=32.5, memory=1.5 * 1024 ** 3, fps=24., available=True))
         self.frame.session.cfg.is_playing = True
         try:
             self.frame._refresh_power_tooltip()
-            text = self.frame.power_mode.GetToolTip().GetTip()
+            text = self.frame._power_tip_text
             self.assertIn('Average (10s): CPU 32.5%', text)
             self.assertIn('RAM 1.50 GiB', text)
             self.assertIn('24.0 FPS', text)
@@ -1294,15 +1384,15 @@ class VideoGuiAsyncTests(unittest.TestCase):
             cfg.is_playing = True
             with patch.object(pacer, 'supply_period', return_value=.125):
                 self.frame._refresh_power_tooltip()
-                lines = self.frame.power_mode.GetToolTip().GetTip().splitlines()
+                lines = self.frame._power_tip_text.splitlines()
                 self.assertEqual(len(lines), 4)
                 self.assertIn('Supply: 8.00 FPS', lines[3])
             with patch.object(pacer, 'supply_period', return_value=None):
                 self.frame._refresh_power_tooltip()
-                self.assertIn('Supply: sampling...', self.frame.power_mode.GetToolTip().GetTip())
+                self.assertIn('Supply: sampling...', self.frame._power_tip_text)
             cfg.is_playing = False
             self.frame._refresh_power_tooltip()
-            self.assertNotIn('Supply:', self.frame.power_mode.GetToolTip().GetTip())
+            self.assertNotIn('Supply:', self.frame._power_tip_text)
         finally:
             cfg.video_mode, cfg.is_playing = old_mode, old_playing
 
@@ -1315,14 +1405,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
         try:
             with control.working(),control.working(),budget.acquire(1):
                 self.frame._refresh_power_tooltip()
-                lines=self.frame.power_mode.GetToolTip().GetTip().splitlines()
+                lines=self.frame._power_tip_text.splitlines()
                 self.assertEqual(len(lines),4)
                 self.assertTrue(lines[1].endswith('| Save: 2'))  # Nested coordinator work counts once.
             self.assertEqual(control.active_count(),0)
             with control.working():
                 self.frame.session.save_future.set_result(None)
                 self.frame._refresh_power_tooltip()
-                self.assertTrue(self.frame.power_mode.GetToolTip().GetTip().splitlines()[1].endswith('| Save: 0'))
+                self.assertTrue(self.frame._power_tip_text.splitlines()[1].endswith('| Save: 0'))
         finally:self.frame.session.save_future=None
 
     def test_paused_save_work_is_excluded_from_active_count(self):
@@ -1367,7 +1457,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 group,'activity_snapshot',side_effect=AssertionError('No history scan on GUI')), patch.object(
                 self.frame.session.image_pipeline.processing,'snapshot',side_effect=AssertionError('No cache scan on GUI')):
             self.frame._refresh_power_tooltip()
-        text=self.frame.power_mode.GetToolTip().GetTip()
+        text=self.frame._power_tip_text
         self.assertEqual(len(text.splitlines()),4)
         self.assertIn('(limit: 3)',text)
         self.assertIn('Active: Decode:',text)
@@ -1707,6 +1797,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertGreater(width*height*16,self.frame.session.cfg.memory_budget)
         self.assertTrue(Path(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]).is_file())
 
+    def test_hiding_viewer_controls_moves_focus_to_the_canvas(self):
+        frame = self.frame
+        with patch.object(frame.scrolledWindow_img, 'SetFocus') as focus:
+            frame.hidden(None)
+            focus.assert_called_once_with()
+            self.assertTrue(frame.hidden_flag)
+            frame.hidden(None)
+            self.assertFalse(frame.hidden_flag)
+            focus.assert_called_once_with()
+
     def test_toolbar_reclaims_wrapped_rows_when_frame_widens(self):
         frame = self.frame
         panel = frame.playback_toolbar_panel
@@ -1994,6 +2094,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertEqual(list(self.frame.customfunc_choice.GetStrings()),get_available_algorithms())
 
     def test_algorithm_checkboxes_wait_for_refresh_in_images_and_video(self):
+        from mulimgviewer.src.config_values import PENDING_DISPLAY_SETTINGS
+
         self.warm_current_window()
         for video in (True,False):
             if not video:self._use_image_input()
@@ -2001,13 +2103,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.show_all_func.SetValue(True)
             event=wx.CommandEvent(wx.EVT_CHECKBOX.typeId,self.frame.show_all_func.GetId())
             self.frame.show_all_func.GetEventHandler().ProcessEvent(event)
-            self.assertIn('Refresh to apply', self.frame.session.settings_notice)
+            self.assertIsNotNone(self.frame._configuration_draft_timer)
+            self.frame._stop_configuration_draft_timer()
+            self.frame._autosave_configuration_draft()
+            self.assertEqual(self.frame.session.status_fields(str)[2][0], PENDING_DISPLAY_SETTINGS)
             self.assertEqual(tuple(self.frame.session.manager.layout_params),before)
             # Rebuilding a page uses the active settings until Refresh.
             self.frame.session.rebuild_current_page()
             self.assertFalse(self.frame.session.manager.layout_params[38])
             self.frame.refresh(None)
-            self.assertIsNone(self.frame.session.settings_notice)
+            self.assertNotEqual(self.frame.session.status_fields(str)[2][0], PENDING_DISPLAY_SETTINGS)
             self.assertTrue(self.frame.session.manager.layout_params[38])
             if video:
                 self.pump_until(lambda:self.video_page_ready()
@@ -2037,8 +2142,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.cache_save_format.SetSelection(2)
         self.frame.save_format.SetSelection(0)
         self.frame.output_scale.ChangeValue('1,1')
-        self.frame.refresh(None)
-        self.pump_until(self.video_page_ready)
+        from types import SimpleNamespace
+        with patch('mulimgviewer.src.image_encoding.disk_usage', return_value=SimpleNamespace(free=0)):
+            self.frame.refresh(None)
+            self.pump_until(self.video_page_ready)
         self.assertEqual(self.frame.session.cfg.cache_save_format,0)
         old_token=self.frame.session.video_pipeline._window_token
         self.frame.save_format.SetSelection(2)  # Export must resolve this clicked snapshot, even before Refresh.
@@ -2064,15 +2171,17 @@ class VideoGuiAsyncTests(unittest.TestCase):
         for path in pdfs:self.assertNotIn(b'/DCTDecode',path.read_bytes())
         self.assertEqual(self.frame.session.video_pipeline._window_token,old_token)
         self.assertEqual(self.frame.session.cfg.cache_save_format,0)
-        self.frame.refresh(None)
-        self.pump_until(self.video_page_ready)
-        self.assertNotEqual(self.frame.session.video_pipeline._window_token,old_token)
+        with patch('mulimgviewer.src.image_encoding.disk_usage', return_value=SimpleNamespace(free=100 * 2**30)):
+            self.frame.refresh(None)
+            self.pump_until(self.video_page_ready)
+            self.assertNotEqual(self.frame.session.video_pipeline._window_token,old_token)
+            self.assertEqual(self.frame.session.cfg.cache_save_format,1)
+            with Image.open(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]) as image:
+                self.assertEqual(image.format,'PNG')
+            self.frame.output_scale.ChangeValue('1,0.5')
+            self.frame.refresh(None)
+            self.pump_until(self.video_page_ready)
         self.assertEqual(self.frame.session.cfg.cache_save_format,1)
-        with Image.open(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]) as image:
-            self.assertEqual(image.format,'PNG')
-        self.frame.output_scale.ChangeValue('1,0.5');self.frame.refresh(None)
-        self.pump_until(self.video_page_ready)
-        self.assertEqual(self.frame.session.cfg.cache_save_format,0)
 
     def test_jpg_policy_encodes_image_and_video_algorithm_and_composed_caches(self):
         self.frame.cache_save_format.SetSelection(0)
@@ -2275,7 +2384,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     self.frame.auto_layout()
                     screen=wx.Display.GetFromWindow(self.frame)
                     area=wx.Display(0 if screen==wx.NOT_FOUND else screen).GetClientArea()
-                    self.assertEqual(self.frame.GetSize(),wx.Size(min(1000,area.width),min(600,area.height)))
+                    minimum=self.frame.FromDIP(wx.Size(1000,600))
+                    expected=wx.Size(min(minimum.width,area.width),min(minimum.height,area.height))
+                    if constrained:expected=wx.Size(min(expected.width,1044),min(expected.height,788))
+                    self.assertEqual(self.frame.GetSize(),expected)
                     self.frame.SetSize((1400,900))
                     # Preserve the accepted size even if the native window
                     # manager capped the original 1400x900 request.
@@ -2541,6 +2653,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.assertTrue(entered.wait(1))
                 future=self.frame.session.save_future
                 self.assertFalse(self.frame.save_butoon.IsEnabled())
+                self.assertFalse(self.frame.menu_save.IsEnabled())
                 heartbeat=[];wx.CallAfter(lambda:heartbeat.append(True))
                 self.pump_until(lambda:heartbeat)
                 self.frame.output_scale.ChangeValue('2,2')
@@ -2559,6 +2672,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.pump_until(lambda:self.frame.main_status_bar.GetStatusText(3)=='Save: success')
                 self.assertEqual(self.frame.main_status_bar.GetStatusText(3),'Save: success')
                 self.assertTrue(self.frame.save_butoon.IsEnabled())
+                self.assertTrue(self.frame.menu_save.IsEnabled())
         finally:release.set()
 
     def test_native_save_button_freezes_page_before_folder_selection(self):
@@ -3595,6 +3709,75 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 finally:
                     index.Close();index._workers.shutdown(wait=True)
 
+    def test_index_go_to_id_selects_row_without_jumping_the_main_view(self):
+        self.warm_current_window()
+        window = self._open_hidden_index()
+        page_before = self.frame.session.navigation_state()[0]
+        total = window.index_table.GetItemCount()
+        self.assertGreater(total, 3)
+        for value, expected in (('3', 3), ('9' * 18, total), ('9' * 20, 1), ('-2', 1), ('x', 1)):
+            with self.subTest(value=value):
+                window.row_id.ChangeValue(value)
+                window._go_to_row_id(None)
+                self.assertEqual(window.row_id.GetValue(), str(expected))
+                self.assertEqual(window._selected_index, expected - 1)
+                self.assertTrue(window.path_details.GetValue())
+                self.assertEqual(self.frame.session.navigation_state()[0], page_before)
+        window.Close()
+
+    def test_index_escape_clears_focused_search_before_closing(self):
+        self.warm_current_window()
+        window = self._open_hidden_index()
+        event = Mock()
+        event.GetKeyCode.return_value = wx.WXK_ESCAPE
+        event.GetModifiers.return_value = wx.MOD_NONE
+        window.m_search_txt.SetValue('page:2')
+        with patch.object(wx.Window, 'FindFocus', return_value=window.m_search_txt), \
+                patch.object(window, 'close') as close:
+            window._on_key(event)
+            self.assertEqual(window.m_search_txt.GetValue(), '')
+            close.assert_not_called()
+            window._on_key(event)
+            close.assert_called_once_with(event)
+        window.Close()
+
+    def test_index_keyboard_adjusts_column_width_and_detail_split(self):
+        self.warm_current_window()
+        window = self._open_hidden_index()
+        try:
+            event = Mock()
+            event.GetModifiers.return_value = wx.MOD_ALT | wx.MOD_SHIFT
+            event.GetKeyCode.return_value = wx.WXK_HOME
+            window._on_key(event)
+            self.assertEqual(window._resize_column, 1)
+            table = window.index_table
+            width = table.GetColumnWidth(1)
+            event.GetKeyCode.return_value = wx.WXK_RIGHT
+            window._on_key(event)
+            self.assertEqual(table.GetColumnWidth(1), width + window.FromDIP(16))
+
+            splitter = window.index_details_splitter
+            height = splitter.GetClientSize().height - splitter.GetSashSize()
+            splitter.SetSashPosition(height // 2)
+            position = splitter.GetSashPosition()
+            event.GetKeyCode.return_value = wx.WXK_UP
+            window._on_key(event)
+            self.assertEqual(splitter.GetSashPosition(), position - window.FromDIP(16))
+        finally:
+            window.Close()
+
+    def test_transient_command_error_survives_status_refresh_and_clears(self):
+        self.warm_current_window()
+        message = 'Temporary command failure'
+        self.frame.show_transient_command_error(message)
+        try:
+            self.frame.update_status_bar_for_current_page()
+            self.assertEqual(self.frame.main_status_bar.GetStatusText(2), message)
+        finally:
+            self.frame._command_error_timer.Stop()
+            self.frame._clear_transient_command_error()
+        self.assertNotEqual(self.frame.main_status_bar.GetStatusText(2), message)
+
     def test_index_locates_image_click_and_falls_back_after_page_changes(self):
         self._use_image_input();self.frame.show_img()
         self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
@@ -4413,6 +4596,34 @@ class VideoGuiAsyncTests(unittest.TestCase):
         selector = self.open_manual_selector(video=False)
         self.assertEqual(selector._paths(), paths)
         selector.on_cancel(None)
+
+    def test_manual_selector_leaves_main_window_enabled_and_reuses_unsaved_input(self):
+        selector = self.open_manual_selector(video=True)
+        selector.paths_text.SetValue('unsaved.mp4')
+        self.assertTrue(self.frame.IsEnabled())
+        self.assertIs(self.open_manual_selector(video=False), selector)
+        self.assertTrue(selector.video)
+        self.assertEqual(selector.paths_text.GetValue(), 'unsaved.mp4')
+
+        selector.on_cancel(None)
+        self.app.Yield(True)
+        replacement = self.open_manual_selector(video=False)
+        self.assertIsNot(replacement, selector)
+        self.assertFalse(replacement.video)
+        replacement.on_cancel(None)
+
+    def test_closing_old_manual_selector_preserves_new_source_status(self):
+        selector = self.open_manual_selector(video=True)
+        folder = Path('new-source').resolve()
+        folder.mkdir()
+        Image.new('RGB', (16, 12), 'red').save(folder / 'image.png')
+        frame = self.frame
+        self.assertTrue(frame._open_input([folder], 0, video=False))
+        self.pump_until(lambda: frame.session.current_page_displayed())
+        status = frame.main_status_bar.GetStatusText(2)
+        selector.on_cancel(None)
+        self.assertIsNone(frame.session.input_feedback)
+        self.assertEqual(frame.main_status_bar.GetStatusText(2), status)
 
     def test_manual_video_selector_applies_ordered_paths_and_renders(self):
         frame = self.frame

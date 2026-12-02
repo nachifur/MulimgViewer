@@ -18,7 +18,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, NamedTuple
 
-from .image_encoding import resolve_cache_format
+from .image_encoding import CACHE_POLICY_FIELDS, PNG_LEVELS, cache_policy
 
 from .pipeline_executor import gather, prepared
 
@@ -255,7 +255,48 @@ class ViewerBackend:
             raise CancelledError()
         return plan, results
 
-    def apply_parameters(self, snapshot):
+    def cache_policy_options(self, options):
+        values = {key: options[key] for key in CACHE_POLICY_FIELDS}
+        values['row_col'] = values['row_col'].replace(' ', '')
+        if values['row_col'] == '-1,-1':
+            values['row_col'] = ','.join(map(str, self.manager.layout_advice()))
+        return values
+
+    def resolve_cache_policy(self, options, root, pipeline=None):
+        if options['cache_save_format'] != 2:
+            return cache_policy(options, root, 0)
+        try:
+            radius = max(1, int(options['cache_frames'])) * max(1, int(options['cache_multiplier']))
+            frames_per_page = (prod(max(1, int(n)) for n in options['row_col_one_img'].split(','))
+                               if options['parallel_sequential'] else 1)
+        except (TypeError, ValueError):
+            radius = self.config.cache_num * self.config.cache_multiplier
+            frames_per_page = 1
+        pages = 2 * radius + 1
+        cfg = self.config
+        if pipeline is not None and cfg.video_mode:
+            if len(cfg.real_video_path) <= 1 or options['parallel_to_sequential']:
+                try:
+                    frames_per_page *= prod(max(1, int(n)) for n in options['row_col'].split(','))
+                except (TypeError, ValueError):
+                    pass
+            window = pages * frames_per_page
+            sizes = pipeline.source_dimensions()
+            pixels = [(w * h if w and h else 1920 * 1080, int(count))
+                      for (w, h), count in zip(sizes, cfg.video_num_list)]
+            if options['parallel_to_sequential']:
+                raw_pixels = max((size for size, _ in pixels), default=0) * min(
+                    window, sum(count for _, count in pixels))
+            else:
+                raw_pixels = sum(size * min(window, count) for size, count in pixels)
+            # Include room for stitched pages and secondary on-disk copies.
+            window_pixels = raw_pixels * 2
+        else:
+            size = getattr(getattr(self.manager, 'img', None), 'size', None)
+            window_pixels = (prod(size) if isinstance(size, tuple) else 1920 * 1080) * pages
+        return cache_policy(options, root, window_pixels)
+
+    def apply_parameters(self, snapshot, cache_root, pipeline=None, *, recheck_cache_space=False):
         """Apply render and encoding settings without reading any frontend controls."""
         opts = snapshot.options
         params = layout_parameters(opts.__getitem__, self.manager, self.config,
@@ -263,9 +304,13 @@ class ViewerBackend:
                                    opts['output_directory'], Colour, magnifier=snapshot.magnifier)
         if not 0 <= opts['png_compression'] < 3:
             raise ValueError('Invalid setting: png_compression')
-        compression = (1, 6, 9)[opts['png_compression']]
+        compression = PNG_LEVELS[opts['png_compression']]
         gap_colour = (*opts['colourPicker_gap'][:3], opts['background_slider'])
-        cache_format = resolve_cache_format(params[41], params[35], params[5])
+        cache_options = self.cache_policy_options(opts)
+        if not recheck_cache_space and cache_options == getattr(self, 'applied_cache_options', None):
+            policy = self.applied_cache_policy
+        else:
+            policy = self.resolve_cache_policy(cache_options, cache_root, pipeline)
         manager = self.manager
         manager.gap_alpha = opts['background_slider']
         manager.gap_color = gap_colour
@@ -274,10 +319,14 @@ class ViewerBackend:
         manager.png_compression_level = compression
         manager.pdf_compression = opts['pdf_compression']
         manager.cache_save_format = opts['cache_save_format']
-        self.config.cache_save_format = cache_format
-        self.config.save_quality = (opts['save_quality'] if opts['cache_quality_follow_save']
-                                    else opts['cache_jpg_quality'])
-        manager.cache_jpeg_quality = self.config.save_quality
+        manager.resolved_cache_format = policy['format']
+        manager.cache_png_compression_level = policy['png_level']
+        manager.cache_jpeg_quality = policy['jpg_quality']
+        vars(self.config).update(cache_save_format=policy['format'],
+                                 cache_png_compression_level=policy['png_level'],
+                                 save_quality=policy['jpg_quality'])
+        self.applied_cache_policy = policy
+        self.applied_cache_options = cache_options
         return params
 
     def install_layout(self, params):

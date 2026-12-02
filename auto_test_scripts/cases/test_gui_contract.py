@@ -134,7 +134,7 @@ class GuiContractTests(unittest.TestCase):
                 if isinstance(owner,ast.Attribute) and owner.attr in expected:selections[owner.attr]=ast.literal_eval(node.args[0])
         self.assertEqual({key:(choices[key],selections[key]) for key in expected},expected)
         self.assertEqual(expected['save_format'],(['jpg','png','pdf'],0))
-        self.assertEqual(expected['cache_save_format'][0],['jpg','png','auto'])
+        self.assertEqual(expected['cache_save_format'][0],['JPG (lossy)','PNG (lossless)','Auto'])
 
 
 if __name__=='__main__':unittest.main()

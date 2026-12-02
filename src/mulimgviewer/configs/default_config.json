@@ -86,6 +86,8 @@
   "foreground_slider": 255,
   "cache_quality_follow_save": true,
   "cache_jpg_quality": 100,
+  "cache_png_compression_follow_save": false,
+  "cache_png_compression": 0,
   "output_directory": "",
   "save_quality": 100,
   "png_compression": 1,

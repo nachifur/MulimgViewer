@@ -22,6 +22,18 @@ class SettingsPanelTests(unittest.TestCase):
 
     def tearDown(self):self.fixture.tearDown()
 
+    def test_navigation_is_enabled_only_after_opening_a_source(self):
+        frame = self.frame
+        controls = (frame.left_arrow_button, frame.right_arrow_button, frame.play,
+                    frame.slider_value, frame.slider_img, frame.menu_last, frame.menu_next)
+        self.assertFalse(any(control.IsEnabled() for control in controls))
+
+        images = self.fixture.directory / 'navigation'
+        images.mkdir()
+        Image.new('RGB', (16, 16)).save(images / 'first.png')
+        self.assertTrue(frame._open_input([images], 0, video=False))
+        self.assertTrue(all(control.IsEnabled() for control in controls))
+
     def test_output_directory_keeps_spaces_while_typing_and_commits_on_return(self):
         frame = self.frame
         prefix = str(self.fixture.directory / 'folder')
@@ -127,11 +139,14 @@ class SettingsPanelTests(unittest.TestCase):
         self.assertEqual(f.interval.GetValue(),'0.25')
 
     def test_quality_labels_follow_saved_or_independent_value_without_applying(self):
-        f=self.frame;f.save_quality.SetValue(87);f.cache_jpg_quality.SetValue(72)
+        f=self.frame;f.cache_save_format.SetSelection(0)
+        f.save_quality.SetValue(87);f.cache_jpg_quality.SetValue(72)
         with patch.object(f,'refresh') as refresh:
             f.cache_quality_follow_save.SetValue(True);f._sync_save_controls()
             self.assertEqual(f.save_quality_value.GetLabel(),'87')
-            self.assertEqual(f.cache_quality_value.GetLabel(),'87')
+            self.assertEqual(f.cache_quality_follow_save.GetLabel(),'Using export value: 87')
+            self.assertFalse(f.cache_jpg_quality.IsShown())
+            self.assertFalse(f.cache_quality_value.IsShown())
             f.cache_quality_follow_save.SetValue(False);f._sync_save_controls()
             self.assertEqual(f.cache_quality_value.GetLabel(),'72')
             f.save_quality.SetValue(91)
@@ -312,11 +327,57 @@ class SettingsPanelTests(unittest.TestCase):
         f=self.frame;f.cache_save_format.SetSelection(0)
         f.save_quality.SetValue(83);f.cache_jpg_quality.SetValue(27)
         f.cache_quality_follow_save.SetValue(False);f._sync_save_controls()
-        self.assertTrue(f.cache_jpg_quality.IsEnabled());self.assertEqual(f._effective_cache_quality(),27)
+        self.assertTrue(f.cache_jpg_quality.IsShown())
+        self.assertEqual(f.cache_quality_value.GetLabel(),'27')
         self.assertEqual(f.session.cfg.save_quality,100)
         f.cache_quality_follow_save.SetValue(True);f._sync_save_controls()
-        self.assertFalse(f.cache_jpg_quality.IsEnabled());self.assertEqual(f._effective_cache_quality(),83)
+        self.assertFalse(f.cache_jpg_quality.IsShown())
+        self.assertEqual(f.cache_quality_follow_save.GetLabel(),'Using export value: 83')
+        self.assertFalse(f.cache_quality_value.IsShown())
         self.assertEqual(f.cache_jpg_quality.GetValue(),27)
+
+    def test_png_cache_controls_follow_saved_compression_and_round_trip(self):
+        frame = self.frame
+        frame.cache_save_format.SetSelection(1)
+        frame.cache_png_compression.SetSelection(2)
+        frame.png_compression.SetSelection(1)
+        frame._sync_save_controls()
+        self.assertTrue(frame.cache_png_compression.IsShown())
+        self.assertFalse(frame.cache_quality_follow_save.IsShown())
+        frame.cache_png_compression_follow_save.SetValue(True)
+        frame._sync_save_controls()
+        self.assertFalse(frame.cache_png_compression.IsShown())
+        self.assertEqual(frame.cache_png_compression_follow_save.GetLabel(), 'Using export value: Balanced')
+        frame.save_configuration(None)
+        frame.cache_png_compression.SetSelection(0)
+        frame.cache_png_compression_follow_save.SetValue(False)
+        frame.load_configuration(None)
+        self.assertTrue(frame.cache_png_compression_follow_save.GetValue())
+        self.assertEqual(frame.cache_png_compression.GetSelection(), 2)
+        self.assertFalse(frame.cache_png_compression.IsShown())
+
+    def test_cache_controls_keep_one_effective_value_and_fit_three_jpg_digits(self):
+        from types import SimpleNamespace
+
+        frame = self.frame
+        frame.cache_save_format.SetSelection(0)
+        frame.cache_quality_follow_save.SetValue(False)
+        frame.cache_jpg_quality.SetValue(100)
+        frame._sync_save_controls()
+        frame._layout_settings_sections()
+        value = frame.cache_quality_value
+        self.assertEqual(value.GetLabel(), '100')
+        self.assertGreater(value.GetSize().width, value.GetTextExtent('100').width)
+
+        frame.cache_save_format.SetSelection(2)
+        frame.cache_png_compression_follow_save.SetValue(True)
+        frame.png_compression.SetSelection(1)
+        with patch('mulimgviewer.src.image_encoding.disk_usage',
+                   return_value=SimpleNamespace(free=100 * 2**30)):
+            frame._sync_save_controls()
+        self.assertIn('Balanced', frame.cache_format_result.GetLabel())
+        self.assertEqual(frame.cache_png_compression_follow_save.GetLabel(), 'Use saved PNG compression')
+        self.assertFalse(frame.cache_png_compression.IsShown())
 
     def test_output_folder_and_new_options_round_trip_and_reset(self):
         f=self.frame;path=str(self.fixture.directory.parent/'output');Path(path).mkdir()

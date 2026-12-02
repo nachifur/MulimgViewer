@@ -1,22 +1,22 @@
 """Ordered parallel-source selection; FBP owns the window layout."""
-from pathlib import Path
 import wx
 from .path_select_gui import PathSelectFrameGui
 from .localization import bind_window, tr
-from ..src.utils import get_resource_path
+from ..src.utils import PickerLocations, get_resource_path
 from ..src.viewer_session import ViewerSession
 
 
 class PathSelectFrame(PathSelectFrameGui):
-    def __init__(self, parent, *, video, paths, open_sources, on_dismiss=None, on_cancel=None):
+    def __init__(self, parent, *, video, paths, open_sources, on_dismiss=None, on_cancel=None,
+                 picker_locations=None):
         super().__init__(parent)
         self.video = video
         self.open_sources = open_sources
         self.on_dismiss = on_dismiss
         self.cancel_selection = on_cancel
-        self._last_folder_dir = paths[0] if paths and not video else ""
-        self._last_video_dir = str(Path(paths[0]).parent) if paths and video else ""
+        self.picker_locations = picker_locations or PickerLocations()
         self._finalizing = False
+        self._source_error = None
         self.SetMinSize(self.FromDIP(wx.Size(440, 320)))
         self.SetIcon(wx.Icon(get_resource_path("mulimgviewer.png"), wx.BITMAP_TYPE_PNG))
         self.apply_button.SetDefault()
@@ -57,12 +57,13 @@ class PathSelectFrame(PathSelectFrameGui):
         for control in (self.apply_button, self.button_clear_last, self.button_clear_all):
             control.Enable(count > 0)
 
-    def _set_source_hint(self, message=None):
+    def _set_source_hint(self):
         media = "video" if self.video else "folder"
-        self.source_hint.SetLabel(tr(message or f"One {media} per line, in display order."))
+        self.source_hint.SetLabel(tr(self._source_error or f"One {media} per line, in display order."))
         self.Layout()
 
     def on_paths_changed(self, event):
+        self._source_error = None
         self._update_actions()
         self._set_source_hint()
         event.Skip()
@@ -79,6 +80,8 @@ class PathSelectFrame(PathSelectFrameGui):
         if not paths:
             return
         self._finalizing = True
+        self._source_error = None
+        self._set_source_hint()
         self.Disable()
 
         def completed(success, message=None):
@@ -89,7 +92,8 @@ class PathSelectFrame(PathSelectFrameGui):
                 self._dismiss()
             else:
                 self.Enable()
-                self._set_source_hint(message or "Cannot open sources; check the main status bar.")
+                self._source_error = message or "Cannot open sources; check the main status bar."
+                self._set_source_hint()
 
         self.open_sources(paths, completed)
 
@@ -107,24 +111,22 @@ class PathSelectFrame(PathSelectFrameGui):
     def on_browse(self, event):
         self._sync_mode()
         video = self.video
+        directory = self.picker_locations.initial('manual', 2, video)
         if video:
             from ..src.video_source import VIDEO_EXTENSIONS
             extensions = ';'.join('*' + suffix for suffix in VIDEO_EXTENSIONS)
             wildcard = f"{tr('Video files')}|{extensions}|{tr('All files')} (*.*)|*.*"
-            dialog = wx.FileDialog(self, tr("Add video sources"), self._last_video_dir,
+            dialog = wx.FileDialog(self, tr("Add video sources"), directory,
                                    wildcard=wildcard, style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST | wx.FD_MULTIPLE)
         else:
-            dialog = wx.DirDialog(self, tr("Add image folder"), self._last_folder_dir,
+            dialog = wx.DirDialog(self, tr("Add image folder"), directory,
                                   style=wx.DD_DEFAULT_STYLE | wx.DD_DIR_MUST_EXIST)
         try:
             if dialog.ShowModal() != wx.ID_OK:
                 return
             paths = dialog.GetPaths() if video else [dialog.GetPath()]
             if paths:
-                if video:
-                    self._last_video_dir = str(Path(paths[0]).parent)
-                else:
-                    self._last_folder_dir = paths[0]
+                self.picker_locations.remember('manual', paths[0], 2, video)
                 current = self._paths()
                 for path in paths:
                     if path not in current:

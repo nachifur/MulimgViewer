@@ -20,6 +20,29 @@ class BrowserWorkspaceTests(unittest.TestCase):
         self.session = BrowserSession()
         self.addCleanup(self.session.close)
 
+    def test_cache_policy_returns_shared_control_state(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        choices = {field['name']: field['choices'] for field in self.session.fields()}
+        self.assertEqual(choices['cache_save_format'], ['JPG (lossy)', 'PNG (lossless)', 'Auto'])
+        self.assertEqual(choices['cache_png_compression'], ['Fast', 'Balanced', 'Smaller file'])
+        fields = dict(cache_save_format=1, cache_png_compression=2)
+        feedback = self.session.handle(dict(action='cache-policy', settings=fields))
+        self.assertTrue(feedback['png_choice'])
+        self.assertFalse(feedback['jpg_slider'])
+        self.assertEqual(feedback['png_level'], 9)
+        fields.update(cache_png_compression_follow_save=True, png_compression=1)
+        feedback = self.session.handle(dict(action='cache-policy', settings=fields))
+        self.assertFalse(feedback['png_choice'])
+        self.assertEqual(feedback['png_level'], 6)
+        fields.update(cache_save_format=2, cache_quality_follow_save=False)
+        with patch('mulimgviewer.src.image_encoding.disk_usage', return_value=SimpleNamespace(free=0)):
+            feedback = self.session.handle(dict(action='cache-policy', settings=fields))
+        self.assertTrue(feedback['jpg_slider'])
+        self.assertEqual(feedback['format_label'], 'JPG (lossy)')
+        self.assertFalse(feedback['applied'])
+
     def test_standalone_start_opens_the_viewer_directly_and_handles_launch_failure(self):
         from unittest.mock import patch
         from urllib.request import ProxyHandler, build_opener
@@ -94,6 +117,50 @@ class BrowserWorkspaceTests(unittest.TestCase):
         send('reloaded', close=True)
         send('reloaded')  # Late polls from the closed document cannot reopen it.
         self.assertTrue(exit_ready.wait(3))
+
+    def test_isolated_tabs_have_independent_sources_configuration_and_index_scopes(self):
+        import json
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from urllib.request import Request, ProxyHandler, build_opener
+        from mulimgviewer.browser.web_view import start
+
+        with patch('webbrowser.open'):
+            server = start(self.session, tab_session_factory=BrowserSession)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = build_opener(ProxyHandler({}))
+        origin = 'http://' + server.address
+
+        def send(tab, route, data=None):
+            headers = {'X-Viewer': '1', 'Origin': origin, 'X-Viewer-Tab': tab,
+                       'Content-Type': 'application/json'}
+            request = Request(origin + route, None if data is None else json.dumps(data).encode(), headers)
+            with client.open(request, timeout=5) as response:
+                return json.load(response) if response.status == 200 else None
+
+        send('first', '/layout')
+        send('first', '/command', {'action': 'open', 'paths': [str(ASSETS / 'images/source_001')]})
+        send('first', '/configuration', {'action': 'draft', 'revision': 1, 'output': {'show_scale': '0.7,0.7'}})
+        self.assertGreater(send('first', '/state')['total'], 0)
+        self.assertEqual(send('second', '/state')['total'], 0)
+        second = server.session_for_tab('second')
+        self.assertNotEqual(self.session.root, second.root)
+        self.assertNotEqual(second.configuration_values()['show_scale'], '0.7,0.7')
+
+        scope = send('first', '/index', {'open_view': True})['scope']
+        with self.assertRaises(HTTPError) as wrong_tab:
+            send('second', '/index', {'scope': scope, 'view': 2})
+        self.assertEqual(wrong_tab.exception.code, 409)
+
+        send('second', '/command', {'action': 'open', 'paths': [str(ASSETS / 'images/source_002')]})
+        self.assertNotEqual(self.session.sources, second.sources)
+        send('first', '/tab-close', {})
+        self.assertTrue(self.session.is_closed)
+        with self.assertRaises(HTTPError) as closed:
+            send('first', '/state')
+        self.assertEqual(closed.exception.code, 410)
+        self.assertGreater(send('second', '/state')['total'], 0)
 
     def test_closed_tab_persists_final_draft_before_ignoring_late_requests(self):
         from contextlib import closing
@@ -232,15 +299,17 @@ class BrowserWorkspaceTests(unittest.TestCase):
 
         try:
             fields = {field['name']: field['value'] for field in request('/settings')}
-            self.assertEqual((fields['choice_input_mode'], fields['video_mode']), (0, False))
+            self.assertEqual((fields['choice_input_mode'], fields['video_mode']), (2, True))
+            self.assertTrue(request('/state')['startup_pending'])
         finally:
             release.set()
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             state = request('/state')
-            if state['revision']:
+            if state['revision'] and not state['startup_pending']:
                 break
             time.sleep(.02)
+        self.assertEqual(state['startup_controls'], {'choice_input_mode': 0, 'video_mode': False})
         self.assertEqual(state['mode'], 'Image')
         self.assertTrue(state['revision'])
         self.assertEqual(state['input_revision'], 1)
@@ -248,7 +317,55 @@ class BrowserWorkspaceTests(unittest.TestCase):
         request('/command', {'action': 'seek', 'page': 2})
         self.assertEqual(request('/state')['input_revision'], 1)
         request('/command', {'action': 'open', 'paths': [str(folder)], 'settings': {}})
-        self.assertEqual(request('/state')['input_revision'], 2)
+        replaced = request('/state')
+        self.assertEqual(replaced['input_revision'], 2)
+        self.assertNotIn('startup_controls', replaced)
+
+    def test_failed_startup_leaves_the_saved_input_controls(self):
+        import json
+        from threading import Event
+        from time import monotonic, sleep
+        from unittest.mock import patch
+        from urllib.request import Request, ProxyHandler, build_opener
+        from mulimgviewer.browser.web_view import start
+
+        release = Event()
+        self.addCleanup(release.set)
+        prepare = self.session._prepare_input
+
+        def delayed_input(*args, **kwargs):
+            if not release.wait(5):
+                raise TimeoutError('Startup controls were not read')
+            return prepare(*args, **kwargs)
+
+        self.session.options.update(choice_input_mode=2, video_mode=True)
+        with patch('webbrowser.open'), patch.object(self.session, '_prepare_input', delayed_input):
+            server = start(self.session, input_path=self.session.root / 'missing')
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = build_opener(ProxyHandler({}))
+        origin = 'http://' + server.address
+
+        def read(path):
+            with client.open(Request(origin + path, headers={'X-Viewer': '1'}), timeout=5) as reply:
+                return json.load(reply)
+
+        try:
+            self.assertTrue(read('/state')['startup_pending'])
+            fields = {field['name']: field['value'] for field in read('/settings')}
+            self.assertEqual((fields['choice_input_mode'], fields['video_mode']), (2, True))
+        finally:
+            release.set()
+        deadline = monotonic() + 5
+        state = read('/state')
+        while state['startup_pending'] and monotonic() < deadline:
+            sleep(.02)
+            state = read('/state')
+        self.assertFalse(state['startup_pending'])
+        self.assertNotIn('startup_controls', state)
+        self.assertEqual(self.session.input_feedback[0], 'Input error')
+        fields = {field['name']: field['value'] for field in read('/settings')}
+        self.assertEqual((fields['choice_input_mode'], fields['video_mode']), (2, True))
 
     def test_transparent_canvas_pixel_does_not_round_rgb_channels(self):
         import json
@@ -284,6 +401,33 @@ class BrowserWorkspaceTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as invalid:
             pixel(f'/pixel/{revision}/-1/10')
         self.assertEqual(invalid.exception.code, 400)
+
+    def test_opaque_canvas_pixel_reads_the_published_jpeg_without_eager_decode(self):
+        import json
+        from unittest.mock import patch
+        from urllib.request import Request, ProxyHandler, build_opener
+        from mulimgviewer.browser.web_view import start
+
+        source = self.session.root / 'opaque'
+        source.mkdir()
+        with Image.new('RGB', (64, 48), (20, 96, 196)) as image:
+            image.save(source / '01.png')
+        settings = self.session.configure({'cache_save_format': 0, 'title_show': False, 'row_col': '1,1',
+                                           'show_scale': '1,1', 'gap': '0,0,0,0,0,0,0,0,0,0'})
+        self.session.load([str(source)], settings)
+        self.assertIsNone(self.session._canvas_tiles.image)
+        with Image.open(self.session.frame) as published:
+            self.assertEqual(published.mode, 'RGB')
+            expected = [*published.getpixel((10, 10)), 255]
+
+        with patch('webbrowser.open'):
+            server = start(self.session)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = build_opener(ProxyHandler({}))
+        url = f'http://{server.address}/pixel/{self.session.revision}/10/10'
+        with client.open(Request(url, headers={'X-Viewer': '1'}), timeout=3) as response:
+            self.assertEqual(json.load(response), expected)
 
     def test_large_browser_canvas_serves_exact_edge_tiles_and_retires_old_pages(self):
         from io import BytesIO
@@ -686,6 +830,8 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         layout = session.form_layout()
         self.assertEqual([menu['label'] for menu in layout['menus']], ['File', 'Edit', 'Help'])
         self.assertEqual(len(layout['panes']), 9)
+        from mulimgviewer.src.config_values import FIT_WINDOW_MINIMUM
+        self.assertEqual(layout['fit_window_minimum'], FIT_WINDOW_MINIMUM)
         self.assertEqual(layout['viewport_steps'], {'normal': 5, 'accelerated': 25})
         shortcuts = layout['menu_shortcuts']
         self.assertEqual(shortcuts['menu_open_manual'], {'modifiers': ('CTRL',), 'key': 'M'})
@@ -714,7 +860,8 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
 
         about = self.session.form_layout()['about']
         self.assertEqual(dict(about['details'])['Version'], __version__)
-        self.assertEqual([link['label'] for link in about['links']], ['GitHub', 'License', 'Releases'])
+        self.assertEqual([link['label'] for link in about['links']],
+                         ['GitHub', 'License', 'Releases', 'Documentation'])
         self.session.config_path = self.session.root / 'settings.json'
         changed = self.session.translations('zh_CN')
         self.assertEqual(list(changed['languages']), list(LANGUAGE_INFO))
@@ -723,7 +870,10 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         locales = Path(localization.__file__).with_name('locales')
         self.assertEqual({path.stem for path in locales.glob('*.json')}, set(LANGUAGE_INFO) - {'en'})
         for code in set(LANGUAGE_INFO) - {'en'}:
-            self.assertIn('Video mode', self.session.translations(code)['messages'])
+            translations = self.session.translations(code)
+            self.assertIn('Video mode', translations['messages'])
+            self.assertIn('Documentation', translations['messages'])
+            self.assertEqual(translations['manual'], LANGUAGE_INFO[code][1])
         self.session.translations('zh_CN')
         restored = BrowserSession(self.session.config_path)
         self.addCleanup(restored.close)
@@ -739,6 +889,38 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         self.assertEqual(changed['edit_menu']['menu_left']['shortcut'], 'Alt+Left')
         restored = session.preferences(changed['defaults'])
         self.assertEqual(restored['edit_menu']['menu_left']['shortcut'], 'Left')
+
+    def test_picker_remembers_confirmed_folders_separately_and_sorts_before_paging(self):
+        import os
+
+        session = self.session
+        folder = session.root / 'selected'
+        folder.mkdir()
+        (folder / 'subdirectory').mkdir()
+        for number in range(205):
+            item = folder / f'{number:03}.mp4'
+            item.touch()
+            os.utime(item, (1700001000 - number, 1700001000 - number))
+
+        picker = {'purpose': 'open', 'mode': 0, 'video': True}
+        session.handle({'action': 'remember-picker-directory', 'path': str(folder / '000.mp4'), **picker})
+        first = session.files({'picker': picker, 'kind': 'video', 'sort': 'modified-asc'})
+        self.assertEqual(first['path'], str(folder))
+        self.assertEqual([entry['name'] for entry in first['entries'][:2]], ['subdirectory', '204.mp4'])
+        second = session.files({'path': first['path'], 'kind': 'video', 'sort': 'modified-asc', 'offset': 200})
+        self.assertEqual([entry['name'] for entry in second['entries']],
+                         [f'{i:03}.mp4' for i in range(5, -1, -1)])
+        remaining = session.files({'path': first['path'], 'kind': 'video', 'sort': 'modified-asc',
+                                   'offset': 200, 'remaining': True})
+        self.assertEqual(remaining, second)
+        (folder / 'filter-out.txt').touch()
+        selection = session.files({'path': first['path'], 'kind': 'video', 'sort': 'modified-asc',
+                                   'select_files': True})
+        self.assertEqual(selection['paths'], [str(folder / f'{i:03}.mp4') for i in range(204, -1, -1)])
+        names = session.files({'picker': picker, 'kind': 'video', 'sort': 'name-desc'})
+        self.assertEqual(names['entries'][1]['name'], '204.mp4')
+        other_mode = session.files({'picker': {**picker, 'mode': 1}, 'kind': 'folder'})
+        self.assertEqual(other_mode['path'], str(Path.home().resolve()))
 
     def test_picker_resolves_typed_files_and_filters_before_paging(self):
         base = self.session.root / 'data with spaces'
@@ -762,6 +944,68 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
                          dict(path=str(base / 'child'), directory=True))
         with self.assertRaises(FileNotFoundError):
             self.session.files(dict(path='missing', base=str(base), resolve_only=True))
+
+    def test_export_picker_filters_and_resolves_full_save_paths(self):
+        folder = self.session.root / 'export-picker'
+        folder.mkdir()
+        child = folder / 'child'
+        child.mkdir()
+        for name in ('settings.JSON', 'index.XLSX', 'other.txt'):
+            (folder / name).touch()
+        for kind, name in (('config', 'settings.JSON'), ('workbook', 'index.XLSX')):
+            with self.subTest(kind=kind):
+                result = self.session.files({'path': str(folder), 'kind': kind})
+                self.assertEqual([entry['name'] for entry in result['entries']], ['child', name])
+        target = child / 'new.xlsx'
+        expected = {'directory': str(child), 'name': target.name}
+        self.assertEqual(self.session.files({'path': str(target), 'save_target': True}), expected)
+        self.assertEqual(self.session.files({'path': str(folder), 'name': str(target), 'save_target': True}), expected)
+        self.assertEqual(self.session.files({'path': str(folder), 'name': 'child/new.xlsx', 'save_target': True}),
+                         expected)
+        self.assertFalse(target.exists())
+
+    def test_export_picker_treats_an_existing_folder_name_as_navigation(self):
+        import os
+
+        folder = self.session.root / 'export-picker'
+        folder.mkdir()
+        child = folder / 'child'
+        child.mkdir()
+        for name in (child.name, str(child), child.name + os.sep, '.'):
+            with self.subTest(name=name):
+                directory = folder if name == '.' else child
+                self.assertEqual(self.session.files({'path': str(folder), 'name': name, 'save_target': True}),
+                                 {'directory': str(directory), 'name': '', 'navigate': True})
+        for fields in ({'path': str(folder), 'name': 'missing' + os.sep},
+                       {'path': str(folder / 'missing') + os.sep}):
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, 'Choose a folder'):
+                self.session.files({**fields, 'save_target': True})
+
+    def test_named_exports_add_only_missing_extensions(self):
+        from mulimgviewer.src.config_values import configuration_export_path
+        from mulimgviewer.src.index_model import index_export_path
+
+        directory = self.session.root
+        for resolve, suffix in ((configuration_export_path, '.json'), (index_export_path, '.xlsx')):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(resolve(directory, 'result'), directory / ('result' + suffix))
+                self.assertEqual(resolve(directory, 'result' + suffix.upper()), directory / ('result' + suffix.upper()))
+                for invalid in ('', '.', '..', 'result.', 'result.txt'):
+                    with self.assertRaises(ValueError):
+                        resolve(directory, invalid)
+
+    def test_export_picker_creates_only_a_new_child_folder(self):
+        folder = self.session.root / 'export-picker'
+        folder.mkdir()
+        result = self.session.files({'path': str(folder), 'create_folder': 'new folder'})
+        child = folder / 'new folder'
+        self.assertEqual(result, {'path': str(child)})
+        self.assertTrue(child.is_dir())
+        with self.assertRaisesRegex(ValueError, 'Folder already exists'):
+            self.session.files({'path': str(folder), 'create_folder': child.name})
+        for name in ('', ' ', '.', '..', '../outside', 'nested/child'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Invalid folder name'):
+                self.session.files({'path': str(folder), 'create_folder': name})
 
     def test_directory_pages_use_one_global_sort(self):
         import os
@@ -878,7 +1122,10 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         session._input_replacing.set()
         try:
             press = dict(action='canvas-press', points=[0, 0], revision=session.revision)
-            self.assertEqual(session.handle(press), session.press_canvas(0, 0, revision=session.revision))
+            with self.assertRaisesRegex(ValueError, 'Wait for the requested page'):
+                session.handle(press)
+            with self.assertRaisesRegex(ValueError, 'Wait for the requested page'):
+                session.press_canvas(0, 0, revision=session.revision)
             self.assertEqual(session.handle({'action': 'seek', 'page': 2}), {'page': 1})
         finally:
             session._input_replacing.clear()
@@ -1113,6 +1360,37 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
             session.handle(dict(action='save', directory=str(destination), output=1,
                                 selection_only=True, selection=[revision,0]))
 
+    def test_playback_save_preserves_the_clicked_frame_after_publication_advances(self):
+        from unittest.mock import patch
+
+        session = self.session
+        source = ASSETS / 'images/source_001'
+        session.load([str(source)], session.configure({'row_col': '1,1'}))
+        revision = session.revision
+        expected_files = list(session.manager.flist)
+        self.assertGreater(session.manager.max_action_num, 1)
+        session.seek(2)
+        self.assertGreater(session.revision, revision)
+        session.playing = True
+        session.waiting_for_page = True
+
+        output = session.root / 'saved'
+        output.mkdir()
+        jobs = []
+
+        def save(job):
+            jobs.append(job)
+            return 'Save: success'
+
+        with patch('mulimgviewer.src.export_controller.write_snapshot', side_effect=save):
+            decision = session.press_export_button({}, str(output), 0, presented_revision=revision)
+            self.assertEqual(decision['decision'], 'start')
+            session.save_future.result(timeout=5)
+        self.assertEqual(jobs[0].painted, 0)
+        self.assertEqual(jobs[0].manager.action_count, 0)
+        self.assertEqual(jobs[0].manager.flist, expected_files)
+        self.assertEqual(session.presented_batch, 1)
+
     def test_save_button_freezes_page_and_settings_before_folder_selection(self):
         from unittest.mock import patch
 
@@ -1161,8 +1439,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
                             settings={'row_col': '1,1', 'show_custom_func': True}))
         applied = session.options['gap']
         session.configuration({'action': 'draft', 'output': {'gap': '0,0,0,0,0,0,0,0,0,0'}})
-        session.handle({'action': 'staged-view-setting', 'group': 'algorithms'})
-        self.assertIn('Refresh to apply', session.status_fields()[2][0])
+        self.assertEqual(session.status_fields()[2][0], 'Settings changed; refresh to apply')
         revision = session.revision
         with patch('mulimgviewer.src.custom_func.main.install_algorithm', return_value='Gaussian Blur'):
             result = session.algorithms({'action': 'add', 'path': 'ignored'})
@@ -1171,7 +1448,22 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         self.assertEqual(session.options['gap'], applied)
         self.assertEqual(session._configuration_draft['gap'], '0,0,0,0,0,0,0,0,0,0')
         session.handle({'action': 'refresh', 'settings': {'gap': '0,0,0,0,0,0,0,0,0,0'}})
-        self.assertNotIn('Refresh to apply', session.status_fields()[2][0])
+        self.assertNotEqual(session.status_fields()[2][0], 'Settings changed; refresh to apply')
+
+    def test_only_unapplied_display_edits_prompt_for_refresh(self):
+        session = self.session
+        notice = 'Settings changed; refresh to apply'
+        for field, changed in (('show_scale', '2,2'), ('title_show', False),
+                               ('customfunc_choice', 1), ('foreground_slider', 128),
+                               ('parallel_to_sequential', True), ('Magnifier_format', 2)):
+            with self.subTest(field=field):
+                original = session.options[field]
+                session.configuration({'action': 'draft', 'output': {field: changed}})
+                self.assertEqual(session.status_fields()[2][0], notice)
+                session.configuration({'action': 'draft', 'output': {field: original, 'pdf_compression': 1}})
+                self.assertNotEqual(session.status_fields()[2][0], notice)
+        session.configuration({'action': 'draft', 'output': {'save_quality': 75}})
+        self.assertEqual(session.status_fields()[2][0], notice)
 
     def test_scoped_index_search_can_cancel_without_closing_the_index(self):
         import json
@@ -1256,6 +1548,45 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         with self.assertRaisesRegex(ValueError, 'Invalid index rows'):
             session.index({'probe_rows': [0] * 81})
 
+    def test_http_index_validates_context_without_fetching_rows(self):
+        import json
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from urllib.request import Request, ProxyHandler, build_opener
+        from mulimgviewer.browser.web_view import start
+
+        self.session.load([str(ASSETS / 'images/source_001')], self.session.options)
+        with patch('webbrowser.open'):
+            server = start(self.session)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = build_opener(ProxyHandler({}))
+        origin = 'http://' + server.address
+
+        def read(data):
+            headers = {'X-Viewer': '1', 'Origin': origin, 'Content-Type': 'application/json'}
+            with client.open(Request(origin + '/index', json.dumps(data).encode(), headers), timeout=5) as result:
+                return json.load(result) if result.status == 200 else result.status
+
+        scope = read({'open_view': True})['scope']
+        catalog = read({'scope': scope, 'view': 2})
+        self.assertEqual(len(catalog['column_widths']), len(catalog['columns']))
+        validate = {'scope': scope, 'validate_context': True, 'context': catalog['context']}
+        resolve = {'scope': scope, 'view': 2, 'context': catalog['context']}
+        with patch.object(self.session, 'index_entry', side_effect=AssertionError('must not fetch rows')):
+            self.assertEqual(read(validate), 204)
+            for value, row in (
+                (' 2 ', 1), ('9' * 18, catalog['total'] - 1), ('9' * 20, 0), ('-2', 0), ('x', 0),
+            ):
+                with self.subTest(value=value):
+                    self.assertEqual(read({**resolve, 'row_identifier': value}), {'row': row})
+            self.session.load([str(ASSETS / 'images/source_002')], self.session.options)
+            for message in (validate, {**resolve, 'row_identifier': '2'}):
+                with self.assertRaises(HTTPError) as stale:
+                    read(message)
+                self.assertEqual(stale.exception.code, 400)
+                self.assertIn(b'Refresh the index', stale.exception.read())
+
     def test_index_queries_and_jumps_reject_rows_from_a_stale_layout(self):
         session = self.session
         session.handle(dict(action='open', paths=[str(ASSETS/'images')],
@@ -1324,6 +1655,73 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         session.handle(dict(clear, revision=session.revision))
         self.assertFalse(session.boxes)
 
+    def test_canvas_use_during_presentation_reports_retry_without_editing(self):
+        session = self.session
+        session.load([str(ASSETS / 'images/source_001')], session.configure({'row_col': '1,1'}))
+        revision = session.revision
+        args = dict(action='canvas-press', points=[2, 2], revision=revision, tool='rotate')
+        with self.assertRaisesRegex(ValueError, 'Wait for the requested page'):
+            session.handle({**args, 'presentation_pending': True})
+        self.assertEqual(session.revision, revision)
+        with self.assertRaisesRegex(ValueError, 'The page changed'):
+            session.handle({**args, 'revision': revision - 1})
+        context = session.handle({**args, 'tool': 'magnifier', 'context': True, 'revision': revision - 1})
+        self.assertIsNone(context['slot'])
+        self.assertFalse(context['can_create_box'])
+        self.assertEqual(context['boxes'], 0)
+
+    def test_live_playback_settings_and_index_wait_for_input_replacement(self):
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images/source_001')],
+                            settings={'choice_input_mode': 0, 'row_col': '1,1'}))
+        mode = session.options['power_mode']
+        interval = session.playback_controls().manual_interval
+        session._input_replacing.set()
+        try:
+            for operation in (
+                lambda: session.change_power_mode(1 if mode != 1 else 2),
+                lambda: session.set_playback_interval('0.123', edited=True),
+                session.can_open_index,
+                lambda: session.handle({'action': 'power-mode', 'mode': 2}),
+                lambda: session.handle({'action': 'interval', 'interval': '0.123'}),
+                lambda: session.handle({'action': 'index-available'}),
+            ):
+                with self.assertRaisesRegex(ValueError, 'A source selection is already loading'):
+                    operation()
+            self.assertEqual(session.options['power_mode'], mode)
+            self.assertEqual(session.playback_controls().manual_interval, interval)
+        finally:
+            session._input_replacing.clear()
+        self.assertTrue(session.handle({'action': 'index-available'})['available'])
+        self.assertEqual(session.handle({'action': 'interval', 'interval': '0.123'})['manual_interval'], '0.123')
+
+    def test_context_menu_is_unavailable_only_during_input_replacement(self):
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images/source_001')],
+                            settings={'choice_input_mode': 0, 'row_col': '1,1'}))
+        revision = session.revision
+        args = dict(action='canvas-press', points=[0, 0], context=True, revision=revision)
+        session._input_replacing.set()
+        try:
+            self.assertIsNone(session.press_canvas(0, 0, context=True))
+            self.assertIsNone(session.handle(args))
+            self.assertEqual(session.handle({'action': 'canvas-menu-available'}), {'available': False})
+        finally:
+            session._input_replacing.clear()
+        self.assertEqual(session.handle({'action': 'canvas-menu-available'}), {'available': True})
+        self.assertEqual(session.handle(args)['revision'], revision)
+
+    def test_box_commands_ignore_an_empty_canvas(self):
+        session = self.session
+        self.assertFalse(session.has_source)
+        previous_status = session.status_fields()
+        self.assertEqual(session.handle({'action': 'delete-box', 'select_box': True}), {})
+        self.assertEqual(session.handle({'action': 'clear', 'gesture': 'double-click', 'revision': 0}), {})
+        self.assertIsNone(session.handle({'action': 'nudge-box', 'dx': 1, 'dy': 0}))
+        self.assertEqual(session.status_fields(), previous_status)
+        self.assertEqual(session.boxes, [])
+        self.assertIsNone(session.frame)
+
     def test_context_menu_can_open_without_a_source(self):
         session = self.session
         self.assertFalse(session.has_source)
@@ -1337,19 +1735,29 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
     def test_index_locate_respects_the_canvas_revision_supplied_by_the_browser(self):
         session = self.session
         session.handle(dict(action='open', paths=[str(ASSETS / 'images/source_001')],
-                            settings={'choice_input_mode': 0, 'row_col': '1,1'}))
+                            settings={'choice_input_mode': 0, 'row_col': '1,2'}))
+        session.jump_to_index_item(0, 1)
         previous = session.revision
+        expected = session.index_location()
+        self.assertEqual(expected['rank'], 1)
         session.handle({'action': 'next'})
         self.assertGreater(session.revision, previous)
         current = session.index(dict(view=2, locate=True))
         self.assertGreater(current['offset'], 0)
-        stale = session.index(dict(view=2, locate=True, presented_revision=previous))
-        self.assertFalse(stale['located'])
-        self.assertEqual(stale['offset'], 0)
-        self.assertEqual(stale['context'], current['context'])
+        previous_page = session.index(dict(view=2, locate=True, presented_revision=previous))
+        self.assertTrue(previous_page['located'])
+        self.assertEqual(previous_page['offset'], expected['row'])
+        self.assertLess(previous_page['offset'], current['offset'])
+        self.assertEqual(previous_page['context'], current['context'])
         presented = session.index(dict(view=2, locate=True, presented_revision=session.revision))
         self.assertTrue(presented['located'])
         self.assertEqual(presented['offset'], current['offset'])
+        unknown = session.index(dict(view=2, locate=True, presented_revision=0))
+        self.assertFalse(unknown['located'])
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images/source_001')],
+                            settings={'choice_input_mode': 0, 'row_col': '1,2'}))
+        replaced = session.index(dict(view=2, locate=True, presented_revision=previous))
+        self.assertFalse(replaced['located'])
 
     def test_source_index_jump_selects_the_matching_parallel_source(self):
         session = self.session
@@ -1474,6 +1882,19 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         status = session.status_fields()
         self.assertEqual(status[0][0], 'Video | Cancelled')
         self.assertIn('Input selection cancelled', status[2][0])
+
+    def test_stale_manual_source_cancel_preserves_a_newer_input(self):
+        session = self.session
+        first = ASSETS / 'images/source_001'
+        second = ASSETS / 'images/source_002'
+        session.handle({'action': 'open', 'paths': [str(first)]})
+        editor = session.handle({'action': 'manual-sources', 'video': False})
+        session.handle({'action': 'open', 'paths': [str(second)]})
+        status = session.status_fields()
+        session.handle({'action': 'cancel-input', 'mode': 2, 'video': False,
+                        'input_revision': editor['input_revision']})
+        self.assertEqual(session.sources, [str(second)])
+        self.assertEqual(session.status_fields(), status)
 
     def test_pause_and_save_controls_are_safe_before_a_source_is_opened(self):
         for action in ('pause', 'cancel-save', 'resume-save'):
@@ -1900,6 +2321,131 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
             self.assertTrue(waiting.wait(2))
             session.resource_monitor.notify()
             self.assertGreater(update.result(timeout=3)['sequence'], changed['sequence'])
+
+    def test_http_accepts_large_manual_source_lists(self):
+        import json
+        from concurrent.futures import Future
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from urllib.request import ProxyHandler, Request, build_opener
+        from mulimgviewer.browser.web_view import start
+
+        session = self.session
+        with patch('webbrowser.open'):
+            server = start(session)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        origin = 'http://' + server.address
+        headers = {'Origin': origin, 'X-Viewer': '1', 'Content-Type': 'application/json'}
+        urlopen = build_opener(ProxyHandler({})).open
+        paths = [f'C:/media/source_{i:04d}/' + 'example_' * 10 + '.mp4' for i in range(700)]
+        payload = json.dumps({'action': 'open', 'manual_text': '\n'.join(paths)}).encode()
+        self.assertGreater(len(payload), 64 * 1024)
+        loaded = Future()
+        loaded.set_result(None)
+        with patch.object(session, 'submit_load', return_value=loaded) as submit:
+            with urlopen(Request(origin + '/command', payload, headers), timeout=5) as response:
+                self.assertEqual(response.status, 204)
+            received = submit.call_args.kwargs['manual_text']
+            self.assertEqual(session.parse_parallel_paths(received), paths)
+            oversized_draft = json.dumps({'action': 'draft', 'value': 'x' * 65536}).encode()
+            with self.assertRaises(HTTPError) as rejected:
+                urlopen(Request(origin + '/configuration', oversized_draft, headers), timeout=5)
+            self.assertEqual(rejected.exception.code, 413)
+
+    def test_http_streams_source_text_larger_than_the_command_limit(self):
+        import json
+        from concurrent.futures import Future
+        from unittest.mock import patch
+        from urllib.request import ProxyHandler, Request, build_opener
+        from mulimgviewer.browser.web_view import start
+
+        with patch('webbrowser.open'):
+            server = start(self.session)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        origin = 'http://' + server.address
+        headers = {'Origin': origin, 'X-Viewer': '1', 'Content-Type': 'text/plain; charset=utf-8'}
+        metadata = json.dumps({'settings': {'choice_input_mode': 2}, 'input_feedback': True})
+        text = ('C:/media/' + '\u56fe' * 110 + '\r\n') * 26000
+        payload = (metadata + '\n' + text).encode()
+        self.assertGreater(len(payload), 8 * 1024 * 1024)
+        complete = Future()
+        complete.set_result({'video_mode': False})
+        urlopen = build_opener(ProxyHandler({})).open
+        with patch.object(self.session, 'submit_load', return_value=complete) as submit:
+            with urlopen(Request(origin + '/open-sources', payload, headers), timeout=12) as response:
+                self.assertEqual(json.load(response), {'video_mode': False})
+            self.assertEqual(submit.call_args.kwargs['manual_text'], text)
+            self.assertTrue(submit.call_args.kwargs['include_playback'])
+
+    def test_standalone_window_uses_profile_geometry_without_overwriting_desktop(self):
+        import json
+        from unittest.mock import Mock, patch
+        from mulimgviewer.src.config_values import SessionProfile
+        from mulimgviewer.browser.web_view import start
+
+        profile = SessionProfile(self.session.root / 'window.json')
+        profile.update_window_state({'x': 20, 'y': 25, 'w': 800, 'h': 600})
+        session = BrowserSession(session_profile=profile)
+        self.addCleanup(session.close)
+        bounds = {'x': -500, 'y': 45, 'w': 1050, 'h': 680}
+        session.configuration({'action': 'browser-window', 'revision': 3, 'bounds': bounds})
+        session.configuration({'action': 'browser-window', 'revision': 2, 'bounds': {**bounds, 'w': 300}})
+        self.assertEqual(profile.read()['window_state']['w'], 800)
+        self.assertEqual(session.browser_window_state(), (bounds, False))
+        session.configuration({'action': 'browser-window', 'revision': 4, 'bounds': None, 'maximized': True})
+        session.configuration({'action': 'browser-window', 'revision': 3, 'bounds': bounds})
+        self.assertEqual(session.browser_window_state(), (bounds, True))
+        process = Mock()
+        process.poll.return_value = 0
+        with patch('mulimgviewer.browser.web_view._standalone_browser', return_value='chromium'), \
+                patch('mulimgviewer.browser.web_view.subprocess.Popen', return_value=process) as launch:
+            server = start(session, standalone=True)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        arguments = launch.call_args.args[0]
+        self.assertIn('--start-maximized', arguments)
+        self.assertFalse(any(arg.startswith(('--window-size=', '--window-position=')) for arg in arguments))
+        preferences = Path(server.browser_profile.name) / 'Default' / 'Preferences'
+        placement = json.loads(preferences.read_text(encoding='utf-8'))['browser']['app_window_placement']
+        self.assertEqual(placement['127.0.0.1_/window'],
+                         dict(left=-500, top=45, right=550, bottom=725, maximized=True))
+        restored = {**bounds, 'x': 50}
+        session.configuration({'action': 'browser-window', 'revision': 5, 'bounds': restored, 'maximized': False})
+        self.assertEqual(session.browser_window_state(), (restored, False))
+
+    def test_http_browser_pages_load_all_frontend_assets(self):
+        import re
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from urllib.request import ProxyHandler, Request, build_opener
+        from mulimgviewer.browser.web_view import start
+
+        with patch('webbrowser.open'):
+            server = start(self.session)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        origin = 'http://' + server.address
+        urlopen = build_opener(ProxyHandler({})).open
+        for route in ('/', '/window'):
+            with urlopen(origin + route) as response:
+                page = response.read()
+            assets = re.findall(rb'(?:src|href)="(/assets/[^"]+)"', page)
+            self.assertIn(b'/assets/viewer.css', assets)
+            self.assertEqual(assets[-1], b'/assets/app.js')
+            for asset in assets:
+                path = asset.decode('ascii')
+                with urlopen(origin + path) as response:
+                    media_type = 'text/css' if path.endswith('.css') else 'text/javascript'
+                    self.assertEqual(response.headers.get_content_type(), media_type)
+                    self.assertTrue(response.read())
+        with self.assertRaises(HTTPError) as failure:
+            urlopen(origin + '/assets/../form.json')
+        self.assertEqual(failure.exception.code, 404)
+        with self.assertRaises(HTTPError) as failure:
+            urlopen(Request(origin + '/assets/app.js', headers={'Host': 'other.invalid'}))
+        self.assertEqual(failure.exception.code, 403)
 
     def test_http_browser_transport_and_view_index(self):
         from unittest.mock import patch

@@ -33,7 +33,7 @@ from .custom_func.contract import (
     specification,
 )
 from .custom_pipeline import CustomPipeline, current_only
-from .image_encoding import cache_quality, manager_cache_format
+from .image_encoding import cache_png_level, cache_quality, manager_cache_format
 from .viewer_backend import ViewerBackend
 from .playback_policy import PlaybackPacer, available_memory_bytes
 from .render_layout import gap_pair
@@ -49,7 +49,7 @@ def mosaic_request_key(manager,index,inputs,points,batch):
     for path in inputs:
         info = os.stat(path)
         signature.append((str(path), info.st_size, info.st_mtime_ns))
-    key='mosaic:'+hashlib.sha256(repr((params,cache_quality(manager),tuple(manager.gap_color),int(getattr(manager,'img_alpha',255)),signature,points,batch,
+    key='mosaic:'+hashlib.sha256(repr((params,cache_quality(manager),cache_png_level(manager),tuple(manager.gap_color),int(getattr(manager,'img_alpha',255)),signature,points,batch,
         getattr(manager,'exif_cache_key',None))).encode('utf-8')).hexdigest()
     algorithm='original' if index is None else specification(manager._custom_algorithm_registry,index).get(
         'cache_name',manager._custom_algorithm_registry[index][0])
@@ -208,7 +208,7 @@ class MosaicPlan:
                 self.cache.request_prune()
                 entry['directory'].mkdir(parents=True)
                 path=entry['directory']/page_name(self.batch,cache_image_extension(self.manager))
-                with open(path,'wb') as stream:save_cache_image(manager.img,stream,cache_image_extension(self.manager),checkpoint=checkpoint,jpeg_quality=cache_quality(self.manager))
+                with open(path,'wb') as stream:save_cache_image(manager.img,stream,cache_image_extension(self.manager),checkpoint=checkpoint,jpeg_quality=cache_quality(self.manager),png_level=cache_png_level(self.manager))
                 info=path.with_suffix('.json')
                 info.write_text(json.dumps(dict(algorithm=algorithm,page=self.batch+1,
                     inputs=list(self.paths)),ensure_ascii=False,indent=2),encoding='utf-8')
@@ -595,7 +595,7 @@ class ImagePipeline:
                 with plan.composed(results) as (image,state):
                     self.directory.mkdir(parents=True,exist_ok=True)
                     temporary=self.directory/f'__image_{generation}_{batch}_{time.time_ns()}.tmp'
-                    try:save_cache_image(image,temporary,cache_image_extension(manager),jpeg_quality=cache_quality(manager))
+                    try:save_cache_image(image,temporary,cache_image_extension(manager),jpeg_quality=cache_quality(manager),png_level=cache_png_level(manager))
                     except BaseException:
                         temporary.unlink(missing_ok=True);raise
                     inputs=state.get('img_resolution_origin',image.size)
@@ -633,7 +633,7 @@ class ImagePipeline:
         self.directory.mkdir(parents=True, exist_ok=True)
         temporary = self.directory / f'__image_{generation}_{batch}_{time.time_ns()}.tmp'
         try:
-            save_cache_image(image,temporary,cache_image_extension(manager),jpeg_quality=cache_quality(manager))
+            save_cache_image(image,temporary,cache_image_extension(manager),jpeg_quality=cache_quality(manager),png_level=cache_png_level(manager))
         except BaseException:
             temporary.unlink(missing_ok=True)
             raise

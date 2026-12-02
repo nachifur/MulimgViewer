@@ -339,6 +339,25 @@ class ConfigurationTests(unittest.TestCase):
         message.assert_called_once()
         self.assertFalse(missing.exists())
 
+    def test_configuration_export_rejects_non_json_paths_in_both_clients(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+
+        frame = self.frame()
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+        path = self.directory.parent / 'preferences.txt'
+        with patch('wx.FileDialog') as dialog_type, patch('wx.MessageBox') as message:
+            dialog = dialog_type.return_value.__enter__.return_value
+            dialog.ShowModal.side_effect = [wx.ID_OK, wx.ID_CANCEL]
+            dialog.GetPath.return_value = str(path)
+            frame.export_configuration(None)
+        with self.assertRaisesRegex(ValueError, 'JSON'):
+            browser.configuration(dict(action='export-file', directory=str(path.parent), name=path.name,
+                                       output=frame._settings_values(), settings_sections=browser.sections))
+        self.assertTrue(frame.session.has_status_error('JSON (*.json)'))
+        message.assert_called_once()
+        self.assertFalse(path.exists())
+
     def test_export_picker_only_replaces_a_file_after_confirmation(self):
         frame = self.frame()
         existing = self.directory.parent / 'existing.json'
@@ -348,7 +367,7 @@ class ConfigurationTests(unittest.TestCase):
                 patch('mulimgviewer.desktop.configuration.confirm_file_replacement', return_value=False) as confirm:
             dialog = dialog_type.return_value.__enter__.return_value
             dialog.ShowModal.return_value = wx.ID_OK
-            dialog.GetPath.side_effect = [str(existing), str(other)]
+            dialog.GetPath.side_effect = [str(existing.with_suffix('')), str(other.with_suffix(''))]
             frame.export_configuration(None)
         confirm.assert_called_once_with(frame, str(existing))
         self.assertEqual(existing.read_bytes(), b'keep original')
@@ -424,7 +443,7 @@ class ConfigurationTests(unittest.TestCase):
         target.mkdir()
         dialog = Mock()
         dialog.ShowModal.return_value = wx.ID_CANCEL
-        for value, expected in ((str(target), str(target)), (str(target / 'removed'), '')):
+        for value, expected in ((str(target), str(target)), (str(target / 'removed'), str(Path.home()))):
             frame._set_output_directory(value)
             with patch.object(wx, 'DirDialog', return_value=dialog) as picker:
                 self.assertIsNone(frame._choose_output_directory())
@@ -443,6 +462,29 @@ class ConfigurationTests(unittest.TestCase):
         for session in (native.session, web):
             options = session.configure({})
             self.assertEqual({name: options[name] for name in saved}, saved)
+
+    def test_exif_options_use_native_checkbox_labels_and_save(self):
+        from mulimgviewer.desktop.localization import tr
+
+        frame = self.frame()
+        original = frame.session.exif_configuration()['exif_display']
+        name = next(iter(original))
+
+        def select_exif(dialog):
+            notebook = next(child for child in dialog.GetChildren() if isinstance(child, wx.Notebook))
+            page = notebook.GetPage(1)
+            checkboxes = {child.GetLabel(): child for child in page.GetChildren() if isinstance(child, wx.CheckBox)}
+            self.assertEqual(set(checkboxes), {tr(field) for field in original})
+            checkbox = checkboxes[tr(name)]
+            self.assertEqual(checkbox.GetValue(), original[name])
+            checkbox.SetValue(not original[name])
+            return wx.ID_OK
+
+        with patch.object(wx.Dialog, 'ShowModal', select_exif):
+            frame.show_preferences(None)
+
+        self.assertEqual(frame.session.exif_configuration()['exif_display'],
+                         {**original, name: not original[name]})
 
     def test_preference_save_failure_rolls_back_in_both_clients(self):
         from mulimgviewer.browser.browser_controls import BrowserSession
@@ -533,7 +575,7 @@ class ConfigurationTests(unittest.TestCase):
         title = 'This & that'
         frame.rename_edit_txt.SetValue(title)
         frame.session.boxes.append([0, 0, 12, 12])
-        pointer = dict(grid=0, slot=0, revision=1, selection_revision=1,
+        pointer = dict(grid=0, slot=0, revision=1, selection_revision=1, boxes=1,
                        selected_box=0, can_create_box=True, can_edit_box=True)
         event = Mock()
         event.GetPosition.return_value = (4, 5)
@@ -679,7 +721,7 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_auto_cache_format_round_trips_without_changing_legacy_choices(self):
         frame=self.frame()
-        self.assertEqual(list(frame.cache_save_format.GetItems()),['jpg','png','auto'])
+        self.assertEqual(list(frame.cache_save_format.GetItems()),['JPG (lossy)','PNG (lossless)','Auto'])
         for value in (0,1,2):
             frame.cache_save_format.SetSelection(value)
             frame.save_configuration(None)
@@ -1024,6 +1066,9 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(frame.session.configuration_values()['row_col'], '8,9')
         self.assertEqual(frame.session.options['row_col'], applied)
         self.assertEqual(self.read(), manual)
+        self.assertEqual(frame.main_status_bar.GetStatusText(2), 'Settings changed; refresh to apply')
+        frame.refresh(None)
+        self.assertNotEqual(frame.main_status_bar.GetStatusText(2), 'Settings changed; refresh to apply')
 
     def test_exit_without_manual_save_restores_latest_parameters(self):
         frame = self.frame()

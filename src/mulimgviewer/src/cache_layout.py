@@ -63,7 +63,7 @@ def cache_image_extension(manager):
     return 'png' if manager_cache_format(manager)==1 else 'jpeg'
 
 
-def save_cache_image(image,path,extension,checkpoint=None,jpeg_quality=100,**png_options):
+def save_cache_image(image,path,extension,checkpoint=None,jpeg_quality=100,png_level=1):
     """Encode with the captured cache policy; JPEG has no alpha channel."""
     if not isinstance(image,Image.Image):
         # CachedCanvas already has this policy's encoding; keep the link fast path.
@@ -81,7 +81,8 @@ def save_cache_image(image,path,extension,checkpoint=None,jpeg_quality=100,**png
     # The encoder reads the same mapping. Paging of temporary canvas pixels
     # is managed by the OS and needs no synchronous writeback before encoding.
     if extension=='png':
-        image.save(path,format='PNG',compress_level=1,**png_options)
+        from .image_encoding import cache_png_options
+        image.save(path, format='PNG', **cache_png_options(png_level))
         return
     converted=None
     try:

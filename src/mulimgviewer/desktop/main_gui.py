@@ -286,10 +286,10 @@ class MulimgViewerGui ( wx.Frame ):
 
 		performance_fields.Add( self.cache_format_label, 0, wx.ALIGN_CENTER_VERTICAL, 0 )
 
-		cache_save_formatChoices = [ u"jpg", u"png", u"auto" ]
+		cache_save_formatChoices = [ u"JPG (lossy)", u"PNG (lossless)", u"Auto" ]
 		self.cache_save_format = wx.Choice( self.performance_settings_pane_content, wx.ID_ANY, wx.DefaultPosition, wx.Size( -1,-1 ), cache_save_formatChoices, 0 )
 		self.cache_save_format.SetSelection( 2 )
-		self.cache_save_format.SetToolTip( u"Cache format for all stages. auto: png for png/pdf export with both output scales >= 1; jpg otherwise. Refresh applies changes." )
+		self.cache_save_format.SetToolTip( u"Choose the cache encoding. Auto estimates space on the cache drive." )
 		self.cache_save_format.SetMinSize( wx.Size( 64,-1 ) )
 
 		performance_fields.Add( self.cache_save_format, 0, wx.EXPAND, 0 )
@@ -297,21 +297,18 @@ class MulimgViewerGui ( wx.Frame ):
 
 		performance_settings_pane_sizer.Add( performance_fields, 0, wx.EXPAND|wx.ALL, 3 )
 
+		self.cache_format_result = wx.StaticText( self.performance_settings_pane_content, wx.ID_ANY, wx.EmptyString, wx.DefaultPosition, wx.Size( -1,-1 ), 0 )
+		self.cache_format_result.Wrap( -1 )
+
+		performance_settings_pane_sizer.Add( self.cache_format_result, 0, wx.EXPAND|wx.LEFT|wx.RIGHT, 3 )
+
+		cache_quality_fields = wx.BoxSizer( wx.VERTICAL )
+
 		self.cache_quality_follow_save = wx.CheckBox( self.performance_settings_pane_content, wx.ID_ANY, u"Use saved JPG quality", wx.DefaultPosition, wx.DefaultSize, 0 )
 		self.cache_quality_follow_save.SetValue(True)
 		self.cache_quality_follow_save.SetToolTip( u"Use Save Settings JPG quality for caches. Refresh applies changes." )
 
-		performance_settings_pane_sizer.Add( self.cache_quality_follow_save, 0, wx.EXPAND|wx.ALL, 3 )
-
-		cache_quality_fields = wx.FlexGridSizer( 0, 2, 4, 6 )
-		cache_quality_fields.AddGrowableCol( 1 )
-		cache_quality_fields.SetFlexibleDirection( wx.BOTH )
-		cache_quality_fields.SetNonFlexibleGrowMode( wx.FLEX_GROWMODE_SPECIFIED )
-
-		self.cache_jpg_quality_label = wx.StaticText( self.performance_settings_pane_content, wx.ID_ANY, u"Cache JPG quality", wx.DefaultPosition, wx.Size( -1,-1 ), 0 )
-		self.cache_jpg_quality_label.Wrap( -1 )
-
-		cache_quality_fields.Add( self.cache_jpg_quality_label, 0, wx.ALIGN_CENTER_VERTICAL, 0 )
+		cache_quality_fields.Add( self.cache_quality_follow_save, 0, wx.EXPAND, 0 )
 
 		cache_jpg_quality_row = wx.BoxSizer( wx.HORIZONTAL )
 
@@ -333,6 +330,21 @@ class MulimgViewerGui ( wx.Frame ):
 
 
 		performance_settings_pane_sizer.Add( cache_quality_fields, 0, wx.EXPAND|wx.ALL, 3 )
+
+		cache_png_fields = wx.BoxSizer( wx.VERTICAL )
+
+		self.cache_png_compression_follow_save = wx.CheckBox( self.performance_settings_pane_content, wx.ID_ANY, u"Use saved PNG compression", wx.DefaultPosition, wx.DefaultSize, 0 )
+		cache_png_fields.Add( self.cache_png_compression_follow_save, 0, wx.EXPAND, 0 )
+
+		cache_png_compressionChoices = [ u"Fast", u"Balanced", u"Smaller file" ]
+		self.cache_png_compression = wx.Choice( self.performance_settings_pane_content, wx.ID_ANY, wx.DefaultPosition, wx.Size( -1,-1 ), cache_png_compressionChoices, 0 )
+		self.cache_png_compression.SetSelection( 0 )
+		self.cache_png_compression.SetMinSize( wx.Size( 64,-1 ) )
+
+		cache_png_fields.Add( self.cache_png_compression, 0, wx.EXPAND, 0 )
+
+
+		performance_settings_pane_sizer.Add( cache_png_fields, 0, wx.EXPAND|wx.ALL, 3 )
 
 
 		self.performance_settings_pane_content.SetSizer( performance_settings_pane_sizer )

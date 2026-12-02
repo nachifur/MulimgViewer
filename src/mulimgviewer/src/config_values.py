@@ -16,6 +16,7 @@ from .utils import local_file_destination, publish_local_file
 
 
 CONFIGURATION_DRAFT_DELAY_MS = 300
+COMMAND_ERROR_DURATION_MS = 3000
 EDITOR_NAVIGATION_KEYS = ('LEFT', 'RIGHT', 'UP', 'DOWN', 'HOME', 'END',
                           'PAGEUP', 'PAGEDOWN', 'DELETE', 'BACKSPACE')
 
@@ -30,7 +31,27 @@ STAGED_VIEW_CONTROLS = {
     for group, (first, second) in EXCLUSIVE_VIEW_SETTINGS.items()
     for field, other in ((first, second), (second, first))
 }
-STAGED_VIEW_CONTROLS['customfunc_choice'] = {'group': 'algorithms', 'uncheck': None}
+
+# Editor values that can change the canvas when Refresh applies them.
+DISPLAY_SETTINGS = frozenset({
+    'cache_save_format', 'cache_quality_follow_save', 'cache_jpg_quality',
+    'cache_png_compression_follow_save', 'cache_png_compression',
+    'skip_frames', 'parallel_sequential', 'parallel_to_sequential',
+    'choice_normalized_size', 'image_interp', 'auto_layout_check',
+    'show_all_func_layout', 'func_layout_vertical', 'row_col', 'img_vertical',
+    'row_col_one_img', 'one_img_vertical', 'row_col_img_unit', 'img_unit_vertical',
+    'magnifer_row_col', 'magnifer_vertical', 'gap', 'show_original', 'show_magnifer',
+    'title_show', 'one_img', 'onetitle', 'show_scale', 'magnifier_show_scale',
+    'img_resolution', 'magnifer_resolution', 'zoom_match_aspect', 'follow_system_scale',
+    'customfunc_choice', 'show_custom_func', 'show_all_func', 'show_original_panel',
+    'show_box', 'show_box_in_crop', 'line_width', 'box_position', 'Magnifier_format',
+    'checkBox_auto_draw_color',
+    'title_auto', 'title_down_up', 'title_show_parent', 'title_show_name',
+    'title_show_prefix', 'title_show_suffix', 'title_position', 'title_exif',
+    'title_show_rename', 'title_rename_text', 'title_font', 'title_font_size', 'font_color',
+    'colourPicker_gap', 'background_slider', 'foreground_slider',
+})
+PENDING_DISPLAY_SETTINGS = 'Settings changed; refresh to apply'
 
 
 def normalize_staged_view_settings(options, submitted=()):
@@ -211,6 +232,7 @@ def read_config(path):
     return normalize_config(data)
 
 
+FIT_WINDOW_MINIMUM = (1000, 600)
 SIDEBAR_KEYBOARD_STEP_DIP = 16
 SIDEBAR_RESIZE_MODIFIERS = ('ALT', 'SHIFT')
 SIDEBAR_RESIZE_KEYS = ('LEFT', 'RIGHT', 'HOME')

@@ -138,9 +138,9 @@
                 "columns": 2
               },
               {
-                "kind": "checkbox",
-                "name": "cache_quality_follow_save",
-                "label": "Use saved JPG quality",
+                "kind": "label",
+                "name": "cache_format_result",
+                "label": "",
                 "children": []
               },
               {
@@ -149,9 +149,9 @@
                 "label": "",
                 "children": [
                   {
-                    "kind": "label",
-                    "name": "cache_jpg_quality_label",
-                    "label": "Cache JPG quality",
+                    "kind": "checkbox",
+                    "name": "cache_quality_follow_save",
+                    "label": "Use saved JPG quality",
                     "children": []
                   },
                   {
@@ -176,8 +176,26 @@
                     ],
                     "horizontal": true
                   }
-                ],
-                "columns": 2
+                ]
+              },
+              {
+                "kind": "group",
+                "name": "cache_png_fields",
+                "label": "",
+                "children": [
+                  {
+                    "kind": "checkbox",
+                    "name": "cache_png_compression_follow_save",
+                    "label": "Use saved PNG compression",
+                    "children": []
+                  },
+                  {
+                    "kind": "choice",
+                    "name": "cache_png_compression",
+                    "label": "",
+                    "children": []
+                  }
+                ]
               }
             ]
           }
@@ -548,7 +566,8 @@
                     "kind": "button",
                     "name": "delfunc",
                     "label": "Remove",
-                    "children": []
+                    "children": [],
+                    "hint": "Remove the selected custom algorithm after confirmation."
                   }
                 ],
                 "horizontal": true
@@ -798,7 +817,8 @@
                     "kind": "button",
                     "name": "out_path_button",
                     "label": "Browse...",
-                    "children": []
+                    "children": [],
+                    "hint": "Choose the output directory"
                   }
                 ],
                 "columns": 2
@@ -1089,37 +1109,43 @@
                     "kind": "button",
                     "name": "load_config_button",
                     "label": "Load",
-                    "children": []
+                    "children": [],
+                    "hint": "Load your manually saved configuration, including fold states and settings width."
                   },
                   {
                     "kind": "button",
                     "name": "save_config_button",
                     "label": "Save",
-                    "children": []
+                    "children": [],
+                    "hint": "Save a reusable configuration snapshot. The latest session is also saved automatically on close."
                   },
                   {
                     "kind": "button",
                     "name": "reset_config_button",
                     "label": "Reset",
-                    "children": []
+                    "children": [],
+                    "hint": "Restore default settings, fold states and automatic sidebar width. Your manual snapshot is kept."
                   },
                   {
                     "kind": "button",
                     "name": "preferences_button",
                     "label": "Shortcuts / EXIF",
-                    "children": []
+                    "children": [],
+                    "hint": "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes."
                   },
                   {
                     "kind": "button",
                     "name": "import_config_button",
                     "label": "Import",
-                    "children": []
+                    "children": [],
+                    "hint": "Import configuration file"
                   },
                   {
                     "kind": "button",
                     "name": "export_config_button",
                     "label": "Export",
-                    "children": []
+                    "children": [],
+                    "hint": "Export configuration file"
                   }
                 ],
                 "columns": 3
@@ -1313,6 +1339,10 @@
     {
       "label": "Releases",
       "url": "https://github.com/nachifur/MulimgViewer/releases"
+    },
+    {
+      "label": "Documentation",
+      "url": ""
     }
   ],
   "fields": [
@@ -1394,11 +1424,11 @@
       "group": "Performance & Cache",
       "label": "Cache save format",
       "choices": [
-        "jpg",
-        "png",
-        "auto"
+        "JPG (lossy)",
+        "PNG (lossless)",
+        "Auto"
       ],
-      "hint": "Cache format for all stages. auto: png for png/pdf export with both output scales >= 1; jpg otherwise. Refresh applies changes."
+      "hint": "Choose the cache encoding. Auto estimates space on the cache drive."
     },
     {
       "name": "cache_quality_follow_save",
@@ -1413,6 +1443,24 @@
       "label": "Cache jpg quality",
       "choices": [],
       "hint": "Independent cache JPG quality. Ignored while Follow saved JPG quality is enabled. Refresh applies changes."
+    },
+    {
+      "name": "cache_png_compression_follow_save",
+      "group": "Performance & Cache",
+      "label": "Use saved PNG compression",
+      "choices": [],
+      "hint": ""
+    },
+    {
+      "name": "cache_png_compression",
+      "group": "Performance & Cache",
+      "label": "Cache png compression",
+      "choices": [
+        "Fast",
+        "Balanced",
+        "Smaller file"
+      ],
+      "hint": ""
     },
     {
       "name": "choice_normalized_size",

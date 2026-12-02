@@ -1,10 +1,11 @@
 """Video decoding, bounded caches, composition scheduling and performance metrics."""
-from .image_encoding import cache_extension, ffmpeg_jpeg_args, ffmpeg_jpeg_options, jpeg_quality
+from .image_encoding import (cache_extension, cache_png_level, cache_png_options,
+                             ffmpeg_jpeg_args, ffmpeg_jpeg_options, jpeg_quality)
 from .localization import tr
 import threading
 from pathlib import Path
 import ffmpeg, os, time, math, sys
-from concurrent.futures import ThreadPoolExecutor, Future, CancelledError
+from concurrent.futures import ThreadPoolExecutor, Future, CancelledError, InvalidStateError
 import weakref
 import subprocess
 from fractions import Fraction
@@ -131,10 +132,8 @@ class PerformanceMonitor:
     def stage_costs(self, video_indices, cached=False, plan=None):
         """Seconds of work per displayed batch, without playback timer delays."""
         with self._lock:
-            if not self.display_history:
-                return None
             display = sorted(list(self.display_history)[-12:])
-            display_cost = display[int((len(display) - 1) * 0.75)]
+            display_cost = display[int((len(display) - 1) * 0.75)] if display else 0.
             if cached:
                 return 0.0, 0.0, display_cost
             extraction = self.extract_by_video if plan is None else self.extract_by_plan.get(tuple(plan), {})
@@ -364,7 +363,8 @@ class VideoManager:
             return None
         try:
             cache_path = self._get_disk_cache_path(batch_idx)
-            save_cache_image(pil_img,str(cache_path),cache_extension(self.shared_config),jpeg_quality=jpeg_quality(self.shared_config))  # 快速压缩
+            save_cache_image(pil_img,str(cache_path),cache_extension(self.shared_config),jpeg_quality=jpeg_quality(self.shared_config),
+                             png_level=cache_png_level(self.shared_config))  # 快速压缩
             write_page_catalog(cache_path,batch_idx,'video',(),pil_img.size)
             return str(cache_path)
         except Exception as ex:
@@ -419,7 +419,7 @@ class VideoManager:
         return (
             video_path,
             video_num,
-            cache_extension(config),jpeg_quality(config),
+            self._raw_encoding(config),
             int(getattr(config, "count_per_action", 1) or 1),
             bool(getattr(config, "parallel_to_sequential", False)),
             int(getattr(config, "skip_frames", 0) or 0),
@@ -614,12 +614,20 @@ class VideoManager:
     def _clear_video_status(self):
         self._set_video_message("")
 
+    def source_dimensions(self):
+        return tuple(self._video_dimensions.get(str(path), (0, 0))
+                     for path in self.shared_config.real_video_path)
+
+    @staticmethod
+    def _raw_encoding(config):
+        extension = cache_extension(config)
+        return extension, cache_png_level(config) if extension == 'png' else jpeg_quality(config)
+
     def _raw_format_current(self,config):
         # Legacy extraction calls may have no window token. They still must
         # not publish an old encoding after the GUI changes cache format.
         return (tuple(config.video_path)!=tuple(self.shared_config.video_path)
-            or (cache_extension(config)==cache_extension(self.shared_config)
-                and jpeg_quality(config)==jpeg_quality(self.shared_config)))
+            or self._raw_encoding(config) == self._raw_encoding(self.shared_config))
 
     def _raw_io_lock(self, video_idx, config=None):
         config = self.shared_config if config is None else config
@@ -698,9 +706,12 @@ class VideoManager:
             self._initialize_thread_pools()
 
     def _publish_thread_allocation(self):
-        self.shared_config.thread_allocation = dict(
+        allocation = dict(
             budget=max(2, int(self.shared_config.thread)),
             extract=self._extract_threads, stitch=self._stitch_threads)
+        if allocation == getattr(self.shared_config, 'thread_allocation', None):
+            return
+        self.shared_config.thread_allocation = allocation
         if self.shared_config.video_mode:
             self._notify_owner('video_allocation_changed')
         if getattr(self.shared_config, 'debug_thread', False):
@@ -1083,11 +1094,19 @@ class VideoManager:
         outputs = completion_estimates([describe(f, stitch_default) for f in stitched], self._stitch_threads, now, inputs)
         return outputs.get(target)
 
-    def _refresh_playback_interval(self, model_period=None, reschedule=True):
+    def _refresh_playback_interval(self, model_period=None, reschedule=True, *, polling=False):
         cfg = self.shared_config
         pacer = getattr(self, '_playback_pacer', None)
         if pacer is None or not cfg.video_mode or not cfg.is_playing:
             return
+        now = time.perf_counter()
+        # Publication and playback changes still update immediately. Status
+        # polling on either frontend can reuse the estimate between updates.
+        page = cfg.batch_idx
+        if (polling and page == getattr(self, '_pacing_sample_page', None)
+                and now - getattr(self, '_pacing_sample_at', 0) < .012):
+            return
+        self._pacing_sample_at, self._pacing_sample_page = now, page
         if model_period is not None:
             self._pacing_model_period = model_period
         _, total = self._playback_video_indices()
@@ -1097,20 +1116,25 @@ class VideoManager:
         with self.perf_monitor._lock:
             display = sorted(list(self.perf_monitor.display_history)[-12:])
         display_cost = display[int((len(display)-1)*.75)] if display else .001
-        now = time.perf_counter()
         # When stock is healthy, measured completions already describe supply.
         # Queue estimates include whole extraction runs and can make a distant
         # missing page throttle every ready page. Recheck as stock is consumed.
         target_depth = max(1, int(cfg.cache_num))
+        measured_period = pacer.supply_period()
+        throughput_first = (cfg.power_mode == 4 and cfg.manual_interval is not None
+                            and cfg.manual_interval <= max(.005, measured_period or 0.))
         eta = None
-        if remaining > depth and (depth <= (target_depth + 1) // 2 or pacer.supply_period() is None):
+        if remaining > depth and 0 < depth <= (target_depth + 1) // 2 and not throughput_first:
             eta = self._next_stitch_eta(int(cfg.batch_idx) + direction * (depth + 1), now)
         fallback = self._pacing_model_period or max(display_cost,
             self.perf_monitor.service_estimates() / max(1, self._stitch_threads))
         with self._cache_guard:
             producing=bool(self._pending_extract) or bool(getattr(self,'_pending_stitch_async',0))
         interval, details = pacer.recommend(self._pacing_context(), now, depth,
-            target_depth, remaining, cfg.manual_interval, display_cost, fallback, eta,production_active=producing)
+            target_depth, remaining, cfg.manual_interval, display_cost, fallback, eta,
+            # With nothing ready ahead, let the presentation wait wake on
+            # completion instead of delaying the request by a speculative ETA.
+            production_active=producing and depth > 0 and not throughput_first)
         cfg.interval_recommend = max(.001, math.ceil(interval * 1000 - 1e-9) / 1000.)
         cfg.interval_prediction = details
         self._apply_interval_recommendation(cfg.interval_recommend, reschedule=reschedule)
@@ -1120,7 +1144,7 @@ class VideoManager:
         total = page_count(cfg.video_num_list, cfg.count_per_action, cfg.parallel_to_sequential)
         segments = page_segments(cfg.video_num_list, cfg.count_per_action,
                                  int(cfg.batch_idx), cfg.parallel_to_sequential)
-        return list(dict.fromkeys(video for video, first, stop in segments)), total
+        return list(dict.fromkeys(video for video, _, _ in segments)), total
 
     def _decoder_working_set(self):
         dimensions = getattr(self, '_video_dimensions', {})
@@ -1140,9 +1164,15 @@ class VideoManager:
         if memory is None:
             return None
         available = available_memory_bytes()
-        # Mode fractions already reserve RAM for GUI/system. Do not apply the
-        # old fixed 50% reserve again, which effectively erased Maximum's gain.
-        memory = max(1, memory - getattr(getattr(self, '_pixel_cache', None), 'limit', 0) - getattr(getattr(self, '_decoder_bank', None), 'limit', 0))
+        # The bank already reclaims idle codecs against the shared budget.
+        # Leave room for codecs being opened or retired concurrently, without
+        # making every active decode lane pay for the entire idle reservation.
+        pixels = getattr(getattr(self, '_pixel_cache', None), 'limit', 0)
+        bank = getattr(self, '_decoder_bank', None)
+        idle_reserve = getattr(bank, 'limit', 0)
+        if getattr(bank, 'idle_policy', None) is not None:
+            idle_reserve = min(idle_reserve, 2 * self._decoder_working_set())
+        memory = max(1, memory - pixels - idle_reserve)
         if available is None:
             return memory
         # This is a TOTAL working-set limit, not an additional allocation.
@@ -1290,7 +1320,7 @@ class VideoManager:
                                or (priority == 'raw' and extract_backlog > self._extract_threads))
         if not force and not urgent_pressure and not monitor.should_evaluate():
             return
-        if len(monitor.display_history) < (1 if force or urgent_pressure else 3):
+        if len(monitor.stitch_history) < (1 if force or urgent_pressure else 3):
             return
         indices, total = self._playback_video_indices()
         direction = 1 if int(cfg.play_direction) >= 0 else -1
@@ -1479,9 +1509,11 @@ class VideoManager:
 
         # Probe headers only. Counting decoded frames can scan hours of video
         # on the GUI thread when a container does not store nb_frames.
-        p = self._probe_json([
-            "-print_format", "json", "-show_streams", "-show_format", str(video_path),
-        ], what="ffprobe")
+        p = self._decoder_bank.probe_metadata(video_path)
+        if p is None:
+            p = self._probe_json([
+                "-print_format", "json", "-show_streams", "-show_format", str(video_path),
+            ], what="ffprobe")
 
         vs, fps, total = stream_metadata(p)
         self._video_dimensions[str(video_path)] = (int(vs.get('width') or 0), int(vs.get('height') or 0))
@@ -1600,14 +1632,15 @@ class VideoManager:
         policies=getattr(self,'_raw_quality_policies',None)
         if policies is None:
             policies={};self._raw_quality_policies=policies
-        if cache_extension(config)!='jpeg':return True
-        quality=jpeg_quality(config)
+        extension, quality = self._raw_encoding(config)
+        default = 1 if extension == 'png' else 100
         for vid,directory in enumerate(config.video_path):
-            if policies.get(directory,100)==quality:continue
+            key = directory, extension
+            if policies.get(key, default) == quality:continue
             while True:
                 if getattr(self,'_closed',False) or not self._raw_format_current(config):return False
                 with self._raw_io_lock(vid,config):
-                    paths=list(Path(directory).glob('*.jpeg'))
+                    paths=list(Path(directory).glob(f'*.{extension}'))
                     with self._cache_guard:
                         busy=any(getattr(self,'_raw_readers',{}).get(str(path),0) for path in paths)
                     if not busy:
@@ -1617,7 +1650,7 @@ class VideoManager:
                         for path in paths:
                             try:path.unlink()
                             except FileNotFoundError:pass
-                        policies[directory]=quality
+                        policies[key]=quality
                         break
                 time.sleep(.01)
         return self._raw_format_current(config)
@@ -1659,7 +1692,15 @@ class VideoManager:
         if total <= 0:
             return
         b = max(0, min(int(cfg.batch_idx), total - 1))
-        lo, hi = max(0, b - outer), min(total - 1, b + outer)
+        direction = 1 if int(cfg.play_direction) >= 0 else -1
+        streaming = cfg.is_playing and self._decoder_bank.available
+        decoder_residency = self._extract_memory_limit() if self._decoder_bank.available else 1
+        decoder_slots = max(1, min(self._pipeline_workers.total_budget, decoder_residency))
+        heavy_refill = (streaming and not sequential and len(cfg.video_path) > decoder_residency
+                        and len(cfg.video_path) > 2 * decoder_slots)
+        bias = (outer - inner) // 2 if heavy_refill else 0
+        lo, hi = max(0, b - outer + direction * bias), min(total - 1, b + outer + direction * bias)
+        window_policy = outer, direction * bias
 
         # In uniform-resolution parallel input the normalized tile size is
         # identical on every page. Avoid scanning and sorting all N sources
@@ -1693,11 +1734,15 @@ class VideoManager:
                         capacity_period = min(supply, capacity_period)
                     period = max(cfg.manual_interval or .001, capacity_period)
                     guard = refill_guard(inner, multiplier, period, lead)
+            if bias:
+                # Give a dense refill time to reach the last decoder wave.
+                # Move cache capacity forward without growing the total window.
+                guard = max(guard, outer - bias)
             near_edge = multiplier >= 2 and (
-                (old_lo > 0 and b - old_lo <= guard)
-                or (old_hi < total - 1 and old_hi - b <= guard)
+                (old_lo > 0 and b - old_lo <= guard and (not bias or direction < 0))
+                or (old_hi < total - 1 and old_hi - b <= guard and (not bias or direction > 0))
             )
-            if (token == self._window_token and outer == getattr(self, "_outer_radius", None)
+            if (token == self._window_token and window_policy == getattr(self, '_window_policy', None)
                     and not near_edge
                     and old_lo <= max(0, b - inner)
                     and min(total - 1, b + inner) <= old_hi):
@@ -1707,7 +1752,7 @@ class VideoManager:
                 # its bitmap. Even enumerating a large outer window here
                 # competes with decoding and presenting the first page.
                 lo = hi = b
-            self._outer_radius = outer
+            self._window_policy = window_policy
             context_changed = token != self._window_token
             if context_changed:
                 for future in set(self._pending_extract.values()):
@@ -1779,17 +1824,17 @@ class VideoManager:
             if cfg.is_playing:
                 capacity = hi - b if direction > 0 else b - lo
                 nearest = min((abs(page - b) for page in wanted if page != b), default=capacity + 1)
-                stock = nearest - 1
+                ready_ahead = nearest - 1
                 stitched_levels, raw_levels = self.perf_monitor.stage_buffer_levels(
-                    inner, capacity, capacity - stock, cfg.interval, direction)
+                    inner, capacity, capacity - ready_ahead, cfg.interval, direction)
                 # Raw stock starts AFTER the last contiguous playable page.
                 self._pipeline_workers.set_playback_focus(
-                    b, direction, stitched_levels.low, stock + raw_levels.low)
+                    b, direction, stitched_levels.low, ready_ahead + raw_levels.low)
             else:
+                ready_ahead = 0
                 self._pipeline_workers.set_playback_focus(b, 0, inner)
             self._playback_pacer.request(self._pacing_context(token, cfg), wanted, (lo, hi),
                                          b, direction, time.perf_counter())
-        streaming = cfg.is_playing and self._decoder_bank.available
         if self._cached_batch_path(b, validate=False) is None:
             for vid, local in sources(b):
                 self._queue_extract_run(vid, local, local, token, cfg)
@@ -1829,21 +1874,29 @@ class VideoManager:
             # Use only one split: repeated tiny runs would evict codecs and
             # pay keyframe pre-roll again on memory-constrained workloads.
             groups = [needed]
-            waves = math.ceil(len(sources(needed[0])) / max(1, self._extract_threads))
+            source_count = len(sources(needed[0]))
+            waves = math.ceil(source_count / decoder_slots)
             # With only a second wave, keep long sequential decoder runs:
             # splitting them costs extra leases for little head-of-line gain.
             if streaming and waves > 2:
-                stock = max(0, direction * (needed[0] - b) - 1)
-                if stock < inner:
-                    prefix = max(2, stock + 1, math.ceil(min(inner, raw_levels.low) / waves))
+                if ready_ahead < inner:
+                    prefix = max(2, ready_ahead + 1, math.ceil(min(inner, raw_levels.low) / waves))
                     if prefix < len(needed):
                         groups = [needed[:prefix], needed[prefix:]]
             # A newly expanded, deep window can otherwise schedule an
             # 80-page run for source 1 before source 24 supplies page 2.
             # Interleave contiguous inner windows across competing sources,
             # including when a paused first display initiates prefetch.
-            if self._decoder_bank.available and waves > 1 and len(needed) > 2 * inner:
-                span = max(2, inner)
+            if self._decoder_bank.available and waves > 1:
+                # Keep enough consecutive frames to reuse the decoder while
+                # bounding the time before the last source gets its next turn.
+                span = max(2, inner + (bias if ready_ahead >= inner else 0))
+                if streaming and waves > 2 and source_count <= decoder_residency:
+                    span = max(2, math.ceil(inner / waves))
+                if heavy_refill:
+                    # Once the short foreground group is queued, let each
+                    # cold codec serve a longer run before rotating sources.
+                    span = max(span, min(outer, 2 * inner))
                 groups = [group[start:start + span] for group in groups
                           for start in range(0, len(group), span)]
             for pages in groups:
@@ -2017,7 +2070,7 @@ class VideoManager:
                 start = run[0] * k
                 end = min(n - 1, (run[-1] + 1) * k - 1)
                 path = config.real_video_path[vid]
-                streams = 1 if config.parallel_to_sequential else max(1,len(config.real_video_path))
+                streams = 1 if config.parallel_to_sequential else max(1, len(config.real_video_path))
                 native_threads = max(1,self._extract_threads//streams) if self._decoder_bank.available else 1
 
                 def extract():
@@ -2110,22 +2163,31 @@ class VideoManager:
     def _run_window_stitch_steps(self,batch,sources,token,*args,**kwargs):
         # Pin metadata only, never keep full-size pixels or hold an IO lock
         # while algorithms run. Window cleanup skips these active readers.
-        config=copy.copy(self.shared_config)
-        leased=[];ranges=[]
+        config = copy.copy(self.shared_config)
+        leased, ranges, raw_groups = [], [], []
+        k = max(1, int(config.count_per_action))
         try:
-            for vid,local in sources:
-                first,last=self._batch_range(int(config.video_num_list[vid]),max(1,int(config.count_per_action)),local)
-                if first is None:continue
-                ranges.append((vid,first,last))
-                with self._raw_io_lock(vid,config):
+            for vid, local in sources:
+                first, last = self._batch_range(int(config.video_num_list[vid]), k, local)
+                if first is None:
+                    raw_groups.append([])
+                    continue
+                ranges.append((vid, first, last))
+                paths = [os.path.join(config.video_path[vid], self._filename_converter(index, vid, config))
+                         for index in range(first, last + 1)]
+                raw_groups.append(paths)
+                # Cleanup compares reader keys using the platform's path syntax.
+                reader_paths = [os.path.normpath(path) for path in paths]
+                with self._raw_io_lock(vid, config):
                     with self._cache_guard:
                         if token!=self._window_token:raise CancelledError()
                         readers=getattr(self,'_raw_readers',None)
                         if readers is None:readers=self._raw_readers={}
-                        for index in range(first,last+1):
-                            path=str(Path(config.video_path[vid])/self._filename_converter(index,vid,config))
-                            readers[path]=readers.get(path,0)+1;leased.append(path)
-            return (yield from self._run_window_stitch_leased_steps(batch,sources,token,*args,**kwargs))
+                        for path in reader_paths:
+                            readers[path] = readers.get(path, 0) + 1
+                        leased.extend(reader_paths)
+            return (yield from self._run_window_stitch_leased_steps(
+                batch, sources, token, config, raw_groups, *args, **kwargs))
         except FileNotFoundError:
             with self._cache_guard:
                 if token!=self._window_token or not self._stitch_window[0]<=batch<=self._stitch_window[1]:
@@ -2145,7 +2207,7 @@ class VideoManager:
                 try:self._schedule_video_cleanup()
                 except RuntimeError:pass
 
-    def _run_window_stitch_leased_steps(self, batch, sources, token, plan=None):
+    def _run_window_stitch_leased_steps(self, batch, sources, token, config, raw_groups, plan=None):
         with self._cache_guard:
             lo, hi = self._stitch_window
             if token != self._window_token or not lo <= batch <= hi:
@@ -2153,7 +2215,6 @@ class VideoManager:
             if self._cached_batch_path(batch, validate=False) is not None:
                 return
             # Do not publish incomplete multi-video composites after decode failure.
-            config = copy.copy(self.shared_config)
             snapshot = self._render_snapshot
             single = config.parallel_to_sequential or len(config.video_path) == 1
         k = max(1, int(config.count_per_action))
@@ -2165,7 +2226,6 @@ class VideoManager:
             self._mark_raw_batch_ready(vid, local, token, not missing)
             if missing:
                 return
-        raw_groups = [self._collect_batch_frame_paths(vid, local, config) for vid, local in sources]
         frames = {}
         for (vid, local), group in zip(sources, raw_groups):
             first, last = self._batch_range(int(config.video_num_list[vid]), k, local)
@@ -2188,7 +2248,7 @@ class VideoManager:
                 processing.configure(downstream,self._planning_memory_budget(),
                     capacity=self._pipeline_workers.downstream_capacity,
                     reservation=self._pipeline_workers.reserve_downstream)
-                processing.set_window('video',epoch,self._stitch_window,int(config.batch_idx),active_cache_names(template))
+                processing.set_window('video',epoch,self._stitch_window,int(self.shared_config.batch_idx),active_cache_names(template))
                 flist=[path for group in groups for path in group]
                 def cancelled():return (getattr(self,'_closed',False) or token!=self._window_token
                     or not self._stitch_window[0]<=batch<=self._stitch_window[1])
@@ -2265,7 +2325,8 @@ class VideoManager:
         temporary = self.disk_cache_dir / f"__tmp_batch_{batch}_{threading.get_ident()}_{time.time_ns()}.{cache_extension(config)}"
         try:
             state['_rendered_canvas_size'] = pil_img.size
-            save_cache_image(pil_img,str(temporary),cache_extension(config),jpeg_quality=jpeg_quality(config))
+            save_cache_image(pil_img,str(temporary),cache_extension(config),jpeg_quality=jpeg_quality(config),
+                             png_level=cache_png_level(config))
             with self._cache_io_lock:
                 with self._cache_guard:
                     lo, hi = self._stitch_window
@@ -2621,17 +2682,24 @@ class VideoManager:
             self._mark_raw_batch_ready(vid, local, token, True)
             if key not in self._raw_ready_batches:
                 return
-            future = self._raw_batch_futures.get((vid, local)) if token == self._window_token else None
-            if future is not None and not future.done():
-                parent = getattr(future, 'video_parent', future)
-                timing = getattr(parent, 'video_timing', None)
-                if timing is not None and local > timing.get('page_ready_local', local):
-                    now = time.perf_counter()
-                    previous = timing.get('page_ready_at', timing.get('started_at'))
-                    if previous is not None:
-                        timing['page_period'] = max(.001, (now-previous)/(local-timing['page_ready_local']))
-                    timing['page_ready_at'], timing['page_ready_local'] = now, local
-                future.set_result(True)
+            future = self._raw_batch_futures.get(key) if token == self._window_token else None
+            if future is None or future.done():
+                return
+            parent = getattr(future, 'video_parent', future)
+            timing = getattr(parent, 'video_timing', None)
+            if timing is not None and local > timing.get('page_ready_local', local):
+                now = time.perf_counter()
+                previous = timing.get('page_ready_at', timing.get('started_at'))
+                if previous is not None:
+                    timing['page_period'] = max(.001, (now-previous)/(local-timing['page_ready_local']))
+                timing['page_ready_at'], timing['page_ready_local'] = now, local
+        # Future callbacks may start the composition. Avoid serializing
+        # unrelated frame writers while they register downstream work.
+        try:
+            future.set_result(True)
+        except InvalidStateError:
+            # A concurrent seek can cancel the old dependency after we unlock.
+            pass
 
     def _preview_resize_target(self,vid,index,config,image):
         """Precompute the exact display resize while full pixels are available.
@@ -2671,24 +2739,33 @@ class VideoManager:
         destination = os.path.join(config.video_path[vid], self._filename_converter(index, vid, config))
         temporary = os.path.join(config.video_path[vid], ('__tmp_native_%s_%s.'+cache_extension(config)) %
                                  (threading.get_ident(), time.time_ns()))
+        extension = cache_extension(config)
+        quality = jpeg_quality(config)
+        packet = getattr(image, '_video_cache_png', None)
+        if hasattr(image, '_video_cache_png'):
+            del image._video_cache_png
+        target = self._preview_resize_target(vid, index, config, image)
+        if target is not None and target[0] * target[1] * 4 > self._pixel_cache.limit:
+            target = None
+
         try:
             descriptor = os.open(temporary, os.O_RDWR | os.O_CREAT | os.O_TRUNC |
                                  getattr(os, 'O_BINARY', 0), 0o666)
             with os.fdopen(descriptor, 'w+b') as output:
-                if cache_extension(config)=='png':
-                    image.save(output, format='PNG', compress_level=1)
+                if extension == 'png' and packet is not None:
+                    output.write(memoryview(packet))
+                elif extension == 'png':
+                    image.save(output, format='PNG', **cache_png_options(cache_png_level(config)))
                 else:
-                    image.save(output, format='JPEG', quality=jpeg_quality(config), subsampling=0)
-            preview, preview_key = None, None
-            target = self._preview_resize_target(vid, index, config, image)
-            if target is not None and target[0]*target[1]*4 <= self._pixel_cache.limit:
-                reduction = (3.0 if image.width*image.height >= 1920*1080
-                             and min(image.width/target[0],image.height/target[1]) >= 6 else None)
-                if (reduction is None and cache_extension(config)=='jpeg'
-                        and image.width >= 4*target[0] and image.height >= 4*target[1]):
+                    image.save(output, format='JPEG', quality=quality, subsampling=0)
+            preview = None
+            if target is not None and target != image.size:
+                reduction = (3.0 if image.width * image.height >= 1920 * 1080
+                             and min(image.width / target[0], image.height / target[1]) >= 6 else None)
+                if (reduction is None and extension == 'jpeg'
+                        and image.width >= 4 * target[0] and image.height >= 4 * target[1]):
                     reduction = 2.0
-                preview = image.resize(target, Image.BICUBIC, reducing_gap=reduction) if target != image.size else image
-                preview_key = ('preview', destination, target, int(Image.BICUBIC))
+                preview = image.resize(target, Image.BICUBIC, reducing_gap=reduction)
             with self._raw_io_lock(vid, config):
                 with self._cache_guard:
                     lo, hi = self._raw_windows.get(vid, (first,last+1))
@@ -2702,8 +2779,15 @@ class VideoManager:
                         valid = self._raw_format_current(config) and (token is None or
                             (token == self._window_token and lo <= index < hi))
                         if valid:
-                            self._pixel_cache.put(destination, image, priority=preview is image)
-                            if preview is not None and preview is not image:
+                            snapshot = self._render_snapshot
+                            preview_only = (preview is not None and snapshot is not None
+                                            and not snapshot[1] and not snapshot[2]
+                                            and not snapshot[0].layout_params[38]
+                                            and preview.width * preview.height * 4 <= image.width * image.height)
+                            if not preview_only:
+                                self._pixel_cache.put(destination, image, priority=target == image.size)
+                            if preview is not None:
+                                preview_key = ('preview', destination, target, int(Image.BICUBIC))
                                 self._pixel_cache.put(preview_key, preview, owner=destination, priority=True)
                                 # Keep dimensions with the small preview even if its
                                 # full-resolution source is evicted before stitching.
@@ -2802,10 +2886,11 @@ class VideoManager:
                         else:
                             self._publish_raw_ready(vid, local, token, config)
 
-                for physical, image in decoder.frames(min(missing)*step, max(missing)*step, step, cancelled, buffer_images=True):
+                physical_frames = missing if step == 1 else {index * step for index in missing}
+                png_level = cache_png_level(config) if pool is None and cache_extension(config) == 'png' else 0
+                for physical, image in decoder.frames(min(physical_frames), max(physical_frames), step, cancelled,
+                                                      buffer_images=True, encode_png=png_level, wanted=physical_frames):
                     index = physical // step
-                    if index not in missing:
-                        continue
                     if pool is None:
                         store(index, image)
                     else:
@@ -2904,7 +2989,7 @@ class VideoManager:
                     cmd.extend([
                         "-fps_mode", "passthrough", "-frames:v", str(e - s + 1),
                         "-threads:v", "1",
-                        *(["-c:v","png","-pix_fmt","rgb24","-compression_level","1"] if cache_extension(config)=="png" else ffmpeg_jpeg_args(config)), "-start_number", str(s), "-y", tmp_tpl,
+                        *(["-c:v","png","-pix_fmt","rgb24","-compression_level",str(cache_png_level(config))] if cache_extension(config)=="png" else ffmpeg_jpeg_args(config)), "-start_number", str(s), "-y", tmp_tpl,
                     ])
                     try:
                         cp = run_video_process(
@@ -2953,7 +3038,7 @@ class VideoManager:
                         if has_ffmpeg_input:
                             cmd = (
                                 stream
-                                .output(tmp_tpl, fps_mode='passthrough', vframes=e - s + 1, threads=1, **({'vcodec':'png','pix_fmt':'rgb24','compression_level':1} if cache_extension(config)=='png' else ffmpeg_jpeg_options(config)), start_number=s)
+                                .output(tmp_tpl, fps_mode='passthrough', vframes=e - s + 1, threads=1, **({'vcodec':'png','pix_fmt':'rgb24','compression_level':cache_png_level(config)} if cache_extension(config)=='png' else ffmpeg_jpeg_options(config)), start_number=s)
                                 .global_args('-threads', '1', '-hide_banner', '-loglevel', 'error')
                                 .overwrite_output()
                                 .compile(cmd=self._video_command('ffmpeg'))
@@ -2971,7 +3056,7 @@ class VideoManager:
                                 '-vf', 'select=' + sel.replace(',', r'\,'),
                                 '-fps_mode', 'passthrough', '-frames:v', str(e - s + 1),
                                 '-threads:v', '1',
-                                *(['-c:v','png','-pix_fmt','rgb24','-compression_level','1'] if cache_extension(config)=='png' else ffmpeg_jpeg_args(config)), '-start_number', str(s), '-y', tmp_tpl,
+                                *(['-c:v','png','-pix_fmt','rgb24','-compression_level',str(cache_png_level(config))] if cache_extension(config)=='png' else ffmpeg_jpeg_args(config)), '-start_number', str(s), '-y', tmp_tpl,
                             ]
                             cp = run_video_process(cmd, capture_output=True, encoding='utf-8', errors='replace', check=False,
                                                 **self._video_process_options())

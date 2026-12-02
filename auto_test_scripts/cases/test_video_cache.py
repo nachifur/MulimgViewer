@@ -19,9 +19,10 @@ import threading
 import time
 import unittest
 import weakref
+import zlib
 from collections import deque
-from contextlib import ExitStack
-from concurrent.futures import ALL_COMPLETED, CancelledError, Future, ThreadPoolExecutor, wait
+from contextlib import ExitStack, closing
+from concurrent.futures import ALL_COMPLETED, CancelledError, Future, InvalidStateError, ThreadPoolExecutor, wait
 from fractions import Fraction
 from functools import partial
 from pathlib import Path
@@ -41,8 +42,8 @@ from mulimgviewer.src.data import SharedConfig
 from video_source import VIDEO_EXTENSIONS, folder_videos, page_count, page_segments, raw_dependencies, stream_metadata
 from image_encoding import jpeg_quality, ffmpeg_jpeg_args, ffmpeg_jpeg_options
 from video_source import frame_filename, video_source_names
-from image_encoding import cache_extension
-from cache_layout import open_rendered_canvas, page_name, save_cache_image, write_page_catalog, remove_page_catalog
+from image_encoding import cache_extension, cache_png_level, cache_png_options
+from mulimgviewer.src.cache_layout import open_rendered_canvas, page_name, save_cache_image, write_page_catalog, remove_page_catalog
 from playback_policy import (AdaptiveThreadAllocator, optimize_thread_allocation,
                               available_memory_bytes, stitch_memory_limit, buffer_levels, buffer_priority, ThreadAllocation)
 from resources import run_video_process
@@ -303,10 +304,47 @@ class VideoCacheTests(unittest.TestCase):
         self.assertTrue(self.vm._prepare_raw_quality(self.cfg))
         self.assertFalse(path.exists())
 
+    def test_raw_ready_callback_does_not_hold_other_frame_writers(self):
+        token = 'ready'
+        self.vm._window_token = token
+        self.vm._raw_windows = {0: (0, 80)}
+        self.cfg.count_per_action = 1
+        future = Future()
+        self.vm._raw_batch_futures[(0, 2)] = future
+        observed = []
+
+        def acquire_from_other_writer():
+            acquired = self.vm._cache_guard.acquire(blocking=False)
+            if acquired:
+                self.vm._cache_guard.release()
+            return acquired
+
+        with ThreadPoolExecutor(1) as concurrent:
+            future.add_done_callback(lambda _: observed.append(
+                concurrent.submit(acquire_from_other_writer).result(timeout=2)))
+            self.vm._publish_raw_ready(0, 2, token, self.cfg, committed=True)
+        self.assertEqual(observed, [True])
+
+    def test_png_compression_change_retires_old_raw_cache(self):
+        self.cfg.cache_save_format = 1
+        path = Path(self.cfg.video_path[0]) / 'cached.png'
+        path.write_bytes(b'fast')
+        old = copy.copy(self.cfg)
+        self.cfg.cache_png_compression_level = 6
+        self.assertFalse(self.vm._raw_format_current(old))
+        self.assertNotEqual(self.vm._cache_context_token(old), self.vm._cache_context_token())
+        self.assertTrue(self.vm._prepare_raw_quality(self.cfg))
+        self.assertFalse(path.exists())
+        path.write_bytes(b'balanced')
+        self.assertTrue(self.vm._prepare_raw_quality(self.cfg))
+        self.assertEqual(path.read_bytes(), b'balanced')
+
     def test_png_native_and_ffmpeg_paths_write_real_lossless_png(self):
         self.cfg.cache_save_format=1
-        for native in (True,False):
-            with self.subTest(native=native):
+        from itertools import product
+        for native, level in product((True, False), (1, 6, 9)):
+            with self.subTest(native=native, level=level):
+                self.cfg.cache_png_compression_level = level
                 if native and not self.vm._decoder_bank.available:continue
                 for folder in self.cfg.video_path:
                     for p in Path(folder).iterdir():p.unlink()
@@ -395,6 +433,31 @@ class VideoCacheTests(unittest.TestCase):
         self.assertNotEqual(a,b)
         self.assertEqual(a,Path('cache_frames/sources/frames/video/clip'))
         self.assertEqual(b,Path('cache_frames/sources/frames/video/clip_002'))
+
+    def test_byte_identical_files_are_independent_playback_sources(self):
+        from mulimgviewer.src.video_manager import VideoManager as SessionVideoManager
+        from mulimgviewer.src.viewer_session import ViewerSession
+
+        original = Path('sample.mp4').resolve()
+        replica = Path(shutil.copyfile(original, 'copy.mp4')).resolve()
+        original_extract = SessionVideoManager._save_frame
+        extracted = set()
+        lock = threading.Lock()
+        page = 60
+
+        def extract(pipeline, path, first, last, video_idx, *args, **kwargs):
+            if first <= page - 1 <= last:
+                with lock:
+                    extracted.add((path, video_idx))
+            return original_extract(pipeline, path, first, last, video_idx, *args, **kwargs)
+
+        with patch.object(SessionVideoManager, '_save_frame', extract), closing(ViewerSession()) as session:
+            session.load([str(original), str(replica)], dict(
+                video_mode=True, choice_input_mode=2, row_col='1,2', power_mode=4))
+            session.seek(page)
+            session.render(layout_ready=True)
+            self.assertEqual(session.presented_batch, page - 1)
+            self.assertEqual(extracted, {(str(original), 0), (str(replica), 1)})
 
     def test_raw_cleanup_preserves_custom_results_and_inflight_temporaries(self):
         self.vm.update_cache();self.settle()
@@ -781,6 +844,15 @@ class VideoCacheTests(unittest.TestCase):
         with patch.object(self.vm,'_pipeline_workers',group), \
                 patch('test_video_cache.available_memory_bytes',return_value=64*mib):
             self.assertEqual(self.vm._planning_memory_budget(),int(256*mib*.9))
+
+    def test_reclaimable_idle_codecs_do_not_also_reserve_fixed_decode_memory(self):
+        mib = 1024**2
+        self.cfg.memory_budget = 1024*mib
+        self.vm._pixel_cache.configure(64*mib)
+        self.vm._decoder_bank.configure(200*mib)
+        self.vm._decoder_bank.idle_policy = self.vm._decoder_idle_allowance
+        with patch('test_video_cache.available_memory_bytes', return_value=2048*mib):
+            self.assertEqual(self.vm._planning_memory_budget(), 832*mib)
 
     def test_native_scale_preview_charges_one_frame_in_pixel_cache(self):
         image = Image.new('RGB', (80, 48))

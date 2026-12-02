@@ -47,6 +47,8 @@ def browser_form():
         name = props.get('name', '')
         shape = dict(kind=FORM_KINDS.get(widget, 'group'), name=CONTROL_NAMES.get(name, name),
                      label=props.get('label', '').replace('&&', '&'), children=children)
+        if widget == 'wxButton' and props.get('tooltip'):
+            shape['hint'] = props['tooltip']
         if props.get('cols'):
             shape['columns'] = int(props['cols'])
         if props.get('orient') == 'wxHORIZONTAL':

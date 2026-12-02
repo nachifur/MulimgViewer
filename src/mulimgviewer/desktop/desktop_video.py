@@ -11,11 +11,14 @@ class VideoSourceDialogs:
 
     def select_video(self, mode, *, asynchronous=False):
         window = self.window
+        locations = window.session.picker_locations
+        directory = locations.initial('open', mode, True)
         if mode == 1:
-            dialog = wx.DirDialog(window, tr('Select folder containing videos'))
+            dialog = wx.DirDialog(window, tr('Select folder containing videos'), directory)
         else:
-            wildcard = tr('Video files') + '|' + ';'.join('*' + ext for ext in VIDEO_EXTENSIONS)
-            dialog = wx.FileDialog(window, tr('Choose video file'), wildcard=wildcard,
+            patterns = ';'.join('*' + ext for ext in VIDEO_EXTENSIONS)
+            wildcard = f"{tr('Video files')}|{patterns}|{tr('All files')} (*.*)|*.*"
+            dialog = wx.FileDialog(window, tr('Choose video file'), defaultDir=directory, wildcard=wildcard,
                                    style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST)
         try:
             if dialog.ShowModal() != wx.ID_OK:
@@ -24,4 +27,5 @@ class VideoSourceDialogs:
             paths = [dialog.GetPath()]
         finally:
             dialog.Destroy()
+        locations.remember('open', paths[0], mode, True)
         return window._open_input(paths, mode, video=True, asynchronous=asynchronous)

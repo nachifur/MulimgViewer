@@ -1,6 +1,8 @@
 import copy
 import os
 import platform
+import re
+import stat
 import sys
 from pathlib import Path
 
@@ -78,6 +80,23 @@ def publish_local_file(temporary, destination, *, overwrite):
         raise
 
 
+_PICKER_NUMBER = re.compile(r'([0-9]+)')
+
+
+def _picker_path(base, text, *, allow_new_file=False):
+    literal = base / Path(text).expanduser()
+    expanded_text = os.path.expandvars(text)
+    if expanded_text == text or literal.exists():
+        return literal
+    # Resolve real filesystem paths while preserving names containing a literal variable.
+    expanded = base / Path(expanded_text).expanduser()
+    if expanded.exists():
+        return expanded
+    if allow_new_file and expanded.parent != literal.parent and expanded.parent.is_dir():
+        return expanded
+    return literal
+
+
 class PickerLocations:
     """Remember the last confirmed folder per picker and input type."""
 
@@ -97,7 +116,7 @@ class PickerLocations:
         for candidate in (preferred, remembered):
             if candidate:
                 try:
-                    folder = Path(candidate).expanduser()
+                    folder = _picker_path(Path.cwd(), str(candidate))
                     if folder.is_dir():
                         return str(folder.resolve())
                 except (OSError, ValueError, RuntimeError):
@@ -117,12 +136,12 @@ class PickerLocations:
 def resolve_picker_save_target(path, base, filename):
     if not path:
         raise ValueError('Enter a path')
-    target = base / Path(path).expanduser()
+    target = _picker_path(base, path, allow_new_file=True)
     typed = path
     if target.is_dir():
         if not filename:
             return {'directory': str(target.resolve(strict=True)), 'name': ''}
-        target = target / Path(filename).expanduser()
+        target = _picker_path(target, filename, allow_new_file=True)
         if target.is_dir():
             return {'directory': str(target.resolve(strict=True)), 'name': '', 'navigate': True}
         typed = filename
@@ -157,7 +176,7 @@ def browse_local_sources(data):
     if data.get('save_target') is True:
         filename = str(data.get('name') or '').strip().strip('"')
         return resolve_picker_save_target(raw, base, filename)
-    target = (base / Path(raw).expanduser() if raw else Path.home()).resolve(strict=True)
+    target = (_picker_path(base, raw) if raw else Path.home()).resolve(strict=True)
     if 'create_folder' in data:
         return create_picker_folder(target, data['create_folder'])
     is_folder = target.is_dir()
@@ -174,43 +193,90 @@ def browse_local_sources(data):
     by_modified = order.startswith('modified')
     descending = order.endswith('desc')
 
+    search_key = 'name_search' if 'name_search' in data else 'folder_search'
+    name_search = data.get(search_key, '')
+    if not isinstance(name_search, str):
+        raise ValueError('Invalid file search')
+    name_search = name_search.strip()
+    search_term = name_search.casefold()
+    folders_only = kind == 'folder' or bool(search_term and search_key == 'folder_search')
     extensions = {'list': ('.txt', '.csv'), 'video': VIDEO_EXTENSIONS,
                   'config': ('.json',), 'workbook': ('.xlsx',)}.get(kind)
 
-    def visible_entries(listing):
-        for entry in listing:
+    def visible_entries():
+        pending = [directory]
+        while pending:
+            parent = pending.pop()
             try:
-                folder = entry.is_dir()
+                with os.scandir(parent) as listing:
+                    for entry in listing:
+                        try:
+                            folder = entry.is_dir()
+                            if not folder and (folders_only or
+                                               extensions is not None and not entry.name.lower().endswith(extensions)):
+                                continue
+                            attributes = entry.stat(follow_symlinks=False).st_file_attributes if os.name == 'nt' else 0
+                            if (attributes & stat.FILE_ATTRIBUTE_HIDDEN or
+                                    os.name != 'nt' and entry.name.startswith('.')):
+                                continue
+                            if search_term:
+                                if folder and not entry.is_symlink() and not attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                                    pending.append(entry.path)
+                                if search_term not in entry.name.casefold():
+                                    continue
+                            modified = entry.stat().st_mtime_ns if by_modified else 0
+                        except OSError:
+                            continue
+                        name = os.path.relpath(entry.path, directory) if search_term else entry.name
+                        yield name, folder, modified
             except OSError:
-                continue
-            if not folder and (kind == 'folder' or
-                               extensions is not None and not entry.name.lower().endswith(extensions)):
-                continue
-            modified = 0
-            if by_modified:
-                try:
-                    modified = entry.stat().st_mtime_ns
-                except OSError:
-                    continue
-            yield entry.name, folder, modified
+                if parent == directory:
+                    raise
 
     def sort_key(item):
         name, folder, modified = item
         group = folder if descending else not folder
-        return group, modified, name.casefold(), name
+        folded = os.path.basename(name).casefold()
+        parts = _PICKER_NUMBER.split(folded)
+        natural = tuple(int(part) if index % 2 else part for index, part in enumerate(parts))
+        return group, modified, natural, folded, name
 
     selection = data.get('select_files') is True
     remaining = data.get('remaining') is True
-    with os.scandir(directory) as listing:
-        if selection or remaining:
-            entries = sorted(visible_entries(listing), key=sort_key, reverse=descending)
-            if selection:
-                return {'paths': [str(directory / name) for name, folder, _ in entries if not folder]}
-            entries = entries[offset:]
-        elif descending:
-            entries = nlargest(offset + 201, visible_entries(listing), key=sort_key)[offset:]
+    seek = data.get('seek')
+    match = None
+    more = None
+    if selection or remaining or seek:
+        entries = sorted(visible_entries(), key=sort_key, reverse=descending)
+        if selection:
+            return {'paths': [str(directory / name) for name, folder, _ in entries if not folder]}
+        if seek:
+            if seek == 'last':
+                match = len(entries) - 1 if entries else None
+            elif seek == 'prefix':
+                prefix = str(data.get('prefix', '')).casefold()
+                after = data.get('after')
+                start = next((i + 1 for i, row in enumerate(entries) if row[0] == after), 0)
+                match = next((i for i in range(start, len(entries)) if entries[i][0].casefold().startswith(prefix)),
+                             None)
+                if match is None:
+                    match = next((i for i in range(start) if entries[i][0].casefold().startswith(prefix)), None)
+            else:
+                raise ValueError('Invalid directory navigation')
+            if match is None:
+                return {'match': None}
+            offset = (match // 200) * 200
+            match -= offset
+        if remaining and data.get('through') is not None:
+            end = max(offset, int(data['through']))
+            more = end < len(entries)
+            entries = entries[offset:end]
         else:
-            entries = nsmallest(offset + 201, visible_entries(listing), key=sort_key)[offset:]
+            entries = entries[offset:]
+    elif descending:
+        entries = nlargest(offset + 201, visible_entries(), key=sort_key)[offset:]
+    else:
+        entries = nsmallest(offset + 201, visible_entries(), key=sort_key)[offset:]
     locations = [str(Path.home()), str(Path.cwd()), directory.anchor]
     if os.name == 'nt':
         from ctypes import create_unicode_buffer, windll
@@ -223,10 +289,17 @@ def browse_local_sources(data):
         desktop = Path.home() / 'Desktop'
         if desktop.is_dir():
             locations.insert(1, str(desktop))
-    return dict(path=str(directory),parent=str(directory.parent),locations=list(dict.fromkeys(locations)),
-                more=not remaining and len(entries)>200,
-                entries=[dict(name=name,path=str(directory/name),directory=is_dir)
-                         for name,is_dir,_ in (entries if remaining else entries[:200])])
+    if more is None:
+        more = not remaining and len(entries) > 200
+    result = dict(path=str(directory), parent=str(directory.parent), locations=list(dict.fromkeys(locations)),
+                  more=more, previous_offset=max(0, offset - 200) if offset else None,
+                  entries=[dict(name=name, path=str(directory / name), directory=is_dir)
+                           for name, is_dir, _ in (entries if remaining else entries[:200])])
+    if seek:
+        result.update(offset=offset, match=match)
+    if name_search:
+        result[search_key] = name_search
+    return result
 
 
 

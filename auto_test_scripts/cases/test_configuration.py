@@ -9,7 +9,7 @@ from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 import wx
-from mulimgviewer.desktop.main import MulimgViewer
+from mulimgviewer.desktop.ui.main import MulimgViewer
 from mulimgviewer.src.config_values import synchronize, write_config, migrate_config_roles
 from mulimgviewer.src.utils import get_resource_path
 
@@ -35,9 +35,9 @@ class ConfigurationTests(unittest.TestCase):
         self.frames = []
         def resources(name):
             return str(self.directory) if str(name) == 'configs' else get_resource_path(name)
-        self.patch = patch('mulimgviewer.desktop.main.get_resource_path', side_effect=resources)
+        self.patch = patch('mulimgviewer.desktop.ui.main.get_resource_path', side_effect=resources)
         self.patch.start()
-        self.config_patch = patch('mulimgviewer.desktop.configuration.get_resource_path', side_effect=resources)
+        self.config_patch = patch('mulimgviewer.desktop.ui.configuration.get_resource_path', side_effect=resources)
         self.config_patch.start()
 
     def test_old_save_shortcuts_migrate_to_single_escape_pause_action(self):
@@ -55,7 +55,7 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_failed_language_save_preserves_the_current_language_in_both_clients(self):
         from mulimgviewer.browser.browser_controls import BrowserSession
-        from mulimgviewer.desktop import localization
+        from mulimgviewer.desktop.ui import localization
         from mulimgviewer.src.config_values import ConfigurationStore
 
         frame = self.frame()
@@ -295,7 +295,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(frame.row_col.GetValue(), '3,4')
 
     def test_native_confirmation_uses_application_labels_and_cancel_by_default(self):
-        from mulimgviewer.desktop.configuration import confirm_viewer_action
+        from mulimgviewer.desktop.ui.dialogs.dialogs import confirm_viewer_action
         from mulimgviewer.src.localization import set_language, tr
 
         frame = self.frame()
@@ -364,7 +364,7 @@ class ConfigurationTests(unittest.TestCase):
         existing.write_bytes(b'keep original')
         other = self.directory.parent / 'other.json'
         with patch('wx.FileDialog') as dialog_type, \
-                patch('mulimgviewer.desktop.configuration.confirm_file_replacement', return_value=False) as confirm:
+                patch('mulimgviewer.desktop.ui.configuration.confirm_file_replacement', return_value=False) as confirm:
             dialog = dialog_type.return_value.__enter__.return_value
             dialog.ShowModal.return_value = wx.ID_OK
             dialog.GetPath.side_effect = [str(existing.with_suffix('')), str(other.with_suffix(''))]
@@ -464,7 +464,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual({name: options[name] for name in saved}, saved)
 
     def test_exif_options_use_native_checkbox_labels_and_save(self):
-        from mulimgviewer.desktop.localization import tr
+        from mulimgviewer.desktop.ui.localization import tr
 
         frame = self.frame()
         original = frame.session.exif_configuration()['exif_display']
@@ -607,7 +607,7 @@ class ConfigurationTests(unittest.TestCase):
                     popup.assert_called_once()
 
     def test_language_menu_round_trip_keeps_control_values(self):
-        from mulimgviewer.desktop import localization
+        from mulimgviewer.desktop.ui import localization
         frame = self.frame()
         self.addCleanup(localization.set_language, 'en')
         def choose(code):
@@ -674,7 +674,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(frame.row_col.GetValue(), '3,2')
 
     def test_language_switch_keeps_open_dataset_and_pending_edit(self):
-        from mulimgviewer.desktop import localization
+        from mulimgviewer.desktop.ui import localization
         self.addCleanup(localization.set_language, 'en')
         frame = self.frame()
         source = Path(__file__).resolve().parents[1] / 'assets/images/source_001'
@@ -691,9 +691,9 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(frame.row_col.GetValue(), '2,3')
 
     def test_open_source_editor_and_about_follow_language(self):
-        from mulimgviewer.desktop import localization
-        from mulimgviewer.desktop.about import About
-        from mulimgviewer.desktop.path_select import PathSelectFrame
+        from mulimgviewer.desktop.ui import localization
+        from mulimgviewer.desktop.ui.dialogs.about import About
+        from mulimgviewer.desktop.ui.dialogs.source_selection import PathSelectFrame
         frame = self.frame()
         picker = PathSelectFrame(frame, video=False, paths=(), open_sources=Mock())
         about = About(frame, '4.0')
@@ -1000,7 +1000,7 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_future_gui_control_is_discovered_and_synced_to_both_configs(self):
         frame = self.frame()
-        from mulimgviewer.desktop.main_gui import MulimgViewerGui
+        from mulimgviewer.desktop.ui.layouts.main_gui import MulimgViewerGui
         initialize = MulimgViewerGui.__init__
         def upgraded(owner, *args, **kwargs):
             initialize(owner, *args, **kwargs)
@@ -1164,7 +1164,7 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_rebound_shortcut_help_matches_both_clients_in_every_language(self):
         from mulimgviewer.browser.browser_controls import BrowserSession
-        from mulimgviewer.desktop import localization
+        from mulimgviewer.desktop.ui import localization
         from mulimgviewer.src.languages import LANGUAGE_INFO
         from mulimgviewer.src.localization import catalog
 

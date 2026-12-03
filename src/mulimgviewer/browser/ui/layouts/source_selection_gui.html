@@ -1,0 +1,22 @@
+<dialog id="sources" data-movable aria-labelledby="sourcesTitle">
+ <form method="dialog">
+  <h2 id="sourcesTitle" data-dialog-handle>Parallel sources</h2>
+  <p id="pathHint"></p>
+  <p id="sourceError" role="alert" hidden></p>
+  <div class="actions source-tools">
+   <button type="button" id="browse">Add sources...</button>
+   <button type="button" id="removeLast" title="Remove the last source (Ctrl+Shift+Backspace).">Remove last</button>
+   <button type="button" id="removeAll" title="Clear the list (Ctrl+Shift+Delete).">Clear all</button>
+  </div>
+  <textarea rows="4" id="paths"
+   title="One folder or video file per line. You can paste paths, edit them, and change their order. Ctrl+A selects text; Ctrl+Z undoes edits."
+   aria-labelledby="sourcesTitle" aria-describedby="pathHint"></textarea>
+  <div class="source-footer">
+   <span id="sourceCount" role="status"></span>
+   <div class="actions">
+    <button>Cancel</button>
+    <button type="button" id="load">Apply and return</button>
+   </div>
+  </div>
+ </form>
+</dialog>

@@ -22,15 +22,25 @@ def verify_wheel(wheel, version):
             name = "mulimgviewer/" + source.relative_to(package).as_posix()
             if archive.read(name).splitlines() != source.read_bytes().splitlines():
                 raise ValueError(f"Wheel translation differs: {name}")
-        resources = ["browser/browser.html", "browser/form.json", "desktop/main_gui.fbp", "desktop/about_gui.fbp", "desktop/path_select_gui.fbp", "desktop/index_table_gui.fbp", "mulimgviewer.png", "mulimgviewer.svg", "configs/setting_limits.json", "configs/default_config.json",
+        resources = ["browser/ui/layouts/main_gui.html", "browser/ui/layouts/main_gui.json",
+                     "browser/ui/layouts/about_gui.html", "browser/ui/layouts/index_table_gui.html",
+                     "browser/ui/layouts/source_selection_gui.html",
+                     "mulimgviewer.png", "mulimgviewer.svg", "configs/setting_limits.json", "configs/default_config.json",
                      "configs/config_schema.json", "configs/userdef_config.json"]
         for pattern in ("src/custom_func/*/main.py", "src/custom_func/*/plugin.json",
-                        "font/using/*", "images/*.png", "browser/assets/*.css", "browser/assets/*.js"):
+                        "font/using/*", "images/*.png", "browser/ui/**/*.css", "browser/ui/**/*.js",
+                        "desktop/ui/layouts/*.fbp"):
             resources.extend(path.relative_to(package).as_posix()
                              for path in package.glob(pattern) if path.is_file())
-        missing = sorted(name for name in resources if f"mulimgviewer/{name}" not in archive.namelist())
+        packaged = set(archive.namelist())
+        missing = sorted(name for name in resources if f"mulimgviewer/{name}" not in packaged)
         if missing:
             raise ValueError(f"Missing runtime resources in {wheel.name}: {', '.join(missing)}")
+        frontend_prefixes = ("mulimgviewer/browser/", "mulimgviewer/desktop/")
+        stale = sorted(name for name in packaged if name.startswith(frontend_prefixes)
+                       and not name.endswith("/") and not (package.parent / name).is_file())
+        if stale:
+            raise ValueError(f"Stale frontend files in {wheel.name}. Rebuild from a clean directory: {', '.join(stale)}")
         version_file = "src/mulimgviewer/release_version.py"
         if (metadata["Version"] != version or
                 archive.read("mulimgviewer/release_version.py").splitlines() !=

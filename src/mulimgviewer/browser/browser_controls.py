@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from ..src.status_bar import STATUS_WIDTH_POLICY
 from ..src.config_values import (COMMAND_ERROR_DURATION_MS, CONFIGURATION_DRAFT_DELAY_MS, EDIT_MENU_ACTIONS, FIT_WINDOW_MINIMUM, configuration_export_path, format_hotkey_for_menu,
-                                 SIDEBAR_KEYBOARD_STEP_DIP, SIDEBAR_RESIZE_KEYS, SIDEBAR_RESIZE_MODIFIERS,
+                                 SIDEBAR_AUTO_WIDTH, SIDEBAR_KEYBOARD_STEP_DIP, SIDEBAR_RESIZE_KEYS, SIDEBAR_RESIZE_MODIFIERS,
                                  SIDEBAR_SHORTCUT_HINT, STAGED_VIEW_CONTROLS, STATIC_MENU_HOTKEYS, hotkey_parts,
                                  shortcut_editor_scope, shortcut_help, sidebar_width_dip)
 from ..src.config_values import SessionProfile
@@ -20,7 +20,7 @@ PACKAGE = Path(__file__).resolve().parents[1]
 
 @lru_cache(maxsize=1)
 def _browser_form():
-    with Path(__file__).with_name('form.json').open(encoding='utf-8') as source:
+    with (Path(__file__).with_name('ui') / 'layouts/main_gui.json').open(encoding='utf-8') as source:
         return json.load(source)
 
 
@@ -85,6 +85,15 @@ class BrowserSession(ViewerSession):
             document = self._configuration_snapshot(options, hotkeys=hotkeys)
             self._configuration_store().save('session', document)
 
+    def apply_settings_layout(self, data):
+        requested = data.get('sidebar_width', self.sidebar_width)
+        width = sidebar_width_dip({'sidebar_width_dip': requested})
+        if requested is not None and width is None:
+            raise ValueError('Invalid settings sidebar width')
+        if 'settings_sections' in data:
+            self.update_sections(data['settings_sections'])
+        self.sidebar_width = width
+
     def update_sections(self, sections):
         if not isinstance(sections, dict) or any(
                 key not in self.default_sections or type(value) is not bool for key, value in sections.items()):
@@ -135,11 +144,7 @@ class BrowserSession(ViewerSession):
             self.save_browser_window_bounds(data)
             return {}
         if action == 'sidebar-width':
-            requested = data['width']
-            width = sidebar_width_dip({'sidebar_width_dip': requested})
-            if requested is not None and width is None:
-                raise ValueError('Invalid settings sidebar width')
-            self.sidebar_width = width
+            self.apply_settings_layout({'sidebar_width': data['width']})
             self.persist()
             return {}
         if action == 'sections':
@@ -155,6 +160,7 @@ class BrowserSession(ViewerSession):
                 if revision < latest or (revision == latest and saved):
                     return {}
             options = self.configure(data['output'])
+            self.apply_settings_layout(data)
             document = self._configuration_snapshot(options)
             if revision is not None:
                 self._draft_revisions[tab] = (revision, False)
@@ -165,7 +171,7 @@ class BrowserSession(ViewerSession):
         store = self._configuration_store()
         if action in ('save', 'export', 'export-file'):
             options = self.configure(data['output'])
-            self.update_sections(data['settings_sections'])
+            self.apply_settings_layout(data)
             document = self._configuration_snapshot(options, role='load' if action == 'save' else 'session')
             if action == 'export-file':
                 path = configuration_export_path(data['directory'], data['name'])
@@ -253,7 +259,7 @@ class BrowserSession(ViewerSession):
                     command_error_duration_ms=COMMAND_ERROR_DURATION_MS,
                     menu_shortcuts=shortcuts, sidebar_keyboard_step=SIDEBAR_KEYBOARD_STEP_DIP,
                     sidebar_resize=dict(keys=SIDEBAR_RESIZE_KEYS, modifiers=SIDEBAR_RESIZE_MODIFIERS,
-                                        hint=SIDEBAR_SHORTCUT_HINT),
+                                        hint=SIDEBAR_SHORTCUT_HINT, automatic=SIDEBAR_AUTO_WIDTH),
                     index_probe={'interval_ms': INDEX_CACHE_PROBE_INTERVAL_MS, 'limit': INDEX_CACHE_PROBE_LIMIT},
                     index_pane_minimum=INDEX_PANE_MINIMUM_DIP,
                     index_copy_error=INDEX_COPY_ERROR, staged_view_controls=STAGED_VIEW_CONTROLS,

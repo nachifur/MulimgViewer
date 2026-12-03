@@ -16,9 +16,10 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 import wx
 from PIL import Image
-from mulimgviewer.desktop.main import MulimgViewer
+from mulimgviewer.desktop.ui.main import MulimgViewer
 from mulimgviewer.src.utils_img import ImgManager
 from mulimgviewer.src.resources import ResourceBudget
+from mulimgviewer.src.localization import tr
 from mulimgviewer.src.video_source import resolve_video_tools
 from mulimgviewer.src.render_layout import gap_pair
 
@@ -66,7 +67,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.addCleanup(os.chdir, self.previous)
         os.chdir(self.temp.name)
-        configuration = patch('mulimgviewer.desktop.configuration.get_resource_path',
+        configuration = patch('mulimgviewer.desktop.ui.configuration.get_resource_path',
                               return_value=str(Path(self.temp.name) / 'configs'))
         configuration.start()
         self.addCleanup(configuration.stop)
@@ -1276,12 +1277,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                                 and (vm._extract_threads, vm._stitch_threads) == (1, 3))
             self.assertEqual(vm.shared_config.thread_allocation['extract'], 1)
             self.assertEqual(vm.shared_config.thread_allocation['stitch'], 3)
-            # Pool publication occurs on a worker; its wx tooltip delivery is
-            # a separate queued event and can follow the state change.
-            self.pump_until(lambda: bool(self.frame._power_tip_text)
-                and self.frame.session.video_pipeline._extract_threads==1)
-            self.assertEqual(self.frame.session.video_pipeline._extract_threads,1)
-            self.assertIn('Active: Decode:',self.frame._power_tip_text)
+            self.assertIn('Active: Decode:', self.frame.session.performance_tooltip(tr))
         finally:
             release.set()
 
@@ -1351,7 +1347,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             target.SetFocus()
             self.pump_until(lambda: target.HasFocus() and frame._power_tooltip is not None
                             and frame._power_tooltip.IsShown())
-            self.assertIn('Active: Decode:', frame._power_tip_text)
+            self.assertIn('Active: Decode:', frame._power_tooltip.label.GetLabel())
             event = Mock()
             event.GetKeyCode.return_value = wx.WXK_ESCAPE
             event.GetModifiers.return_value = wx.MOD_NONE
@@ -1366,8 +1362,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             cpu=32.5, memory=1.5 * 1024 ** 3, fps=24., available=True))
         self.frame.session.cfg.is_playing = True
         try:
-            self.frame._refresh_power_tooltip()
-            text = self.frame._power_tip_text
+            text = self.frame.session.performance_tooltip(tr)
             self.assertIn('Average (10s): CPU 32.5%', text)
             self.assertIn('RAM 1.50 GiB', text)
             self.assertIn('24.0 FPS', text)
@@ -1383,16 +1378,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
             cfg.video_mode = False
             cfg.is_playing = True
             with patch.object(pacer, 'supply_period', return_value=.125):
-                self.frame._refresh_power_tooltip()
-                lines = self.frame._power_tip_text.splitlines()
+                lines = self.frame.session.performance_tooltip(tr).splitlines()
                 self.assertEqual(len(lines), 4)
                 self.assertIn('Supply: 8.00 FPS', lines[3])
             with patch.object(pacer, 'supply_period', return_value=None):
-                self.frame._refresh_power_tooltip()
-                self.assertIn('Supply: sampling...', self.frame._power_tip_text)
+                self.assertIn('Supply: sampling...', self.frame.session.performance_tooltip(tr))
             cfg.is_playing = False
-            self.frame._refresh_power_tooltip()
-            self.assertNotIn('Supply:', self.frame._power_tip_text)
+            self.assertNotIn('Supply:', self.frame.session.performance_tooltip(tr))
         finally:
             cfg.video_mode, cfg.is_playing = old_mode, old_playing
 
@@ -1404,15 +1396,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.session.export_control=control;self.frame.session.save_future=Future()
         try:
             with control.working(),control.working(),budget.acquire(1):
-                self.frame._refresh_power_tooltip()
-                lines=self.frame._power_tip_text.splitlines()
+                lines = self.frame.session.performance_tooltip(tr).splitlines()
                 self.assertEqual(len(lines),4)
                 self.assertTrue(lines[1].endswith('| Save: 2'))  # Nested coordinator work counts once.
             self.assertEqual(control.active_count(),0)
             with control.working():
                 self.frame.session.save_future.set_result(None)
-                self.frame._refresh_power_tooltip()
-                self.assertTrue(self.frame._power_tip_text.splitlines()[1].endswith('| Save: 0'))
+                self.assertTrue(self.frame.session.performance_tooltip(tr).splitlines()[1].endswith('| Save: 0'))
         finally:self.frame.session.save_future=None
 
     def test_paused_save_work_is_excluded_from_active_count(self):
@@ -1456,8 +1446,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         with patch.object(group,'total_budget',3), patch.object(
                 group,'activity_snapshot',side_effect=AssertionError('No history scan on GUI')), patch.object(
                 self.frame.session.image_pipeline.processing,'snapshot',side_effect=AssertionError('No cache scan on GUI')):
-            self.frame._refresh_power_tooltip()
-        text=self.frame._power_tip_text
+            text = self.frame.session.performance_tooltip(tr)
         self.assertEqual(len(text.splitlines()),4)
         self.assertIn('(limit: 3)',text)
         self.assertIn('Active: Decode:',text)
@@ -1856,7 +1845,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(settings_item.GetBorder(), settings_border)
 
     def test_native_bitmap_access_failure_falls_back_to_tiles_without_losing_geometry(self):
-        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
+        from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
         image=Image.new('RGBA',(160,96),(20,40,60,128))
         with patch.object(wx.Bitmap,'FromBufferRGBA',side_effect=RuntimeError('Failed to gain raw access to bitmap data.')):
             self.frame.display_bitmap(False,image,prepared_rgba=image.tobytes())
@@ -1873,13 +1862,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertIs(self.frame._img_bindings_target,self.frame.img_last)
 
     def test_large_display_skips_full_native_bitmap_and_bounds_native_tile_cache(self):
-        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
+        from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
         from mulimgviewer.src.canvas import rgba_display
         source=Image.new('RGBA',(9000,80),(20,40,60,255))
         image,data=rgba_display(source)
         source.close()
         self.assertIsNone(data,'Wide canvases must not retain a full RGBA byte copy')
-        with patch('mulimgviewer.desktop.main._canvas_bitmap',side_effect=AssertionError('No full native bitmap')):
+        with patch('mulimgviewer.desktop.ui.main._canvas_bitmap',side_effect=AssertionError('No full native bitmap')):
             self.frame.display_bitmap(False,image,prepared_rgba=data)
         canvas=self.frame.img_last
         self.assertIsInstance(canvas,TiledImageCanvas)
@@ -1890,7 +1879,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertLessEqual(len(canvas.tiles),2)
 
     def test_tiled_canvas_scroll_paints_only_visible_full_resolution_tiles(self):
-        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
+        from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
         window=wx.Frame(None,size=(320,180))
         viewport=wx.ScrolledWindow(window)
         viewport.SetScrollRate(1,1)
@@ -1909,7 +1898,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
 
     def test_viewport_canvas_paints_beyond_native_window_limit_and_preserves_mouse_coordinates(self):
-        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
+        from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
         window=wx.Frame(None,size=(320,180))
         viewport=wx.ScrolledWindow(window);viewport.SetScrollRate(1,1)
         source=Image.new('RGBA',(49232,80),(20,40,60,255))
@@ -1933,7 +1922,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             window.Destroy();self.app.Yield(True);source.close()
 
     def test_main_switches_between_viewport_and_regular_image_without_clipping(self):
-        from mulimgviewer.desktop.tiled_canvas import TiledImageCanvas
+        from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
         with Image.new('RGBA',(49232,80),'red') as image:
             self.frame.display_bitmap(False,image)
             canvas=self.frame.img_last
@@ -2086,7 +2075,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(self.frame.session.manager._show_all_func_layout,(2,1))
 
     def test_custom_controls_are_generated_names_and_input_is_not_saved(self):
-        from mulimgviewer.desktop.configuration import settings_controls
+        from mulimgviewer.desktop.ui.configuration import settings_controls
         from mulimgviewer.src.custom_func.main import get_available_algorithms
         self.assertTrue(hasattr(self.frame,'addfunc'))
         self.assertTrue(hasattr(self.frame,'delfunc'))
@@ -2245,7 +2234,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         with Image.open(composed) as image:self.assertEqual(image.format,'JPEG')
 
     def test_alpha_sliders_refresh_preview_export_snapshot_and_configuration(self):
-        from mulimgviewer.desktop.configuration import settings_controls,control_value,apply_value
+        from mulimgviewer.desktop.ui.configuration import settings_controls,control_value,apply_value
         self._use_image_input();self.frame.show_img()
         self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
         old_token=self.frame.session.image_context
@@ -2449,7 +2438,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.frame.SetAcceleratorTable(wx.NullAcceleratorTable)
                 from types import SimpleNamespace
                 key=SimpleNamespace(ControlDown=lambda:False,CmdDown=lambda:False,AltDown=lambda:False,ShiftDown=lambda:False,
-                    GetKeyCode=lambda:wx.WXK_ESCAPE,Skip=lambda:self.fail('Save pause key was not consumed'))
+                    GetKeyCode=lambda:wx.WXK_ESCAPE,GetModifiers=lambda:wx.MOD_NONE,
+                    Skip=lambda:self.fail('Save pause key was not consumed'))
                 self.frame._handle_viewer_key(key);release.set()
                 self.pump_until(lambda:self.frame.session.save_status=='Save: paused')
                 self.frame._handle_viewer_key(key)  # Repeated Esc must keep the task paused.
@@ -2535,7 +2525,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertTrue(self.frame.session.cfg.is_playing)
         page=self.frame.session.cfg.batch_idx
         key=SimpleNamespace(ControlDown=lambda:False,CmdDown=lambda:False,AltDown=lambda:False,ShiftDown=lambda:False,
-            GetKeyCode=lambda:wx.WXK_ESCAPE,Skip=lambda:self.fail('Playback pause key was not consumed'))
+            GetKeyCode=lambda:wx.WXK_ESCAPE,GetModifiers=lambda:wx.MOD_NONE,
+            Skip=lambda:self.fail('Playback pause key was not consumed'))
         self.frame._handle_viewer_key(key)
         self.assertFalse(self.frame.session.cfg.is_playing)
         self.assertFalse(self.frame.play_timer.IsRunning())
@@ -2689,9 +2680,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
         attempts = []
 
-        def choose_folder():
+        def choose_folder(*, preferred):
             self.assertEqual(frame.out_path_str, '')
-            attempts.append(True)
+            attempts.append(preferred)
             if len(attempts) == 1:
                 return str(destination / 'deleted-folder')
             frame.next_img(None)
@@ -2707,7 +2698,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.pump_until(lambda: frame.main_status_bar.GetStatusText(3) == 'Save: success')
             job = write.call_args.args[0]
         message.assert_called_once()
-        self.assertEqual(len(attempts), 2)
+        self.assertEqual(attempts, [None, str(destination / 'deleted-folder')])
         self.assertEqual(frame.out_path_str, str(destination))
         self.assertEqual(job.painted, first_page)
         self.assertEqual(job.manager.layout_params[35], 1)
@@ -2752,7 +2743,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         finally:release.set()
 
     def test_font_color_is_applied_to_preview_export_and_configuration(self):
-        from mulimgviewer.desktop.configuration import control_value
+        from mulimgviewer.desktop.ui.configuration import control_value
         self._use_image_input()
         self.frame.font_color.SetColour(wx.Colour(230,30,70))
         self.install_test_layout();self.frame.show_img()
@@ -3182,11 +3173,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(actual,expected,serial)
 
     def _open_hidden_index(self):
-        from mulimgviewer.desktop.index_table import IndexTable
+        from mulimgviewer.desktop.ui.dialogs.index_table import IndexTable
         class HiddenIndex(IndexTable):
             def Show(self, show=True):
                 return super().Show(False)
-        with patch('mulimgviewer.desktop.main.IndexTable',HiddenIndex):
+        with patch('mulimgviewer.desktop.ui.main.IndexTable',HiddenIndex):
             self.frame.index_table_gui(None)
         self.frame.indextablegui._choose_view(2)
         self.frame.indextablegui.change_view(None)
@@ -4118,7 +4109,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         (target / 'config_schema.json').write_text('{"roles_version": 2}', encoding='utf-8')
         configuration['output'].update(power_mode=4, cache_frames='3', cache_multiplier='2')
         path.write_text(json.dumps(configuration), encoding='utf-8')
-        with patch('mulimgviewer.desktop.configuration.get_resource_path', return_value=str(target)):
+        with patch('mulimgviewer.desktop.ui.configuration.get_resource_path', return_value=str(target)):
             MulimgViewer.load_configuration(self.frame, None)
             self.assertEqual(self.frame.session.cfg.power_mode, 4)
             self.assertEqual(self.frame.session.cfg.cache_num, 3)
@@ -4565,7 +4556,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertIsNone(frame.session.input_feedback)
 
     def open_manual_selector(self, *, video):
-        from mulimgviewer.desktop.path_select import PathSelectFrame
+        from mulimgviewer.desktop.ui.dialogs.source_selection import PathSelectFrame
 
         frame = self.frame
         frame.session.set_input_video_mode(video)

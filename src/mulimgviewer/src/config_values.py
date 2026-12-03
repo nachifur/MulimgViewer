@@ -233,6 +233,7 @@ def read_config(path):
 
 
 FIT_WINDOW_MINIMUM = (1000, 600)
+SIDEBAR_AUTO_WIDTH = dict(minimum=260, maximum=300, window_share=.45, padding=8)
 SIDEBAR_KEYBOARD_STEP_DIP = 16
 SIDEBAR_RESIZE_MODIFIERS = ('ALT', 'SHIFT')
 SIDEBAR_RESIZE_KEYS = ('LEFT', 'RIGHT', 'HOME')
@@ -289,6 +290,14 @@ def migrate_config_roles(directory):
     directory = Path(directory)
     marker = directory / 'config_schema.json'
     journal = directory / '.config_roles_migration.json'
+    if marker.is_file() and not journal.exists() and read_config(marker).get('roles_version') == 2:
+        return
+    with _session_file_lock(marker):
+        _migrate_config_roles(marker, journal)
+
+
+def _migrate_config_roles(marker, journal):
+    directory = marker.parent
     if marker.exists() and json.loads(marker.read_text(encoding='utf-8')).get('roles_version') == 2:
         # A previous swap finished but may have stopped before journal removal.
         journal.unlink(missing_ok=True)
@@ -407,6 +416,16 @@ class SessionProfile:
                                      key=lambda path: path.stat().st_mtime_ns, reverse=True):
                     document = read_config(source)
                     if document:
+                        if source == legacy[1]:
+                            # Only the old browser-specific file used the bundled-only font order.
+                            from .render_layout import bundled_title_fonts, title_font_catalog
+                            fonts = title_font_catalog()
+                            store = ConfigurationStore(configuration_directory, fonts=fonts)
+                            document = store._resolve_font(document, [
+                                path for path in bundled_title_fonts() if path.suffix == '.ttf'])
+                            index = document.get('output', {}).get('title_font')
+                            if type(index) is int and 0 <= index < len(fonts):
+                                document['title_font_name'] = fonts[index][0]
                         write_config(profile.path, document)
                         break
         return profile
@@ -484,6 +503,8 @@ class ConfigurationStore:
 
     def load(self, role, *, legacy_fonts=()):
         default = self.directory / 'default_config.json'
+        if default.is_file() or (self.directory / '.config_roles_migration.json').exists():
+            migrate_config_roles(self.directory)
         seed = self.seed / default.name
         factory = self.read(seed)
         if default != seed and default.is_file():
@@ -504,7 +525,7 @@ class ConfigurationStore:
             if self.profile is None:
                 session = self.read(self.session_path, legacy_fonts=legacy_fonts)
             else:
-                session = self._resolve_font(self.profile.read(), legacy_fonts)
+                session = self._resolve_font(self.profile.read(), ())
             return merge_config_document(session, manual)
         raise ValueError('Unknown configuration role')
 

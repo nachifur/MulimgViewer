@@ -26,19 +26,25 @@ def stage(prefix):
     app = prefix / "viewer"
     app.mkdir()
     # Ship maintained runtime files, excluding private algorithms, settings and caches.
-    files = subprocess.check_output(
-        ["git", "ls-files", "-z", "--", "src/mulimgviewer"], cwd=ROOT
+    package = Path("src/mulimgviewer")
+    tracked = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", package.as_posix()], cwd=ROOT
     ).decode("utf-8").split("\0")
-    resources = {Path(name) for name in files if name}
-    resources.update(Path("src/mulimgviewer") / name for name in ("mulimgviewer.png", "mulimgviewer.svg"))
+    ui_sources = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z", "--",
+         (package / "browser/ui").as_posix(), (package / "desktop/ui").as_posix()], cwd=ROOT
+    ).decode("utf-8").split("\0")
+    resources = {Path(name) for name in (*tracked, *ui_sources) if name}
+    resources.update(package / name for name in ("mulimgviewer.png", "mulimgviewer.svg", "browser/app.py", "desktop/app.py"))
     for path in sorted(resources):
-        if path.suffix not in {".py", ".json", ".png", ".svg", ".ttf", ".ttc"}:
+        source = ROOT / path
+        if not source.is_file() or path.suffix not in {".py", ".json", ".png", ".svg", ".ttf", ".ttc", ".html", ".css", ".js"}:
             continue
         if path.name in {"session_config.json", "userdef_config.json"}:
             continue
         target = app / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / path, target)
+        shutil.copy2(source, target)
     for name in ("LICENSE", "MulimgViewer.py"):
         shutil.copy2(ROOT / name, app)
     shutil.copy2(ROOT / "tools/packaging/self_check.py", app)

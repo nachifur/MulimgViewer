@@ -4,7 +4,9 @@ from pathlib import Path
 import unittest
 import xml.etree.ElementTree as ET
 
-GUI=Path(__file__).resolve().parents[2]/'src/mulimgviewer/desktop'
+ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = ROOT / 'src/mulimgviewer'
+GUI = PACKAGE / 'desktop/ui/layouts'
 CONTROLS={'wxCollapsiblePane','wxButton','wxTextCtrl','wxChoice','wxSlider','wxCheckBox','wxColourPickerCtrl',
     'wxListCtrl','wxSplitterWindow','wxPanel','wxScrolledWindow','wxStaticText','wxToggleButton',
     'wxSpinCtrl','wxSearchCtrl','wxStatusBar','wxRichTextCtrl','wxHyperlinkCtrl'}
@@ -16,7 +18,7 @@ def project(name):
 
 class GuiContractTests(unittest.TestCase):
     def test_backend_has_no_frontend_imports(self):
-        core = GUI.parent / 'src'
+        core = PACKAGE / 'src'
         for path in core.rglob('*.py'):
             tree = ast.parse(path.read_text(encoding='utf-8-sig'))
             for node in ast.walk(tree):
@@ -33,8 +35,8 @@ class GuiContractTests(unittest.TestCase):
     def test_frontend_adapters_access_session_instead_of_model_internals(self):
         internals = {'backend', 'cfg', 'manager', 'video_pipeline', 'image_pipeline',
                      'export_control', 'save_pool', 'processing', 'closed', 'exif', 'options', 'frame'}
-        for directory in (GUI, GUI.parent / 'browser'):
-            for path in directory.glob('*.py'):
+        for directory in (PACKAGE / 'desktop', PACKAGE / 'browser'):
+            for path in directory.rglob('*.py'):
                 tree = ast.parse(path.read_text(encoding='utf-8-sig'))
                 for node in ast.walk(tree):
                     if not isinstance(node, ast.Attribute) or node.attr not in internals:
@@ -55,7 +57,7 @@ class GuiContractTests(unittest.TestCase):
         import subprocess
         import sys
 
-        root = GUI.parents[2]
+        root = ROOT
         result = subprocess.run(
             [sys.executable, 'tools/generate_gui.py', '--browser-only', '--check'],
             cwd=root, capture_output=True, text=True, timeout=20,
@@ -69,7 +71,7 @@ class GuiContractTests(unittest.TestCase):
             self.assertFalse(re.match(r'^(m_|(?:fg|b|g|w|sb)Sizer\d)',name),name)
 
     def test_panels_do_not_have_control_only_validator_properties(self):
-        for name in ('main_gui','index_table_gui','about_gui','path_select_gui'):
+        for name in ('main_gui','index_table_gui','about_gui','source_selection_gui'):
             for panel in ET.parse(project(name)).findall(".//object[@class='wxPanel']"):
                 unsupported=[p.get('name') for p in panel.findall('property')
                              if p.get('name','').startswith('validator_')]
@@ -78,18 +80,18 @@ class GuiContractTests(unittest.TestCase):
     def test_gui_imports_from_source_checkout_and_installed_package(self):
         import subprocess
         import sys
-        root=GUI.parents[2]
+        root=ROOT
         for base,package in ((root,'src.mulimgviewer'),(root/'src','mulimgviewer')):
             with self.subTest(package=package):
                 code=(f'import sys; sys.path.insert(0,{str(base)!r}); '
-                      f'from {package}.desktop.main_gui import MulimgViewerGui; '
-                      f'from {package}.desktop.settings_panel import SettingsSection')
+                      f'from {package}.desktop.ui.layouts.main_gui import MulimgViewerGui; '
+                      f'from {package}.desktop.ui.settings_panel import SettingsSection')
                 result=subprocess.run([sys.executable,'-I','-c',code],cwd=root,
                                       capture_output=True,text=True,timeout=30)
                 self.assertEqual(result.returncode,0,result.stderr)
 
     def test_fbp_control_names_are_present_in_generated_modules(self):
-        for name in ('main_gui','index_table_gui','about_gui','path_select_gui'):
+        for name in ('main_gui','index_table_gui','about_gui','source_selection_gui'):
             fbp=ET.parse(project(name))
             tree=ast.parse((GUI/(name+'.py')).read_text(encoding='utf-8-sig'))
             actual={node.attr for node in ast.walk(tree) if isinstance(node,ast.Attribute)
@@ -100,7 +102,7 @@ class GuiContractTests(unittest.TestCase):
                     with self.subTest(gui=name,control=prop.text):self.assertIn(prop.text,actual,'Regenerate GUI from FBP')
 
     def test_fbp_event_handlers_exist_in_generated_modules(self):
-        for name in ('main_gui','index_table_gui','about_gui','path_select_gui'):
+        for name in ('main_gui','index_table_gui','about_gui','source_selection_gui'):
             fbp=ET.parse(project(name))
             tree=ast.parse((GUI/(name+'.py')).read_text(encoding='utf-8-sig'))
             methods={node.name for node in ast.walk(tree) if isinstance(node,ast.FunctionDef)}

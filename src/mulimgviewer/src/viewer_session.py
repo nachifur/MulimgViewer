@@ -13,6 +13,7 @@ import weakref
 import shutil
 import os
 import math
+import re
 from pathlib import Path
 from contextlib import contextmanager
 from .canvas import CanvasTileReader, DISPLAY_TILE_SIZE, tiled_display
@@ -906,7 +907,8 @@ class ViewerSession:
             raise ValueError('Enter one local path per line')
         paths = []
         for line in text.splitlines():
-            path = line.strip()
+            # Pasted lists can include a UTF-8 BOM on an otherwise blank line.
+            path = re.sub(r"^[\s\ufeff]+|[\s\ufeff]+$", "", line)
             if len(path) > 1 and path[0] == path[-1] and path[0] in ('"', "'"):
                 path = path[1:-1]
             if path:
@@ -1168,6 +1170,17 @@ class ViewerSession:
                 raise
             self._retain_configuration_edits(job.options, job.draft)
             return result
+
+    def submit_refresh_command(self, data, *, check_sources=True):
+        """Interpret a frontend refresh command and return its completion future."""
+        zoom = data['action'] == 'zoom-display'
+        direction = data['direction'] if zoom else None
+        if zoom and direction is None:
+            raise ValueError('Invalid zoom direction')
+        return self.submit_refresh(
+            data['settings'], page=data.get('page'), magnifier=data.get('magnifier'),
+            interval_edited=bool(data.get('interval_edited')), check_sources=check_sources,
+            zoom_direction=direction, accelerated=data.get('accelerated', False))
 
     def submit_refresh(self, options, *, page=None, magnifier=None, interval_edited=False,
                        check_sources=True, zoom_direction=None, accelerated=False):
@@ -3293,7 +3306,7 @@ class ViewerSession:
                     jpg_slider=policy['format'] == 0 and policy['jpg_independent'],
                     png_choice=policy['format'] == 1 and policy['png_independent'] and not policy['auto'])
 
-    def handle(self, data):
+    def handle(self, data, *, export_notify=None):
         action = data['action']
         if action == 'remember-picker-directory':
             self.picker_locations.remember(data['purpose'], data['path'], data.get('mode'), data.get('video'))
@@ -3318,10 +3331,14 @@ class ViewerSession:
             return self.press_export_button(data.get('settings', {}), data.get('directory', ''),
                                             data.get('output'), selection=data.get('selection'),
                                             selection_only=bool(data.get('selection_only')),
-                                            presented_revision=data.get('presented_revision'))
+                                            presented_revision=data.get('presented_revision'), notify=export_notify)
         if action == 'export-directory':
-            outcome = self.submit_export_directory(data['ticket'], data['directory'])
-            return {'started': outcome == 'started', 'retry': outcome == 'retry'}
+            directory = data['directory']
+            outcome = self.submit_export_directory(data['ticket'], directory, notify=export_notify)
+            result = {'started': outcome == 'started', 'retry': outcome == 'retry'}
+            if result['retry']:
+                result['retry_directory'] = self.picker_locations.initial('output', preferred=directory)
+            return result
         if action == 'cancel-export-directory':
             self.cancel_export_directory(data['ticket'])
             return

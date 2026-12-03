@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/app-icon.svg" type="image/svg+xml">
+<title>MulimgViewer</title>
+<link rel="stylesheet" href="/assets/layouts/main_gui.css">
+<!-- Load the viewer components before main.js starts the session. -->
+<script defer src="/assets/client.js"></script>
+<script defer src="/assets/dialogs/dialogs.js"></script>
+<script defer src="/assets/dialogs/about.js"></script>
+<script defer src="/assets/settings_panel.js"></script>
+<script defer src="/assets/configuration.js"></script>
+<script defer src="/assets/menus.js"></script>
+<script defer src="/assets/localization.js"></script>
+<script defer src="/assets/dialogs/file_picker.js"></script>
+<script defer src="/assets/dialogs/source_selection.js"></script>
+<script defer src="/assets/playback_controls.js"></script>
+<script defer src="/assets/dialogs/index_table.js"></script>
+<script defer src="/assets/dialogs/virtual_index_list.js"></script>
+<script defer src="/assets/canvas_menu.js"></script>
+<script defer src="/assets/save_controls.js"></script>
+<script defer src="/assets/canvas.js"></script>
+<script defer src="/assets/status_bar.js"></script>
+<script defer src="/assets/main.js"></script>
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none">
+<symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7V5h6l2 2h10v3 M3 9h19l-3 10H3z"/></symbol>
+<symbol id="icon-save" viewBox="0 0 24 24"><path d="M4 3h13l3 3v15H4z M8 3v6h8V3 M8 20v-7h8v7"/></symbol>
+<symbol id="icon-previous" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="icon-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="icon-play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></symbol>
+<symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14 M16 5v14"/></symbol>
+<symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 8 M20 4v6h-6"/></symbol>
+<symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5"/></symbol>
+<symbol id="icon-zoom" viewBox="0 0 24 24"><path d="M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M6 10h8 M10 6v8"/></symbol>
+<symbol id="icon-rotate" viewBox="0 0 24 24"><path d="M5 17a8 8 0 1 1 14-7 M20 4v7h-7"/></symbol>
+<symbol id="icon-flip" viewBox="0 0 24 24"><path d="M12 2v20 M3 18l6-12v12z M21 18 15 6v12z"/></symbol>
+<symbol id="icon-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5"/></symbol>
+<symbol id="icon-edit" viewBox="0 0 24 24"><path d="m4 15 11-11 5 5L9 20l-6 1z M13 6l5 5"/></symbol>
+<symbol id="icon-help" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2q-2 1-2 4 M12 18h.01"/></symbol>
+<symbol id="icon-list" viewBox="0 0 24 24"><path d="M8 6h13 M8 12h13 M8 18h13 M3 6h1 M3 12h1 M3 18h1"/></symbol>
+<symbol id="icon-grid" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M3 10h18 M10 4v16"/></symbol>
+<symbol id="icon-panel" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M15 4v16"/></symbol>
+<symbol id="icon-close" viewBox="0 0 24 24"><path d="m5 5 14 14 M19 5 5 19"/></symbol>
+<symbol id="icon-up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+<symbol id="icon-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+<symbol id="icon-delete" viewBox="0 0 24 24"><path d="M3 6h18 M6 6l1 15h10l1-15 M9 6V3h6v3"/></symbol>
+<symbol id="icon-info" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v6 M12 7h.01"/></symbol>
+</svg>
+<header><div id="menus" class="actions"></div></header>
+<nav aria-label="MulimgViewer">
+<button id="open" aria-label="Open" title="Open an input using the selected input mode." disabled><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg></button><select id="inputMode" aria-label="Input" title="Sequential: one source. Parallel auto: discover sources in a folder. Parallel manual: choose sources. File List: read paths from a text or CSV file."></select>
+<button id="save" aria-label="Save" title="Save using Save Settings (Ctrl+S). Esc pauses bulk saving; click Save to continue."><svg class="icon" aria-hidden="true"><use href="#icon-save"></use></svg></button>
+<button id="previous" aria-label="Last" title="Previous page (Ctrl+L)."><svg class="icon" aria-hidden="true"><use href="#icon-previous"></use></svg></button><button id="play" aria-label="Paused" title="Play / pause. Esc pauses playback."><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg></button><button id="next" aria-label="Next" title="Next page (Ctrl+N)."><svg class="icon" aria-hidden="true"><use href="#icon-next"></use></svg></button><button id="apply" aria-label="Refresh" title="Apply display and cache edits together (Ctrl+R)."><svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg></button>
+<input id="page" aria-label="Page" type="text" inputmode="numeric" value="1"><input id="slider" aria-label="Page" type="range" min="1" max="1" value="1"><span id="total">1</span>
+<button id="zoomTool" title="Magnifier" aria-label="Magnifier" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-zoom"></use></svg></button><button id="rotateTool" title="Rotate" aria-label="Rotate" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-rotate"></use></svg></button><button id="flipTool" title="Flip" aria-label="Flip" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-flip"></use></svg></button>
+</nav>
+<main><section id="stage" tabindex="0" aria-haspopup="dialog" aria-label="Image show area"><p id="empty" title="Open an image or video input to begin.">Image show area</p><div id="frame"><img id="canvas" draggable="false" alt="Image show area" hidden><div id="tileLayer" role="img" aria-label="Image show area" hidden></div><div id="outline" hidden></div></div></section>
+<div id="sidebarSash" role="separator" aria-orientation="vertical" aria-controls="settingsSidebar"></div>
+<aside id="settingsSidebar"><div class="actions"><button id="expand" title="Expand all settings groups.">Expand all</button><button id="collapse" title="Collapse all settings groups.">Collapse all</button></div><small id="settingsApplyHint" title="Edit several display settings, then apply them together. Power mode remains live; saving uses click-time settings.">Refresh to apply settings (Ctrl + R)</small><div id="fields"></div></aside></main>
+<footer><span id="mode"></span><span id="pageStatus"></span><span role="status"><span id="status"></span><span id="error" role="alert"></span></span><span id="saveProgress" aria-live="polite"></span></footer>
+<dialog id="picker" data-movable aria-labelledby="pickerTitle">
+ <h2 id="pickerTitle" data-dialog-handle tabindex="-1"></h2>
+ <div class="picker-row picker-address"><button id="up" aria-label="Parent folder" title="Parent folder">↑</button><label for="directory">Path</label><input id="directory" spellcheck="false" autocomplete="off"><button id="go">Go to path</button></div>
+ <div class="picker-search-tools">
+  <form class="picker-row" id="pickerSearchForm">
+   <label id="pickerSearchLabel" for="pickerSearchTerm">Search folders</label><input id="pickerSearchTerm" type="search" spellcheck="false" autocomplete="off">
+   <button type="submit">Search</button><button id="clearPickerSearch" type="button" hidden>Clear search</button>
+  </form>
+  <div class="picker-row"><label for="pickerSort">Sort by</label><select id="pickerSort">
+  <option value="name-asc">Name ↑</option><option value="name-desc">Name ↓</option>
+  <option value="modified-asc">Last modified ↑</option><option value="modified-desc">Last modified ↓</option>
+  </select></div>
+ </div>
+ <div class="pickerBody">
+  <select id="locations" size="8" aria-label="Locations"></select>
+  <div class="pickerContents">
+   <button id="previousFiles" type="button" hidden>Previous Page</button>
+   <div id="entries"></div>
+   <small id="emptyListing" hidden></small>
+   <button id="more" hidden>More</button>
+  </div>
+ </div>
+ <template id="pickerEntryIcon">
+  <svg class="icon" aria-hidden="true"><use href="#icon-file"></use></svg>
+ </template>
+ <form class="picker-row" id="newFolderForm" hidden>
+  <label for="newFolderName">Folder name</label><input id="newFolderName" required spellcheck="false" autocomplete="off">
+  <button id="createFolder" type="submit">Create</button><button id="cancelNewFolder" type="button">Cancel</button>
+ </form>
+ <p id="pickerStatus" role="alert"></p>
+ <div class="picker-footer">
+  <div class="picker-row" id="saveNameRow" hidden><label for="saveName">Name</label><input id="saveName" spellcheck="false"></div>
+  <div class="picker-row" id="pickerFilterRow" hidden><label for="pickerFilter">Format</label><select id="pickerFilter"></select></div>
+  <div class="actions pickerActions">
+   <button id="newFolder" type="button" hidden>New folder</button>
+   <button id="useDir"></button>
+   <button id="pickerClose">Cancel</button>
+  </div>
+ </div>
+</dialog>
+${about_gui}
+<dialog id="preferences" data-movable aria-labelledby="preferencesTitle"><h2 id="preferencesTitle" data-dialog-handle>Shortcuts / EXIF</h2><div id="prefFields"></div><div class="actions"><button id="prefOK">Apply</button><button id="prefClose">Close</button></div></dialog>
+${index_table_gui}
+<dialog id="imageActions">
+ <div class="actions">
+  <button id="contextRefresh" data-canvas-menu="refresh"></button>
+  <button id="contextPrevious" data-canvas-menu="previous"></button>
+  <button id="contextNext" data-canvas-menu="next"></button>
+  <button id="contextSave" data-canvas-menu="save"></button>
+ </div>
+ <button id="quickPick" data-canvas-menu="select"></button>
+ <button id="createHere" data-canvas-menu="create"></button>
+ <button id="clearHere" data-canvas-menu="clear"></button>
+ <details id="contextBox" hidden>
+  <summary></summary>
+  <div><button id="moveHere"></button><button id="deleteHere"></button></div>
+ </details>
+ <button id="inject"></button>
+</dialog>
+${source_selection_gui}
+<dialog id="viewerMessage" data-movable aria-labelledby="viewerMessageTitle" aria-describedby="viewerMessageBody">
+ <h2 id="viewerMessageTitle" data-dialog-handle></h2>
+ <p id="viewerMessageBody"></p>
+ <form method="dialog" class="actions">
+  <button id="viewerMessageDismiss" value="cancel" autofocus></button>
+  <button id="viewerMessageConfirm" value="confirm"></button>
+ </form>
+</dialog>
+<div id="powerTip" role="tooltip" hidden></div>
+</body></html>

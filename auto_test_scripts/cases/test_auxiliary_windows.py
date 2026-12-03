@@ -8,10 +8,10 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 import wx
-from mulimgviewer.desktop.about import About
-from mulimgviewer.desktop.localization import current_language, set_language
-from mulimgviewer.desktop.path_select import PathSelectFrame
-from mulimgviewer.desktop.virtual_index_list import VirtualIndexList
+from mulimgviewer.desktop.ui.dialogs.about import About
+from mulimgviewer.desktop.ui.localization import current_language, set_language
+from mulimgviewer.desktop.ui.dialogs.source_selection import PathSelectFrame
+from mulimgviewer.desktop.ui.dialogs.virtual_index_list import VirtualIndexList
 from mulimgviewer.src.languages import LANGUAGE_INFO
 from mulimgviewer.src.localization import catalog
 
@@ -111,6 +111,17 @@ class AuxiliaryWindowTests(unittest.TestCase):
         self.assertEqual(frame.releases_link.GetLabel(), 'Get new version')
         self.assertNotEqual(frame.releases_link.GetBackgroundColour(), wx.Colour(255, 0, 0))
 
+    def test_about_preserves_selected_details_when_update_notice_changes(self):
+        frame = About(None, '1.0')
+        self.windows.append(frame)
+        detail = '1.0'
+        start = frame.about_txt.GetValue().index(detail)
+        frame.about_txt.SetSelection(start, start + len(detail))
+        for version in ('2.0', '2026.12.03'):
+            frame.show_available_update(version)
+            self.assertIn(f'New version available: {version}', frame.about_txt.GetValue())
+            self.assertEqual(frame.about_txt.GetStringSelection(), detail)
+
     def test_about_details_grow_and_footer_remains_visible(self):
         frame = About(None, 'test')
         self.windows.append(frame)
@@ -133,6 +144,17 @@ class AuxiliaryWindowTests(unittest.TestCase):
             self.assertLessEqual(frame.paths_text.Position.x + frame.paths_text.Size.width, frame.ClientSize.width)
         self.assertGreater(heights[1], heights[0])
         self.assertLess(heights[2], heights[1])
+
+    def test_pasted_bom_does_not_count_as_a_source(self):
+        frame, callback = self.selector()
+        frame.paths_text.SetValue(' \ufeff \x1f')
+        self.assertFalse(frame.apply_button.IsEnabled())
+        self.assertEqual(frame.source_count.GetLabel(), '0 sources')
+
+        frame.paths_text.SetValue(' \ufeff  C:/one \n\ufeff\n"C:/two"\nC:/one')
+        self.assertEqual(frame.source_count.GetLabel(), '3 sources')
+        frame.on_apply(None)
+        self.assertEqual(callback.call_args.args[0], ['C:/one', 'C:/two', 'C:/one'])
 
     def test_empty_list_disables_destructive_actions_and_shows_count(self):
         frame, _ = self.selector()
@@ -196,7 +218,7 @@ class AuxiliaryWindowTests(unittest.TestCase):
                 completed(False, 'Source does not exist')
                 self.assertTrue(frame.IsEnabled())
                 self.assertIn('Source does not exist', frame.source_hint.GetLabel())
-                with patch('mulimgviewer.desktop.path_select.tr', side_effect=lambda key: 'Translated: ' + key):
+                with patch('mulimgviewer.desktop.ui.dialogs.source_selection.tr', side_effect=lambda key: 'Translated: ' + key):
                     frame._refresh_language()
                     self.assertEqual(frame.source_hint.GetLabel(), 'Translated: Source does not exist')
                 self.assertEqual(frame._paths(), paths)

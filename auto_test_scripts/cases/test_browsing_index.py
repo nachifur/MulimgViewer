@@ -265,7 +265,7 @@ class IndexWindowTests(unittest.TestCase):
         cls.app=wx.App.Get() or wx.App(False)
 
     def setUp(self):
-        from mulimgviewer.desktop.index_table import IndexTable
+        from mulimgviewer.desktop.ui.dialogs.index_table import IndexTable
         self.temp=tempfile.TemporaryDirectory()
         self.jumps=[]
         self.catalog=TimelineTests().model()
@@ -353,7 +353,7 @@ class IndexWindowTests(unittest.TestCase):
             self.assertEqual(window.match_label.GetLabel(), INDEX_COPY_ERROR)
 
     def test_chinese_index_preserves_view_and_search_on_switch(self):
-        from mulimgviewer.desktop import localization
+        from mulimgviewer.desktop.ui import localization
         self.addCleanup(localization.set_language, 'en')
         self.window.m_search_txt.ChangeValue('two.mp4')
         localization.set_language('zh_CN')
@@ -568,7 +568,7 @@ class IndexWindowTests(unittest.TestCase):
 
         with patch.object(self.wx, 'FileDialog') as dialog_type, \
                 patch.object(self.window, '_export', side_effect=create_before_worker) as submitted, \
-                patch('mulimgviewer.desktop.index_table.confirm_file_replacement', return_value=False) as confirm:
+                patch('mulimgviewer.desktop.ui.dialogs.index_table.confirm_file_replacement', return_value=False) as confirm:
             dialog = dialog_type.return_value.__enter__.return_value
             dialog.ShowModal.return_value = self.wx.ID_OK
             dialog.GetPath.return_value = str(target)

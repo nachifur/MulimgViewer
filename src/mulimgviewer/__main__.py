@@ -13,8 +13,8 @@ Image.MAX_IMAGE_PIXELS = None
 def __getattr__(name):
     # Existing desktop integrations can still import the native application class.
     if name == "MainAPP":
-        from .desktop import desktop_app
-        return getattr(desktop_app, name)
+        from .desktop.app import MainAPP
+        return MainAPP
     raise AttributeError(name)
 
 
@@ -25,7 +25,7 @@ def main():
     file_name = args[0] if args else None
     if browser_view:
         from .browser.browser_controls import BrowserSession
-        from .browser.web_view import start
+        from .browser.app import start
         from .src.config_values import SessionProfile
         from .src.utils import get_resource_path
 
@@ -55,7 +55,7 @@ def main():
             ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
         except AttributeError:
             ctypes.windll.user32.SetProcessDPIAware()
-    from .desktop.desktop_app import MainAPP
+    from .desktop.app import MainAPP
     MainAPP(file_name).MainLoop()
 
 

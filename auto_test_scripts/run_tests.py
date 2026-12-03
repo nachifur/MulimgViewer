@@ -31,7 +31,7 @@ def revision():
     # A source digest also identifies uncommitted code being reviewed.
     digest = hashlib.sha256()
     for path in sorted((ROOT/'src').rglob('*')):
-        if path.is_file() and path.suffix in ('.py', '.fbp', '.json') and path.name!='session_config.json':
+        if path.is_file() and path.suffix in ('.py', '.fbp', '.json', '.html', '.css', '.js') and path.name!='session_config.json':
             digest.update(path.relative_to(ROOT).as_posix().encode());digest.update(path.read_bytes())
     tests=hashlib.sha256()
     paths=[HOME/'run_tests.py',HOME/'generate_assets.py',HOME/'coverage.json']

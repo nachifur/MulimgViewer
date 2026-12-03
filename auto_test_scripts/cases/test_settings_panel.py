@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
 import wx
-from mulimgviewer.desktop.settings_panel import SettingsSection
+from mulimgviewer.desktop.ui.settings_panel import SettingsSection
 from PIL import Image
 import test_configuration as configuration_fixtures
 import test_export_modes as export_fixtures
@@ -75,7 +75,7 @@ class SettingsPanelTests(unittest.TestCase):
         self.assertTrue(all(not value for value in self.fixture.read()['settings_sections'].values()))
 
     def test_new_gui_group_and_nested_option_are_synced_without_losing_old_values(self):
-        from mulimgviewer.desktop.main_gui import MulimgViewerGui
+        from mulimgviewer.desktop.ui.layouts.main_gui import MulimgViewerGui
         f=self.frame;f.input_settings_pane.Collapse(True)
         f.save_configuration(None);f._save_session_configuration()
         original=MulimgViewerGui.__init__
@@ -156,7 +156,7 @@ class SettingsPanelTests(unittest.TestCase):
             refresh.assert_not_called()
 
     def test_cache_edits_use_shared_validation_on_focus_loss(self):
-        from mulimgviewer.desktop import localization
+        from mulimgviewer.desktop.ui import localization
         from mulimgviewer.src.localization import catalog
 
         f = self.frame
@@ -258,7 +258,7 @@ class SettingsPanelTests(unittest.TestCase):
         self.assertGreater(f.gap.Size.width,220)
 
     def test_removed_wrapper_panel_supports_startup_configuration_and_hide_restore(self):
-        from mulimgviewer.desktop.configuration import settings_controls
+        from mulimgviewer.desktop.ui.configuration import settings_controls
         f=self.frame
         self.assertFalse(hasattr(f,'m_panel4'))
         controls=settings_controls(f)

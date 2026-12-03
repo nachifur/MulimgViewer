@@ -10,8 +10,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / 'src/mulimgviewer'
-DESKTOP = PACKAGE / 'desktop'
-FORM = PACKAGE / 'browser/form.json'
+DESKTOP_LAYOUTS = PACKAGE / 'desktop/ui/layouts'
+FORM = PACKAGE / 'browser/ui/layouts/main_gui.json'
 LIMITS = PACKAGE / 'configs/setting_limits.json'
 FORM_KINDS = {
     'wxChoice': 'choice', 'wxSlider': 'slider', 'wxCheckBox': 'checkbox',
@@ -77,7 +77,7 @@ def browser_form():
         for child in node.findall('object'):
             collect_fields(child, group)
 
-    main = ET.parse(DESKTOP / 'main_gui.fbp')
+    main = ET.parse(DESKTOP_LAYOUTS / 'main_gui.fbp')
     for node in main.iter('object'):
         name = node.findtext("property[@name='name']", '')
         if name.endswith('_settings_pane'):
@@ -88,7 +88,7 @@ def browser_form():
             menus.append(describe(node))
     collect_fields(main.getroot())
     links = [dict(label=node.findtext("property[@name='label']"), url=node.findtext("property[@name='url']"))
-             for node in ET.parse(DESKTOP / 'about_gui.fbp').iter('object') if node.get('class') == 'wxHyperlinkCtrl']
+             for node in ET.parse(DESKTOP_LAYOUTS / 'about_gui.fbp').iter('object') if node.get('class') == 'wxHyperlinkCtrl']
     return dict(panes=panes, menus=menus, links=links, fields=fields), limits
 
 
@@ -119,8 +119,8 @@ def main():
     if args.browser_only:
         write_browser_form(args.check)
         return
-    for name in ('main_gui','index_table_gui','about_gui','path_select_gui'):
-        source=DESKTOP/f'{name}.fbp'
+    for name in ('main_gui','index_table_gui','about_gui','source_selection_gui'):
+        source=DESKTOP_LAYOUTS/f'{name}.fbp'
         if args.check:
             with tempfile.TemporaryDirectory() as directory:
                 project=ET.parse(source)
@@ -128,8 +128,8 @@ def main():
                 target=Path(directory)/source.name
                 project.write(target,encoding='utf-8',xml_declaration=True)
                 subprocess.run([args.generator,'-g',str(target)],check=True,cwd=directory)
-                actual=(source.parent/f'{name}.py').read_text(encoding='utf-8-sig').replace('\r\n','\n')
-                expected=(Path(directory)/f'{name}.py').read_text(encoding='utf-8-sig').replace('\r\n','\n')
+                actual = source.with_suffix('.py').read_text(encoding='utf-8-sig').rstrip('\n')
+                expected = target.with_suffix('.py').read_text(encoding='utf-8-sig').rstrip('\n')
                 if actual!=expected:raise SystemExit(f'{name}.py differs from FBP output')
         else:
             subprocess.run([args.generator,'-g',str(source)],check=True,cwd=source.parent)

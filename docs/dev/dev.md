@@ -4,28 +4,31 @@
 
 ## 从功能找到入口
 
-下表中的实现文件位于 `src/mulimgviewer/`，界面定义位于同级的 `desktop/`。
+以下路径相对于 `src/mulimgviewer/`。网页与桌面共用 `src/` 下的后端。维护同一功能时，可以先在两端的 `ui/` 下找同名模块。
 
-| 要修改的行为 | 从这里读起 |
-| --- | --- |
-| Web GUI | `browser/browser.html` · `browser/browser_controls.py` · `browser/web_view.py` |
-| ViewerSession | `src/viewer_session.py` · `src/viewer_backend.py` |
-| 主窗口、打开来源、按钮和绘图交互 | `desktop/main.py`；图像来源与索引数据见 `src/data.py` |
-| 拆帧、长视频寻帧、视频缓存调度 | `src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py` |
-| 图像异步显示、播放节奏、任务预算 | `src/image_pipeline.py`、`desktop/playback_controls.py`、`src/playback_policy.py`、`src/pipeline_executor.py` |
-| 算法执行、布局、缓存路径 | `src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py` |
-| 后台保存与编码 | `src/export_controller.py`、`src/image_encoding.py` |
-| 配置、右侧设置栏、状态栏和索引表 | `desktop/configuration.py`、`desktop/settings_panel.py`、`desktop/status_bar.py`、`desktop/index_table.py` |
+| 功能 | 网页端 | 桌面端 |
+| --- | --- | --- |
+| 启动与宿主 | `browser/app.py`、`browser/browser_controls.py` | `desktop/app.py` |
+| 命令接入 | `browser/ui/client.js` 通过 HTTP 提交命令 | `desktop/ui/client.py` 在进程内提交刷新、导航和保存命令 |
+| 主窗口与导航 | `browser/ui/main.js`、`playback_controls.js` | `desktop/ui/main.py`、`playback_controls.py` |
+| 画布与右键菜单 | `browser/ui/canvas.js`、`canvas_menu.js` | `desktop/ui/canvas.py`、`canvas_menu.py` |
+| 设置栏、配置、保存与状态 | `browser/ui/` 下的 `settings_panel.js`、`configuration.js`、`save_controls.js`、`status_bar.js` | `desktop/ui/` 下的同名 Python 模块 |
+| 来源选择、文件选择、索引与关于 | `browser/ui/dialogs/` | `desktop/ui/dialogs/` |
+| 索引表的按需列表 | `browser/ui/dialogs/virtual_index_list.js` | `desktop/ui/dialogs/virtual_index_list.py` |
+| 界面布局 | `browser/ui/layouts/` 下的 `main_gui.html`、`about_gui.html`、`index_table_gui.html`、`source_selection_gui.html` | `desktop/ui/layouts/` 下的同名 FBP 和生成的 Python |
+| 会话接口与图像来源 | `src/viewer_session.py`、`src/viewer_backend.py`、`src/data.py` | 共用 |
+| 视频解码、缓存与播放调度 | `src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`、`src/playback_policy.py`、`src/pipeline_executor.py` | 共用 |
+| 图像处理与导出 | `src/image_pipeline.py`、`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`、`src/export_controller.py`、`src/image_encoding.py` | 共用 |
 
 ### 修改 GUI
 
-1. 用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/main_gui.fbp`，修改控件和事件绑定。
+1. 用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/ui/layouts/main_gui.fbp`，修改控件和事件绑定。
 2. 运行 `python tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator "可执行文件的完整路径"`。用 `--check` 检查生成文件与定义是否匹配。
 3. 在实现层连接回调。布局参数沿用“修改多项后手动刷新”的交互；后台任务使用应用后的设置，保存使用点击时的参数。新增设置需检查加载、保存、重置和旧配置兼容。
 
 4. 打开主窗口实际操作一次，覆盖图像和视频两条入口，再执行对应测试。
 
-网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。
+网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。
 
 新增界面语言时，在 `src/mulimgviewer/src/languages.py` 登记稳定的语言代码、菜单名称和手册路径，在 `src/mulimgviewer/src/locales/<code>.json` 添加 UTF-8 译表。参考已有译表，保留英文键、格式占位符、快捷键和技术参数。运行配置回归测试，核对语言切换、设置保存与重置。
 
@@ -125,6 +128,16 @@ Invoke-Item (Join-Path $reportPath 'report.html')
 | `test_*.log` | 查看对应测试模块的执行日志。 |
 
 `PASSED` 表示本次选择的案例全部通过，`PASSED_WITH_SKIPS` 表示存在跳过，`FAILED` 表示检查未通过。审查完整回归时，还要确认没有未执行的模块、功能分组均完成验证。仅运行部分案例得到的通过结果，不能代替全量报告。
+
+#### 网页端和桌面端一致性检查
+
+安装 Chromium、Chrome 或 Edge，并在可启动桌面窗口的环境里运行：
+
+```sh
+python auto_test_scripts/run_tests.py --module test_frontend_parity --strict-skips
+```
+
+该模块会启动真实的桌面窗口和 Chromium，核对控件和菜单入口、启动与重置、旧配置迁移、大配置保存和刷新，以及索引表的快速导航与过期导出。报告中的失败和跳过分别表示已发现差异和未能验证的场景。案例数量代表测试范围，不能当作整款应用所有操作的数量。
 
 #### 第 5 步：定位失败并重新验证
 

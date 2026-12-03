@@ -46,14 +46,14 @@ class BrowserWorkspaceTests(unittest.TestCase):
     def test_standalone_start_opens_the_viewer_directly_and_handles_launch_failure(self):
         from unittest.mock import patch
         from urllib.request import ProxyHandler, build_opener
-        from mulimgviewer.browser import web_view
+        from mulimgviewer.browser import app
 
         for launch_error in (None, OSError('Browser was removed')):
             with self.subTest(launch_error=launch_error):
-                with patch.object(web_view, '_standalone_browser', return_value='browser'), \
-                        patch.object(web_view.subprocess, 'Popen', side_effect=launch_error) as spawn, \
-                        patch.object(web_view.webbrowser, 'open') as open_tab:
-                    server = web_view.start(self.session, standalone=True)
+                with patch.object(app, '_standalone_browser', return_value='browser'), \
+                        patch.object(app.subprocess, 'Popen', side_effect=launch_error) as spawn, \
+                        patch.object(app.webbrowser, 'open') as open_tab:
+                    server = app.start(self.session, standalone=True)
                 try:
                     url = 'http://' + server.address + '/'
                     self.assertEqual(spawn.call_count, 1)
@@ -83,10 +83,10 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from threading import Event, Thread
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser import web_view
+        from mulimgviewer.browser import app
 
-        with patch.object(web_view, '_standalone_browser', return_value=None), patch('webbrowser.open'):
-            server = web_view.start(self.session, standalone=True)
+        with patch.object(app, '_standalone_browser', return_value=None), patch('webbrowser.open'):
+            server = app.start(self.session, standalone=True)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         server.tab_close_grace = .8
@@ -123,7 +123,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         with patch('webbrowser.open'):
             server = start(self.session, tab_session_factory=BrowserSession)
@@ -167,11 +167,11 @@ class BrowserWorkspaceTests(unittest.TestCase):
         import json
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser import web_view
+        from mulimgviewer.browser import app
 
         config = self.session.root / 'session.json'
         with closing(BrowserSession(config)) as session, patch('webbrowser.open'):
-            server = web_view.start(session)
+            server = app.start(session)
             try:
                 client = build_opener(ProxyHandler({}))
                 origin = 'http://' + server.address
@@ -232,7 +232,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
         from mulimgviewer import __version__
-        from mulimgviewer.browser import web_view
+        from mulimgviewer.browser import app
 
         release = Event()
 
@@ -241,8 +241,8 @@ class BrowserWorkspaceTests(unittest.TestCase):
                 raise TimeoutError('Release check blocked the viewer')
             return 'v99.0.0'
 
-        with patch.object(web_view, 'latest_release_tag', side_effect=latest) as check, patch('webbrowser.open'):
-            server = web_view.start(self.session, check_updates=True)
+        with patch.object(app, 'latest_release_tag', side_effect=latest) as check, patch('webbrowser.open'):
+            server = app.start(self.session, check_updates=True)
             try:
                 client = build_opener(ProxyHandler({}))
                 request = Request(f'http://{server.address}/state', headers={'X-Viewer': '1'})
@@ -271,7 +271,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from urllib.request import Request, ProxyHandler, build_opener
         import json
         import time
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         folder = ASSETS / 'images/source_001'
         image_path = next(folder.glob('*.png'))
@@ -327,7 +327,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from time import monotonic, sleep
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         release = Event()
         self.addCleanup(release.set)
@@ -372,7 +372,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         source = self.session.root / 'transparent'
         source.mkdir()
@@ -406,7 +406,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         import json
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         source = self.session.root / 'opaque'
         source.mkdir()
@@ -436,7 +436,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         session = self.session
         folder = session.root / 'wide-input'
@@ -497,7 +497,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         import time
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         session = self.session
         with patch('webbrowser.open'):
@@ -543,7 +543,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
         import json
 
         session = self.session
@@ -633,7 +633,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
         import json
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         with patch('webbrowser.open'):
             server = start(self.session)
@@ -685,7 +685,7 @@ class BrowserWorkspaceTests(unittest.TestCase):
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
         import json
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         session = self.session
         options = dict(video_mode=True, choice_input_mode=1, row_col='1,2')
@@ -773,7 +773,7 @@ with closing(ViewerBackend.open_session()) as session:
         assert session.advance(1)
         assert session.manager.action_count == 1 and session.index({})['total'] > 1
 assert 'mulimgviewer.browser.browser_controls' not in sys.modules
-assert 'mulimgviewer.desktop.main' not in sys.modules
+assert 'mulimgviewer.desktop.ui.main' not in sys.modules
 """
         subprocess.run([sys.executable, '-c', script, str(ASSETS.parents[1] / 'src'),
                         str(ASSETS)], check=True, timeout=90)
@@ -945,6 +945,81 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         with self.assertRaises(FileNotFoundError):
             self.session.files(dict(path='missing', base=str(base), resolve_only=True))
 
+    def test_picker_expands_environment_paths_and_preserves_existing_literal_paths(self):
+        import os
+        from unittest.mock import patch
+
+        base = self.session.root / 'picker-environment'
+        base.mkdir()
+        file = base / 'source.json'
+        file.touch()
+        variable = 'MULIMG_PICKER_TEST_PATH'
+        reference = f'%{variable}%' if os.name == 'nt' else '$' + variable
+        with patch.dict(os.environ, {variable: str(base)}):
+            query = {'base': str(self.session.root)}
+            resolved = self.session.files({**query, 'path': f'"{reference}/source.json"', 'resolve_only': True})
+            self.assertEqual(resolved, {'path': str(file), 'directory': False})
+            picker = {'purpose': 'configuration-import'}
+            self.assertEqual(self.session.files({'path': reference, 'picker': picker})['path'], str(base))
+            target = self.session.files({**query, 'path': reference, 'save_target': True, 'name': 'new.json'})
+            self.assertEqual(target, {'directory': str(base), 'name': 'new.json'})
+            target = self.session.files({**query, 'path': str(self.session.root),
+                                         'save_target': True, 'name': f'{reference}/new.json'})
+            self.assertEqual(target, {'directory': str(base), 'name': 'new.json'})
+            literal = self.session.root / reference
+            literal.mkdir()
+            result = self.session.files({**query, 'path': reference, 'resolve_only': True})
+            self.assertEqual(result, {'path': str(literal), 'directory': True})
+
+    def test_picker_orders_numbered_names_consistently_across_pages_and_selection(self):
+        base = self.session.root / 'picker-numbered'
+        base.mkdir()
+        for number in range(1, 222):
+            (base / f'frame{number}.mp4').touch()
+        for number in (10, 2):
+            (base / f'set{number}').mkdir()
+        query = {'path': str(base), 'kind': 'video'}
+        first = self.session.files(query)
+        second = self.session.files({**query, 'offset': 200})
+        filenames = [entry['name'] for page in (first, second) for entry in page['entries']]
+        expected = [f'frame{number}.mp4' for number in range(1, 222)]
+        self.assertEqual(filenames, ['set2', 'set10', *expected])
+        self.assertEqual(self.session.files({**query, 'select_files': True})['paths'],
+                         [str(base / name) for name in expected])
+        self.assertEqual(self.session.files({**query, 'select_files': True, 'sort': 'name-desc'})['paths'],
+                         [str(base / name) for name in reversed(expected)])
+        match = self.session.files({**query, 'seek': 'prefix', 'prefix': 'frame2',
+                                   'after': 'frame20.mp4'})
+        self.assertEqual(match['entries'][match['match']]['name'], 'frame21.mp4')
+
+    def test_picker_excludes_hidden_entries_from_listing_search_and_selection(self):
+        import os
+
+        base = self.session.root / 'hidden-entries'
+        base.mkdir()
+        visible = base / 'visible.mp4'
+        visible.touch()
+        prefix = '' if os.name == 'nt' else '.'
+        hidden = base / f'{prefix}hidden.mp4'
+        folder = base / f'{prefix}hidden-folder'
+        hidden.touch()
+        folder.mkdir()
+        if os.name == 'nt':
+            import ctypes
+            import stat
+
+            for path in (hidden, folder):
+                attributes = path.stat().st_file_attributes
+                self.assertTrue(ctypes.windll.kernel32.SetFileAttributesW(
+                    str(path), attributes | stat.FILE_ATTRIBUTE_HIDDEN))
+        query = {'path': str(base), 'kind': 'video'}
+        self.assertEqual([entry['name'] for entry in self.session.files(query)['entries']], [visible.name])
+        self.assertEqual(self.session.files({**query, 'seek': 'prefix', 'prefix': prefix + 'hidden'}),
+                         {'match': None})
+        self.assertEqual(self.session.files({**query, 'select_files': True}), {'paths': [str(visible)]})
+        result = self.session.files({**query, 'path': str(hidden), 'resolve_only': True})
+        self.assertEqual(result, {'path': str(hidden), 'directory': False})
+
     def test_export_picker_filters_and_resolves_full_save_paths(self):
         folder = self.session.root / 'export-picker'
         folder.mkdir()
@@ -1006,6 +1081,103 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         for name in ('', ' ', '.', '..', '../outside', 'nested/child'):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Invalid folder name'):
                 self.session.files({'path': str(folder), 'create_folder': name})
+
+    def test_picker_searches_descendant_folders_by_name_across_pages(self):
+        import os
+
+        root = self.session.root / 'folder-search'
+        branch = root / 'branch' / 'deeper'
+        branch.mkdir(parents=True)
+        for i in range(1, 206):
+            (branch / f'Needle{i}').mkdir()
+        (root / 'Needle-file.txt').touch()
+        (root / 'Needle2').mkdir()
+        query = {'path': str(root), 'kind': 'folder', 'folder_search': '  nEeDlE  '}
+        first = self.session.files(query)
+        last = self.session.files({**query, 'offset': 200})
+        self.assertEqual(first['folder_search'], 'nEeDlE')
+        self.assertEqual(first['path'], str(root))
+        self.assertTrue(first['more'])
+        self.assertFalse(last['more'])
+        entries = first['entries'] + last['entries']
+        names = [item['name'] for item in entries]
+        self.assertEqual(len(names), 206)
+        self.assertEqual(names[:3], [os.path.join('branch', 'deeper', 'Needle1'), 'Needle2',
+                                     os.path.join('branch', 'deeper', 'Needle2')])
+        self.assertEqual(entries[-1]['path'], str(branch / 'Needle205'))
+        self.assertTrue(all(item['directory'] for item in entries))
+        self.assertEqual(self.session.files({**query, 'folder_search': 'no match'})['entries'], [])
+        self.assertEqual([row['name'] for row in self.session.files({**query, 'folder_search': ''})['entries']],
+                         ['branch', 'Needle2'])
+        end = self.session.files({**query, 'seek': 'last'})
+        self.assertEqual(end['entries'][end['match']]['path'], str(branch / 'Needle205'))
+
+    def test_picker_search_finds_nested_files_and_respects_the_active_file_type(self):
+        root = self.session.root / 'file-search'
+        nested = root / 'deep' / 'folder'
+        nested.mkdir(parents=True)
+        match2 = nested / 'MaTcH2.json'
+        match10 = root / 'Match10.json'
+        other = nested / 'Match-other.txt'
+        for path in (match2, match10, other, nested / 'unrelated.json'):
+            path.touch()
+        directory = nested / 'Match-folder'
+        directory.mkdir()
+
+        query = {'path': str(root), 'kind': 'config', 'name_search': ' MaTcH '}
+        result = self.session.files(query)
+        self.assertEqual(result['name_search'], 'MaTcH')
+        self.assertEqual([(row['path'], row['directory']) for row in result['entries']],
+                         [(str(directory), True), (str(match2), False), (str(match10), False)])
+        self.assertEqual(self.session.files({**query, 'select_files': True})['paths'],
+                         [str(match2), str(match10)])
+        self.assertEqual(self.session.files({**query, 'kind': 'all', 'select_files': True})['paths'],
+                         [str(match2), str(match10), str(other)])
+        self.assertEqual(self.session.files({**query, 'kind': 'folder'})['entries'],
+                         [result['entries'][0]])
+
+    def test_picker_folder_search_does_not_traverse_hidden_or_linked_branches(self):
+        import os
+
+        root = self.session.root / 'folder-search-hidden'
+        root.mkdir()
+        hidden = root / ('Hidden' if os.name == 'nt' else '.hidden')
+        (hidden / 'Needle-hidden').mkdir(parents=True)
+        if os.name == 'nt':
+            import ctypes
+            import stat
+
+            flags = hidden.stat().st_file_attributes | stat.FILE_ATTRIBUTE_HIDDEN
+            self.assertTrue(ctypes.windll.kernel32.SetFileAttributesW(str(hidden), flags))
+        outside = self.session.root / 'outside-folder-search'
+        (outside / 'Needle-outside').mkdir(parents=True)
+        try:
+            (root / 'linked').symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pass
+        (root / 'open' / 'Needle-visible').mkdir(parents=True)
+        result = self.session.files({'path': str(root), 'kind': 'folder', 'folder_search': 'needle'})
+        self.assertEqual([entry['path'] for entry in result['entries']], [str(root / 'open' / 'Needle-visible')])
+
+    def test_picker_keyboard_seek_uses_the_complete_filtered_sort_order(self):
+        base = self.session.root / 'picker-seek'
+        base.mkdir()
+        for index in range(420):
+            (base / f'{index:03d}.json').touch()
+        (base / '999.txt').touch()
+        query = {'path': str(base), 'kind': 'config'}
+        last = self.session.files({**query, 'seek': 'last'})
+        self.assertEqual((last['offset'], last['previous_offset'], len(last['entries'])), (400, 200, 20))
+        self.assertEqual(last['entries'][last['match']]['name'], '419.json')
+        self.assertFalse(last['more'])
+        match = self.session.files({**query, 'seek': 'prefix', 'prefix': '41', 'after': '419.json'})
+        self.assertEqual(match['entries'][match['match']]['name'], '410.json')
+        match = self.session.files({**query, 'seek': 'prefix', 'prefix': '41', 'sort': 'name-desc'})
+        self.assertEqual(match['entries'][match['match']]['name'], '419.json')
+        self.assertEqual(self.session.files({**query, 'seek': 'prefix', 'prefix': '999'}), {'match': None})
+        through_match = self.session.files({**query, 'offset': 200, 'remaining': True, 'through': 400})
+        self.assertEqual(len(through_match['entries']), 200)
+        self.assertTrue(through_match['more'])
 
     def test_directory_pages_use_one_global_sort(self):
         import os
@@ -1407,9 +1579,14 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
                                              directory=str(destination))), {'started': False, 'retry': False})
         first = session.handle(args)
         self.assertEqual(first['decision'], 'choose-directory')
+        removed_directory = destination / 'missing'
+        removed_directory.mkdir()
+        session.picker_locations.remember('output', removed_directory)
+        removed_directory.rmdir()
+        session.picker_locations.remember('export', removed_directory)
         missing = session.handle(dict(action='export-directory', ticket=first['ticket'],
-                                      directory=str(destination / 'missing')))
-        self.assertEqual(missing, {'started': False, 'retry': True})
+                                      directory=str(removed_directory)))
+        self.assertEqual(missing, {'started': False, 'retry': True, 'retry_directory': str(destination.resolve())})
         self.assertIn('Choose an output directory', session.export_state()['message'])
         displayed = session.revision
         session.handle(dict(action='next'))
@@ -1473,7 +1650,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import ProxyHandler, Request, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
         from mulimgviewer.src.index_model import IndexCatalog
 
         session = self.session
@@ -1553,7 +1730,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         self.session.load([str(ASSETS / 'images/source_001')], self.session.options)
         with patch('webbrowser.open'):
@@ -2082,7 +2259,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
     def test_closing_browser_session_while_initial_input_is_pending(self):
         from threading import Event, Thread
         from unittest.mock import patch
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         session = BrowserSession()
         release, finished = Event(), Event()
@@ -2116,7 +2293,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
         from mulimgviewer.src import viewer_session
         from mulimgviewer.src.index_model import export_filename
 
@@ -2178,7 +2355,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from threading import Event
         from unittest.mock import patch
         from urllib.request import Request, ProxyHandler, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
         from mulimgviewer.src import viewer_session
 
         session = self.session
@@ -2235,7 +2412,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from urllib.request import Request, build_opener, ProxyHandler
         from urllib.error import HTTPError
         from zipfile import is_zipfile
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         with patch('webbrowser.open'):
             server = start(self.session)
@@ -2277,7 +2454,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from unittest.mock import patch
         from urllib.request import ProxyHandler, Request, build_opener
         import json
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         session = self.session
         session.resource_monitor.close()
@@ -2328,7 +2505,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import ProxyHandler, Request, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         session = self.session
         with patch('webbrowser.open'):
@@ -2358,7 +2535,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from concurrent.futures import Future
         from unittest.mock import patch
         from urllib.request import ProxyHandler, Request, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         with patch('webbrowser.open'):
             server = start(self.session)
@@ -2383,7 +2560,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         import json
         from unittest.mock import Mock, patch
         from mulimgviewer.src.config_values import SessionProfile
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         profile = SessionProfile(self.session.root / 'window.json')
         profile.update_window_state({'x': 20, 'y': 25, 'w': 800, 'h': 600})
@@ -2399,8 +2576,8 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         self.assertEqual(session.browser_window_state(), (bounds, True))
         process = Mock()
         process.poll.return_value = 0
-        with patch('mulimgviewer.browser.web_view._standalone_browser', return_value='chromium'), \
-                patch('mulimgviewer.browser.web_view.subprocess.Popen', return_value=process) as launch:
+        with patch('mulimgviewer.browser.app._standalone_browser', return_value='chromium'), \
+                patch('mulimgviewer.browser.app.subprocess.Popen', return_value=process) as launch:
             server = start(session, standalone=True)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -2420,7 +2597,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         from unittest.mock import patch
         from urllib.error import HTTPError
         from urllib.request import ProxyHandler, Request, build_opener
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
 
         with patch('webbrowser.open'):
             server = start(self.session)
@@ -2432,8 +2609,12 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
             with urlopen(origin + route) as response:
                 page = response.read()
             assets = re.findall(rb'(?:src|href)="(/assets/[^"]+)"', page)
-            self.assertIn(b'/assets/viewer.css', assets)
-            self.assertEqual(assets[-1], b'/assets/app.js')
+            self.assertIn(b'/assets/layouts/main_gui.css', assets)
+            self.assertIn(b'/assets/dialogs/file_picker.js', assets)
+            self.assertIn(b'/assets/dialogs/virtual_index_list.js', assets)
+            self.assertEqual(assets[-1], b'/assets/main.js')
+            for dialog_id in (b'about', b'catalog', b'sources'):
+                self.assertIn(b'<dialog id="' + dialog_id + b'"', page)
             for asset in assets:
                 path = asset.decode('ascii')
                 with urlopen(origin + path) as response:
@@ -2441,10 +2622,10 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
                     self.assertEqual(response.headers.get_content_type(), media_type)
                     self.assertTrue(response.read())
         with self.assertRaises(HTTPError) as failure:
-            urlopen(origin + '/assets/../form.json')
+            urlopen(origin + '/assets/layouts/main_gui.json')
         self.assertEqual(failure.exception.code, 404)
         with self.assertRaises(HTTPError) as failure:
-            urlopen(Request(origin + '/assets/app.js', headers={'Host': 'other.invalid'}))
+            urlopen(Request(origin + '/assets/main.js', headers={'Host': 'other.invalid'}))
         self.assertEqual(failure.exception.code, 403)
 
     def test_http_browser_transport_and_view_index(self):
@@ -2453,7 +2634,7 @@ assert 'mulimgviewer.desktop.main' not in sys.modules
         urlopen = build_opener(ProxyHandler({})).open
         from urllib.error import HTTPError
         import json
-        from mulimgviewer.browser.web_view import start
+        from mulimgviewer.browser.app import start
         s = self.session
         with patch('webbrowser.open'):
             http = start(s)

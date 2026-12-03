@@ -55,15 +55,24 @@ def probe_manifest(folder):
         baseline='current code with raw-inventory/dual-threshold pressure control disabled')
 
 
+def desktop_main_path(root):
+    desktop = root / 'src/mulimgviewer/desktop'
+    current = desktop / 'ui/main.py'
+    return current if current.is_file() else desktop / 'main.py'
+
+
 def worker(args):
+    from importlib import import_module
+
     import psutil
     import wx
-    from mulimgviewer.desktop.main import MulimgViewer
     from mulimgviewer.src.resources import CHILD_CPU
     from mulimgviewer.src.video_source import resolve_video_tools
 
+    expected = desktop_main_path(ROOT).resolve()
+    module = '.'.join(expected.relative_to(ROOT / 'src').with_suffix('').parts)
+    MulimgViewer = import_module(module).MulimgViewer
     loaded=Path(sys.modules[MulimgViewer.__module__].__file__).resolve()
-    expected=(ROOT/'src/mulimgviewer/desktop/main.py').resolve()
     if loaded!=expected:
         raise RuntimeError(f'Comparison loaded wrong source: {loaded}; expected {expected}')
 
@@ -401,9 +410,11 @@ def worker(args):
             effective_cpu_budget=vm._pipeline_workers.total_budget,
             stage_target=getattr(cfg,'stage_allocation_target',None)),
         source_hashes={name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in (
-            'src/mulimgviewer/desktop/main.py', 'src/mulimgviewer/src/video_manager.py',
-            'src/mulimgviewer/desktop/playback_controls.py', 'src/mulimgviewer/src/data.py',
-            'src/mulimgviewer/desktop/configuration.py', 'src/mulimgviewer/src/playback_policy.py',
+            expected.relative_to(ROOT).as_posix(), 'src/mulimgviewer/src/video_manager.py',
+            (expected.parent / 'playback_controls.py').relative_to(ROOT).as_posix(),
+            'src/mulimgviewer/src/data.py',
+            (expected.parent / 'configuration.py').relative_to(ROOT).as_posix(),
+            'src/mulimgviewer/src/playback_policy.py',
             'src/mulimgviewer/src/utils_img.py', 'src/mulimgviewer/src/pipeline_executor.py',
             'src/mulimgviewer/src/video_decoder.py', 'src/mulimgviewer/src/canvas.py',
             'src/mulimgviewer/src/custom_pipeline.py', 'src/mulimgviewer/src/image_pipeline.py',
@@ -553,7 +564,7 @@ def main():
     if args.config:args.config=str(Path(args.config).resolve())
     if args.source_root:
         ROOT=args.source_root.resolve()
-        if not (ROOT/'src/mulimgviewer/desktop/main.py').is_file():
+        if not desktop_main_path(ROOT).is_file():
             parser.error('Comparison source root is missing main.py; refusing installed-source fallback')
         sys.path.insert(0,str(ROOT/'src'))
     if args.folder:

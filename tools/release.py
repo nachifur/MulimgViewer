@@ -8,6 +8,7 @@ from email.parser import BytesParser
 from pathlib import Path
 from runpy import run_path
 from zipfile import ZipFile
+import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,13 +27,32 @@ def verify_wheel(wheel, version):
                      "browser/ui/layouts/about_gui.html", "browser/ui/layouts/index_table_gui.html",
                      "browser/ui/layouts/source_selection_gui.html",
                      "mulimgviewer.png", "mulimgviewer.svg", "configs/setting_limits.json", "configs/default_config.json",
-                     "configs/config_schema.json", "configs/userdef_config.json"]
+                     "configs/config_schema.json"]
         for pattern in ("src/custom_func/*/main.py", "src/custom_func/*/plugin.json",
                         "font/using/*", "images/*.png", "browser/ui/**/*.css", "browser/ui/**/*.js",
                         "desktop/ui/layouts/*.fbp"):
             resources.extend(path.relative_to(package).as_posix()
                              for path in package.glob(pattern) if path.is_file())
         packaged = set(archive.namelist())
+        for private in ('userdef_config.json', 'session_config.json', '.config_roles_migration.json'):
+            if f'mulimgviewer/configs/{private}' in packaged:
+                raise ValueError(f'Personal configuration must not be bundled in a wheel: {private}')
+        # Validate Python modules as well as static assets; a successful source
+        # checkout test must not conceal missing or stale files in a wheel.
+        maintained = subprocess.check_output(
+            ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'src/mulimgviewer'], cwd=ROOT
+        ).decode('utf-8').split('\0')
+        for relative in maintained:
+            source = ROOT / relative
+            if source.suffix != '.py' or not source.is_file():
+                continue
+            if 'custom_func' in source.parts and source.parent.name != 'custom_func':
+                tracked = subprocess.check_output(['git', 'ls-files', '--', str(source)], cwd=ROOT)
+                if not tracked.strip():
+                    continue
+            name = 'mulimgviewer/' + source.relative_to(package).as_posix()
+            if name not in packaged or archive.read(name).splitlines() != source.read_bytes().splitlines():
+                raise ValueError(f'Missing or stale Python module in wheel: {name}')
         missing = sorted(name for name in resources if f"mulimgviewer/{name}" not in packaged)
         if missing:
             raise ValueError(f"Missing runtime resources in {wheel.name}: {', '.join(missing)}")
@@ -53,12 +73,18 @@ def verify_distributions(dist, version):
     if len(wheels) != 1 or not (dist / f"mulimgviewer-{version}.tar.gz").is_file():
         raise ValueError(f"Expected one v{version} wheel and its source archive under {dist}")
     verify_wheel(wheels[0], version)
+    with tarfile.open(dist / f'mulimgviewer-{version}.tar.gz') as source_archive:
+        for name in ('pyproject.toml', 'requirements.txt', 'src/mulimgviewer/release_version.py',
+                     'src/mulimgviewer/browser/command_receipts.py'):
+            member = source_archive.extractfile(f'mulimgviewer-{version}/{name}')
+            if member is None or member.read().splitlines() != (ROOT / name).read_bytes().splitlines():
+                raise ValueError(f'Missing or stale source archive file: {name}')
 
 
 def release_version():
-    version = run_path(str(ROOT / "src/mulimgviewer/release_version.py"))["__version__"]
-    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
-        raise ValueError("Use a release number such as 4.0.0")
+    namespace = run_path(str(ROOT / "src/mulimgviewer/release_version.py"))
+    version = namespace["__version__"]
+    namespace["version_key"](version)
     return version
 
 
@@ -173,9 +199,15 @@ if __name__ == "__main__":
     parser.add_argument("--tag", help="Verify a release tag and write GitHub release notes")
     parser.add_argument("--dist", type=Path, help="Check the built wheel, runtime resources and source archive")
     parser.add_argument("--print-tag", action="store_true", help="Print the tag for the configured version")
+    parser.add_argument("--github-output", action="store_true", help="Write validated version/channel outputs for Actions")
     args = parser.parse_args()
     try:
-        if args.print_tag:
+        if args.github_output:
+            version = release_version()
+            preview = run_path(str(ROOT / 'src/mulimgviewer/release_version.py'))['is_prerelease'](version)
+            with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+                output.write(f'version={version}\nprerelease={str(preview).lower()}\n')
+        elif args.print_tag:
             print(f"v{release_version()}")
         elif args.dist:
             verify_distributions(args.dist, release_version())

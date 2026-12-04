@@ -87,3 +87,21 @@ msgstr "**Cache dan pemeliharaan.** Setiap sesi memakai `mulimg-session-*` sendi
 
 msgid "**操作细节。** 文本输入框保留 Ctrl+A 和普通字母输入，编辑控件时方向键优先操作控件。网页显示大画布时按可视区域分块，图像悬停可查看坐标、RGBA 和尺寸。网页的 Fit window to image 可请求调整独立窗口，普通标签页仍可使用页面内的画布布局。"
 msgstr "**Detail interaksi.** Ctrl+A dan huruf tetap bekerja di kolom teks. Tombol panah mengendalikan editor aktif. Peramban memuat petak kanvas besar yang terlihat. Arahkan penunjuk ke gambar untuk melihat koordinat, RGBA, dan ukuran. Fit window to image dapat meminta perubahan ukuran jendela mandiri. Tab biasa memakai tata letak halaman."
+
+msgid "4.0.0b1"
+msgstr "4.0.0b1"
+
+msgid "**v4 预览版 1**。版本号为 `4.0.0b1`，先发布 GitHub 预发布；本次不发布 PyPI/AUR。"
+msgstr "**v4 Preview 1**. Versi `4.0.0b1` diterbitkan pertama sebagai prarilis GitHub, tanpa PyPI/AUR."
+
+msgid "**双入口离线包**。桌面与网页共用后端和运行库；Windows 提供 ZIP 和安装器。支持预发布版本更新检查，安装版配置写入用户目录。"
+msgstr ""
+"**Paket offline dengan dua peluncur**. Desktop dan web berbagi backend serta pustaka; Windows "
+"menawarkan ZIP dan pemasang. Pemeriksaan pembaruan prarilis didukung dan konfigurasi aplikasi "
+"terpasang disimpan di direktori pengguna."
+
+msgid "**网页操作与恢复**。菜单、配置、索引和保存使用共享规则；丢失命令回复时查询实际结果，避免重复保存。缓存格式支持 JPG、PNG 和自动选择，可独立设置缓存质量与压缩。"
+msgstr ""
+"**Operasi web dan pemulihan**. Menu, konfigurasi, indeks dan penyimpanan berbagi aturan. Balasan "
+"yang hilang dipulihkan dari hasil nyata agar tidak menyimpan dua kali. Cache menyediakan JPG, PNG"
+" dan otomatis dengan kualitas serta kompresi independen."

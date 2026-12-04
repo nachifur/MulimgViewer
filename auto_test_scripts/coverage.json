@@ -133,17 +133,26 @@
     "modules": [
       "test_auxiliary_windows",
       "test_gui_contract",
-      "test_video_gui_async"
+      "test_video_gui_async",
+      "test_frontend_parity"
     ]
   },
   "frontend_parity": {
     "label": "Desktop and Chromium workflow parity",
-    "modules": ["test_frontend_parity"]
+    "modules": [
+      "test_frontend_parity"
+    ]
   },
   "browser_workspace": {
     "label": "独立网页界面、共享拼接和浏览器导出",
     "modules": [
       "test_browser_workspace"
+    ]
+  },
+  "release_packaging": {
+    "label": "预发布版本、更新通道、安装包文件与用户配置隔离",
+    "modules": [
+      "test_release"
     ]
   }
 }

@@ -276,3 +276,148 @@ msgstr "`src/viewer_session.py` · `src/viewer_backend.py`"
 
 msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
 msgstr "ब्राउज़र पैकेज में शामिल `browser/form.json` पढ़ता है। wxFormBuilder के बिना इसे अपडेट करने के लिए `python tools/generate_gui.py --browser-only` चलाएँ। FBP से मिलान जाँचने के लिए `--check` जोड़ें।"
+
+msgid "以下路径相对于 `src/mulimgviewer/`。网页与桌面共用 `src/` 下的后端。维护同一功能时，可以先在两端的 `ui/` 下找同名模块。"
+msgstr ""
+"ये पथ `src/mulimgviewer/` के सापेक्ष हैं। वेब और डेस्कटॉप `src/` का बैकएंड साझा करते हैं। एक ही "
+"सुविधा बदलते समय दोनों के `ui/` में समान नाम वाले मॉड्यूल पहले देखें।"
+
+msgid "功能"
+msgstr "सुविधा"
+
+msgid "网页端"
+msgstr "वेब"
+
+msgid "桌面端"
+msgstr "डेस्कटॉप"
+
+msgid "启动与宿主"
+msgstr "आरंभ और होस्ट"
+
+msgid "`browser/app.py`、`browser/browser_controls.py`"
+msgstr "`browser/app.py`、`browser/browser_controls.py`"
+
+msgid "`desktop/app.py`"
+msgstr "`desktop/app.py`"
+
+msgid "命令接入"
+msgstr "कमांड इंटरफ़ेस"
+
+msgid "`browser/ui/client.js` (HTTP)"
+msgstr "`browser/ui/client.js` (HTTP)"
+
+msgid "`desktop/ui/client.py` (Python)"
+msgstr "`desktop/ui/client.py` (Python)"
+
+msgid "主窗口与导航"
+msgstr "मुख्य विंडो और नेविगेशन"
+
+msgid "`browser/ui/main.js`、`playback_controls.js`"
+msgstr "`browser/ui/main.js`、`playback_controls.js`"
+
+msgid "`desktop/ui/main.py`、`playback_controls.py`"
+msgstr "`desktop/ui/main.py`、`playback_controls.py`"
+
+msgid "画布与右键菜单"
+msgstr "कैनवास और संदर्भ मेनू"
+
+msgid "`browser/ui/canvas.js`、`canvas_menu.js`"
+msgstr "`browser/ui/canvas.js`、`canvas_menu.js`"
+
+msgid "`desktop/ui/canvas.py`、`canvas_menu.py`"
+msgstr "`desktop/ui/canvas.py`、`canvas_menu.py`"
+
+msgid "设置栏、配置、保存与状态"
+msgstr "सेटिंग, कॉन्फ़िगरेशन, सहेजना और स्थिति"
+
+#, python-brace-format
+msgid "`browser/ui/{settings_panel,configuration,save_controls,status_bar}.js`"
+msgstr "`browser/ui/{settings_panel,configuration,save_controls,status_bar}.js`"
+
+#, python-brace-format
+msgid "`desktop/ui/{settings_panel,configuration,save_controls,status_bar}.py`"
+msgstr "`desktop/ui/{settings_panel,configuration,save_controls,status_bar}.py`"
+
+msgid "来源选择、文件选择、索引与关于"
+msgstr "स्रोत, फ़ाइल चयन, सूचकांक और परिचय"
+
+msgid "`browser/ui/dialogs/`"
+msgstr "`browser/ui/dialogs/`"
+
+msgid "`desktop/ui/dialogs/`"
+msgstr "`desktop/ui/dialogs/`"
+
+msgid "索引表的按需列表"
+msgstr "माँग पर सूचकांक सूची"
+
+msgid "`browser/ui/dialogs/virtual_index_list.js`"
+msgstr "`browser/ui/dialogs/virtual_index_list.js`"
+
+msgid "`desktop/ui/dialogs/virtual_index_list.py`"
+msgstr "`desktop/ui/dialogs/virtual_index_list.py`"
+
+msgid "界面布局"
+msgstr "इंटरफ़ेस लेआउट"
+
+#, python-brace-format
+msgid "`browser/ui/layouts/{main,about,index_table,source_selection}_gui.html`"
+msgstr "`browser/ui/layouts/{main,about,index_table,source_selection}_gui.html`"
+
+#, python-brace-format
+msgid "`desktop/ui/layouts/{main,about,index_table,source_selection}_gui.{fbp,py}`"
+msgstr "`desktop/ui/layouts/{main,about,index_table,source_selection}_gui.{fbp,py}`"
+
+msgid "会话接口与图像来源"
+msgstr "सत्र API और छवि स्रोत"
+
+msgid "`src/viewer_session.py`、`src/viewer_backend.py`、`src/data.py`"
+msgstr "`src/viewer_session.py`、`src/viewer_backend.py`、`src/data.py`"
+
+msgid "共用"
+msgstr "साझा"
+
+msgid "视频解码、缓存与播放调度"
+msgstr "वीडियो डिकोडिंग, कैश और प्लेबैक शेड्यूलिंग"
+
+msgid "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
+msgstr "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
+
+msgid "图像处理与导出"
+msgstr "छवि प्रसंस्करण और निर्यात"
+
+msgid "`src/image_pipeline.py`、`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`、`src/export_controller.py`、`src/image_encoding.py`"
+msgstr "`src/image_pipeline.py`、`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`、`src/export_controller.py`、`src/image_encoding.py`"
+
+msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/ui/layouts/main_gui.fbp`，修改控件和事件绑定。"
+msgstr ""
+"नियंत्रण और इवेंट बाइंडिंग बदलने के लिए संबंधित `.fbp`, जैसे "
+"`src/mulimgviewer/desktop/ui/layouts/main_gui.fbp`, wxFormBuilder में खोलें।"
+
+msgid ""
+"网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python tools/generate_gui.py "
+"--browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
+msgstr ""
+"वेब पैकेज में दिया `browser/ui/layouts/main_gui.json` पढ़ता है। केवल यह फ़ॉर्म बदलने के लिए "
+"`python tools/generate_gui.py --browser-only` चलाएँ; wxFormBuilder आवश्यक नहीं है। FBP से मेल "
+"जाँचने के लिए `--check` जोड़ें।"
+
+msgid "网页端和桌面端一致性检查"
+msgstr "वेब और डेस्कटॉप की समानता की जाँच"
+
+msgid "安装 Chromium、Chrome 或 Edge，并在可启动桌面窗口的环境里运行："
+msgstr "Chromium, Chrome या Edge स्थापित करें और डेस्कटॉप विंडो खोल सकने वाले वातावरण में चलाएँ:"
+
+msgid ""
+"测试使用真实桌面窗口和浏览器，比较 15 种语言、设置、菜单、索引、导出和错误恢复。只读请求可以重试；改变状态的命令通过完成记录恢复结果，不重复保存。详细场景见仓库的 "
+"`auto_test_scripts/PARITY.md`。"
+msgstr ""
+"परीक्षण वास्तविक विंडो और ब्राउज़र से 15 भाषाओं, सेटिंग, मेनू, सूचकांक, निर्यात और त्रुटि से "
+"पुनर्प्राप्ति की तुलना करते हैं। केवल पढ़ने वाले अनुरोध दोहराए जा सकते हैं; स्थिति बदलने वाले "
+"कमांड पूर्णता रिकॉर्ड से परिणाम लेते हैं, दोबारा सहेजते नहीं। विवरण रिपॉज़िटरी के "
+"`auto_test_scripts/PARITY.md` में है।"
+
+msgid "通过结果只适用于报告记录的环境，不能证明所有操作完全一致。其他系统、浏览器、DPI 和输入法需分别验收。发布前必须运行全量回归，不能只运行一致性模块。"
+msgstr ""
+"सफलता केवल रिपोर्ट के वातावरण के लिए है; इससे हर कार्य का पूरी तरह समान होना सिद्ध नहीं होता। "
+"अन्य सिस्टम, ब्राउज़र, DPI और इनपुट विधियाँ अलग जाँचें। रिलीज़ से पहले पूरा रिग्रेशन चलाएँ, केवल "
+"समानता मॉड्यूल नहीं।"

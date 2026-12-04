@@ -506,6 +506,8 @@ class IndexWindowTests(unittest.TestCase):
             self.assertLess(rect(self.window.path_details).GetBottom(),rect(self.window.copy_source_button).GetTop())
             self.assertLess(rect(self.window.copy_source_button).GetBottom(),
                             self.window.ClientToScreen((0,self.window.GetClientSize().height)).y)
+            for button in (self.window.jump_button,self.window.copy_frame_button):
+                self.assertLessEqual(button.GetSize().width,button.GetEffectiveMinSize().width+2)
             for control in controls:
                 self.assertGreaterEqual(control.GetPosition().y,0)
                 self.assertLess(control.GetRect().GetBottom(),panel.GetClientSize().height)

@@ -3,9 +3,9 @@ r"""Provide ``__version__`` for
 """
 import os
 
-from .release_version import __version__
+from .release_version import __version__, version_key
 
-__version_tuple__ = tuple(map(int, __version__.split(".")))
+__version_tuple__ = version_key(__version__)[:3]
 
 __all__ = ["__version__", "__version_tuple__", "html_favicon"]
 

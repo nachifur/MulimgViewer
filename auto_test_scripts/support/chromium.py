@@ -72,17 +72,29 @@ class Browser:
                     yield json.loads(fragments)
                     fragments.clear()
 
-    def evaluate(self, expression):
+    def call(self, method, params):
         self.sequence += 1
         self._send(json.dumps({
-            'id': self.sequence, 'method': 'Runtime.evaluate',
-            'params': {'expression': expression, 'awaitPromise': True, 'returnByValue': True},
+            'id': self.sequence, 'method': method, 'params': params,
         }).encode())
         for reply in self._messages():
             if reply.get('id') == self.sequence:
                 if 'error' in reply or 'exceptionDetails' in reply.get('result', {}):
                     raise AssertionError(reply)
-                return reply['result']['result'].get('value')
+                return reply['result']
+
+    def evaluate(self, expression):
+        result = self.call('Runtime.evaluate', {
+            'expression': expression, 'awaitPromise': True, 'returnByValue': True,
+        })
+        return result['result'].get('value')
+
+    def press_enter(self):
+        # Use real browser key input, including its default action, rather than
+        # dispatchEvent(), which cannot activate native form/button behavior.
+        key = {'key': 'Enter', 'code': 'Enter', 'windowsVirtualKeyCode': 13}
+        self.call('Input.dispatchKeyEvent', {**key, 'type': 'keyDown', 'text': '\r'})
+        self.call('Input.dispatchKeyEvent', {**key, 'type': 'keyUp'})
 
 
 @contextmanager

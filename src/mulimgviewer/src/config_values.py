@@ -5,6 +5,8 @@ import os
 import shutil
 import time
 import tempfile
+import sys
+from importlib.metadata import distribution, PackageNotFoundError
 from pathlib import Path
 from contextlib import contextmanager
 from functools import lru_cache
@@ -407,7 +409,8 @@ class SessionProfile:
 
     @classmethod
     def for_application(cls, configuration_directory, *, user_directory=None):
-        user_directory = Path(user_directory) if user_directory is not None else Path.home() / '.mulimgviewer'
+        user_directory = Path(user_directory) if user_directory is not None else Path(
+            os.environ.get('MULIMGVIEWER_PROFILE_DIR') or Path.home() / '.mulimgviewer')
         profile = cls(user_directory / 'session_config.json')
         legacy = (Path(configuration_directory) / 'session_config.json', user_directory / 'web-session.json')
         with _session_file_lock(profile.path):
@@ -429,6 +432,24 @@ class SessionProfile:
                         write_config(profile.path, document)
                         break
         return profile
+
+    def configuration_directory(self, seed):
+        """Installed resources can be read-only; mutable settings belong to the user."""
+        if getattr(sys, 'frozen', False) or os.environ.get('MULIMGVIEWER_PROFILE_DIR'):
+            return self.path.parent
+        # A wheel is an installed application too. Match its recorded resource
+        # to this module's seed so an unrelated installed copy or an editable
+        # source checkout does not change the checkout's configuration paths.
+        try:
+            package = distribution('mulimgviewer')
+            for resource in package.files or ():
+                if (resource.as_posix() == 'mulimgviewer/configs/default_config.json'
+                        and Path(package.locate_file(resource)).resolve() ==
+                        (Path(seed) / 'default_config.json').resolve()):
+                    return self.path.parent
+        except PackageNotFoundError:
+            pass
+        return Path(seed)
 
     def read(self):
         with _session_file_lock(self.path):

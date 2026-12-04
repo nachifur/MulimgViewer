@@ -8,11 +8,19 @@
 
 ## 解压并启动
 
-完整解压软件包并进入 MulimgViewer 目录。Windows 双击 `MulimgViewer.exe`，Linux 和 macOS 在图形桌面的终端执行 `./MulimgViewer`。移动软件时请保留整个目录，包括其中的依赖文件。
+完整解压软件包。Windows 双击 `MulimgViewer.exe` 打开桌面版，或 `MulimgViewer-Web.exe` 打开网页版；也可运行 Setup 安装器，在开始菜单选择入口。Linux 运行 `./MulimgViewer` 或 `./MulimgViewer-Web`。macOS 打开 `MulimgViewer.app` 或 `MulimgViewer-Web.command`。移动软件时保留整个目录。
 
-离线包自带 Python、wxPython、FFmpeg 和 FFprobe。可在该目录下运行 `.\MulimgViewer.exe --self-check`（Windows PowerShell）或 `./MulimgViewer --self-check`（Linux、macOS）验证窗口、视频解码、内置算法以及 PNG、PDF 和 Excel 导出。
+离线包自带 Python、wxPython、FFmpeg 和 FFprobe，无需另装 Python。启动日志和配置保存在用户目录的 `.mulimgviewer/` 中。自检命令为 `MulimgViewer.exe --self-check`（Windows）、`./MulimgViewer --self-check`（Linux）或 `./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check`（macOS）。
 
 对于 `.tar.xz` 包，在空目录中执行 `tar -xf 软件包路径` 即可解压。
+
+### Windows 安装时提示“拒绝访问”
+
+运行 `MulimgViewer-…-Setup.exe` 时，如果出现 `MoveFile failed; code 5`、DLL 写入失败或“拒绝访问”，请先关闭正在运行的 MulimgViewer，再重试安装。
+
+360 等安全软件或单位的文件管控软件可能拦截安装。确认安装包来自项目的 GitHub Releases 后，查看安全软件的防护记录，允许本次安装。如果确认是安全软件拦截、放行后仍无法安装，可临时暂停相关文件防护，安装完成后立即恢复。单位管控的电脑请联系管理员处理。
+
+不需要所有用户都关闭杀毒软件；“拒绝访问”也可能由目录权限等原因造成。没有拦截记录时，不能仅凭此错误判断是 360 导致的。不要跳过安装失败的 DLL，否则程序可能无法启动。
 
 ## 运行当前源码版
 

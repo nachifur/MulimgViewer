@@ -218,7 +218,10 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
         disable_nagle_algorithm = True
         timeout = 15
 
-        def reply(self, status, content=b'', kind='text/plain', filename=None, *, in_status=False):
+        def reply(self, status, content=b'', kind='text/plain', filename=None, *, in_status=False, command_state=None):
+            receipt = getattr(self, '_command_receipt', None)
+            if receipt is not None:
+                receipt[0].finish(receipt[1], status, content, kind, in_status)
             self.send_response(status)
             self.send_header('Content-Type', kind)
             self.send_header('Content-Length', str(len(content)))
@@ -229,6 +232,8 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
             self.send_header('X-Content-Type-Options', 'nosniff')
             if in_status:
                 self.send_header('X-Viewer-Status', '1')
+            if command_state is not None:
+                self.send_header('X-Viewer-Command-State', command_state)
             self.end_headers()
             self.wfile.write(content)
 
@@ -375,6 +380,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
 
         def do_POST(self):
             action = session = None
+            self._command_receipt = None
             try:
                 try:
                     size = int(self.headers.get('Content-Length', '0'))
@@ -398,7 +404,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                 if not source_list and size > size_limit and not streaming:
                     self.close_connection = True
                     return self.reply(413, b'Request body is too large')
-                if self.path not in ('/command','/open-sources','/index','/files','/language',
+                if self.path not in ('/command','/command-result','/open-sources','/index','/files','/language',
                                      '/preferences','/algorithms','/configuration','/tab-close'):
                     self.close_connection = True
                     return self.reply(404)
@@ -458,7 +464,17 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                     return self.reply(200,json.dumps(result).encode(),'application/json')
                 if self.path == '/index':
                     return self.index_request(session, data)
+                if self.path == '/command-result':
+                    state, reply = session.command_receipts.read(data.get('id'))
+                    if reply is None:
+                        return self.reply(200, command_state=state)
+                    status, content, kind, in_status = reply
+                    return self.reply(status, content, kind, in_status=in_status, command_state=state)
                 action = data['action']
+                identifier = self.headers.get('X-Viewer-Command')
+                if identifier is not None:
+                    session.command_receipts.begin(identifier)
+                    self._command_receipt = session.command_receipts, identifier
                 if action in ('open', 'open-parallel-list'):
                     listing = data['path'] if action == 'open-parallel-list' else None
                     pending = session.submit_load(data.get('paths'), data.get('settings', {}),
@@ -493,6 +509,11 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                 return self.command_error(session, 503, action, error)
             except Exception as error:
                 return self.reply(500,str(error).encode())
+            finally:
+                if self._command_receipt is not None:
+                    cache, identifier = self._command_receipt
+                    cache.abandon(identifier)
+                    self._command_receipt = None
 
         def command_error(self, session, status, action, error):
             reports_status = self.path in ('/configuration', '/language', '/preferences') or action in (

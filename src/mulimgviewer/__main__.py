@@ -2,6 +2,7 @@ r"""This module can be called by
 `python -m <https://docs.python.org/3/library/__main__.html>`_.
 """
 import sys
+import argparse
 
 from PIL import ImageFile, Image
 
@@ -19,11 +20,14 @@ def __getattr__(name):
 
 
 def main():
-    args = sys.argv[1:]
-    browser_view = '--web' in args
-    args = [arg for arg in args if arg != '--web']
-    file_name = args[0] if args else None
-    if browser_view:
+    from .release_version import __version__
+    parser = argparse.ArgumentParser(description='Compare images and videos in the desktop or browser interface.')
+    parser.add_argument('--version', action='version', version=f'MulimgViewer {__version__}')
+    parser.add_argument('--web', action='store_true', help='Open the browser interface in an application window')
+    parser.add_argument('input', nargs='?', help='Image file or image directory to open')
+    args = parser.parse_args()
+    file_name = args.input
+    if args.web:
         from .browser.browser_controls import BrowserSession
         from .browser.app import start
         from .src.config_values import SessionProfile
@@ -31,6 +35,7 @@ def main():
 
         directory = get_resource_path('configs')
         profile = SessionProfile.for_application(directory)
+        directory = profile.configuration_directory(directory)
         session = BrowserSession(configuration_directory=directory, session_profile=profile)
         def new_tab_session():
             return BrowserSession(configuration_directory=directory, session_profile=SessionProfile(profile.path))
@@ -57,6 +62,12 @@ def main():
             ctypes.windll.user32.SetProcessDPIAware()
     from .desktop.app import MainAPP
     MainAPP(file_name).MainLoop()
+
+
+def main_web():
+    if '--web' not in sys.argv:
+        sys.argv.insert(1, '--web')
+    main()
 
 
 if __name__ == '__main__':

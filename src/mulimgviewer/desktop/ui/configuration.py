@@ -434,6 +434,8 @@ class ConfigurationMixin:
         self._configuration_draft_timer = None
         self._configuration_directory = Path(get_resource_path('configs'))
         self._session_profile = profile
+        if profile is not None:
+            self._configuration_directory = profile.configuration_directory(self._configuration_directory)
         self.output_config_path = profile.path if profile is not None else self._configuration_directory / 'session_config.json'
 
     def _initialize_hotkeys(self):

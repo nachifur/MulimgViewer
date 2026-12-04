@@ -571,6 +571,9 @@ el('saveName').oninput=()=>{
  ++browseSerial;
  clearPickedPath();
 };
+el('saveName').onkeydown=event=>{
+ if(isSubmitKey(event)){event.preventDefault();el('useDir').click()}
+};
 el('directory').onkeydown=e=>{if(isSubmitKey(e)){e.preventDefault();el('go').click()}};
 el('up').onclick=()=>run(()=>browse(listing?.parent||''),'pickerStatus');
 let pendingPickerPage=null;

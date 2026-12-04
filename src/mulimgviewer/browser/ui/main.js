@@ -1,9 +1,18 @@
 'use strict';
 
 async function init(){
- const responses=await Promise.all(['/settings','/layout'].map(path=>fetch(path,{headers})));
- if(responses.some(r=>!r.ok))throw Error('Unable to read the settings form');
- const [schema,layout]=await Promise.all(responses.map(r=>r.json()));
+ // Build/bind the UI once after all startup reads succeed.
+ const [schema,layout,translation,preferences]=await Promise.all([
+  ...['/settings','/layout'].map(path=>readWithRetry(async()=>{
+   const response=await fetch(path,{headers});
+   if(!response.ok){
+    const error=Error(await response.text()||response.statusText);error.status=response.status;throw error;
+   }
+   return response.json();
+  })),
+  readWithRetry(()=>request('/language',{})),
+  readWithRetry(()=>request('/preferences',{}))
+ ]);
  viewportSteps=layout.viewport_steps;
  fitWindowMinimum=layout.fit_window_minimum;
  statusWidthPolicy=layout.status_width_policy;
@@ -28,7 +37,10 @@ async function init(){
  bindStagedViewControls(layout.staged_view_controls);
  bindPlaybackSettings();
  bindCanvasSettings();
- setValues(initial);el('open').disabled=false;await language();await applyPreferences({},{restoreLayout:true});
+ setValues(initial);
+ await presentLanguage(translation);
+ presentPreferences(preferences,{restoreLayout:true});
+ el('open').disabled=false;
 }
 
 let startupControlsPending=false;

@@ -253,7 +253,7 @@
                   <property name="window_name"></property>
                   <property name="window_style">wxTAB_TRAVERSAL</property>
                   <object class="wxWrapSizer" expanded="true">
-                    <property name="flags">wxWRAPSIZER_DEFAULT_FLAGS</property>
+                    <property name="flags">wxREMOVE_LEADING_SPACES</property>
                     <property name="minimum_size">-1,-1</property>
                     <property name="name">index_layout</property>
                     <property name="orient">wxHORIZONTAL</property>
@@ -1229,7 +1229,7 @@
                 <property name="flag">wxEXPAND</property>
                 <property name="proportion">0</property>
                 <object class="wxWrapSizer" expanded="true">
-                  <property name="flags">wxWRAPSIZER_DEFAULT_FLAGS</property>
+                  <property name="flags">wxREMOVE_LEADING_SPACES</property>
                   <property name="minimum_size">-1,-1</property>
                   <property name="name">path_actions</property>
                   <property name="orient">wxHORIZONTAL</property>

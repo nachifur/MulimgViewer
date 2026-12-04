@@ -96,3 +96,23 @@ msgstr "Choose input mode for toolbar, then click di folder button. For Parallel
 
 msgid "启动后优先使用已安装的 Chrome、Edge 或 Chromium 打开独立窗口。无法打开独立窗口时，改用默认浏览器。终端会显示 `127.0.0.1` 开头的本机地址。文件和输出目录均在运行 MulimgViewer 的电脑上。关闭应用窗口或在终端按 `Ctrl+C` 可退出。"
 msgstr "Di app first tries to open separate window for Chrome, Edge or Chromium. If e fail, e opens default browser. Terminal shows local address wey start with `127.0.0.1`. Sources and output folders dey for di computer wey run MulimgViewer. Close di window or press `Ctrl+C` to exit."
+
+msgid ""
+"完整解压软件包。Windows 双击 `MulimgViewer.exe` 打开桌面版，或 `MulimgViewer-Web.exe` 打开网页版；也可运行 Setup "
+"安装器，在开始菜单选择入口。Linux 运行 `./MulimgViewer` 或 `./MulimgViewer-Web`。macOS 打开 `MulimgViewer.app` 或 "
+"`MulimgViewer-Web.command`。移动软件时保留整个目录。"
+msgstr ""
+"Extract di whole package. For Windows, open `MulimgViewer.exe` for desktop or `MulimgViewer-"
+"Web.exe` for web, or use Setup and choose from Start menu. For Linux, run `./MulimgViewer` or "
+"`./MulimgViewer-Web`. For macOS, open `MulimgViewer.app` or `MulimgViewer-Web.command`. Keep di "
+"whole folder when you move di app."
+
+msgid ""
+"离线包自带 Python、wxPython、FFmpeg 和 FFprobe，无需另装 Python。启动日志和配置保存在用户目录的 `.mulimgviewer/` 中。自检命令为 "
+"`MulimgViewer.exe --self-check`（Windows）、`./MulimgViewer --self-check`（Linux）或 "
+"`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check`（macOS）。"
+msgstr ""
+"Di package include Python, wxPython, FFmpeg and FFprobe; no need install Python separately. "
+"Startup logs and settings dey for `.mulimgviewer/` inside your home directory. Self-check: "
+"`MulimgViewer.exe --self-check` for Windows, `./MulimgViewer --self-check` for Linux, or "
+"`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` for macOS."

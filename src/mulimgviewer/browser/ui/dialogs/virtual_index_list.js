@@ -42,7 +42,7 @@ function loadIndexBatch(state,offset){
   })
   .catch(error=>{
    if(indexRows!==state||error.name==='AbortError')return;
-   if(error.status>=400&&error.status<500){state.failed=true}
+   if(error.status>=400&&error.status<500&&!isTransientReadError(error)){state.failed=true}
    else{
     state.retryTimer=setTimeout(()=>{
      state.retryTimer=null;

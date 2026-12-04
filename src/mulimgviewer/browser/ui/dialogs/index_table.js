@@ -140,9 +140,6 @@ async function pickIndexWorkbook(){
   if(state===indexRows)updateIndexActions();
  }
 }
-el('saveName').onkeydown=event=>{
- if(isSubmitKey(event)){event.preventDefault();el('useDir').click()}
-};
 async function saveIndexWorkbook(directory){
  const job=indexWorkbook,button=el('useDir');
  if(!job||job.busy)return;
@@ -215,7 +212,7 @@ async function probeIndexCache(){
   }
   if(changed)scheduleIndexPaint();
  }catch(error){
-  if(indexRows===state&&error.status>=400&&error.status<500){
+  if(indexRows===state&&error.status>=400&&error.status<500&&!isTransientReadError(error)){
    state.failed=true;
    el('indexStatus').textContent=uiText(error.message);
   }

@@ -51,6 +51,12 @@ class AuxiliaryWindowTests(unittest.TestCase):
         for value in ('test-version', platform.python_version(), platform.system(), wx.VERSION_STRING):
             self.assertIn(value, text)
         self.assertFalse(frame.about_txt.IsEditable())
+        for width in (700, 1100, 700):
+            frame.SetSize((width, 500))
+            frame.Layout()
+            self.app.Yield(True)
+            for link in (frame.project_link, frame.license_link, frame.releases_link, frame.documentation_link):
+                self.assertLessEqual(link.GetSize().width, link.GetEffectiveMinSize().width + 2)
         self.assertEqual(frame.project_link.GetURL(), 'https://github.com/nachifur/MulimgViewer')
         frame.about_txt.SetSelection(0, 7)
         self.assertTrue(frame.about_txt.GetStringSelection())

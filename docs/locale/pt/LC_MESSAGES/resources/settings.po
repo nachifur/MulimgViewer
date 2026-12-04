@@ -287,3 +287,28 @@ msgstr "Selecione **Image Darkening**, **Selected** e **Show original panel**. D
 
 msgid "间隔、缓存帧数和缓存倍数填好后，按回车或离开输入框即可生效。缓存数值填错时，程序保留上一个有效值。修改跳过帧数、缓存格式或布局后，仍需刷新。"
 msgstr "Prima Enter ou saia do campo para aplicar o intervalo, os fotogramas da cache ou o multiplicador. Um valor de cache inválido mantém o último valor válido. Atualize após alterar o salto de fotogramas, o formato da cache ou a disposição."
+
+msgid ""
+"**缓存格式** 可选 **JPG（有损）**、**PNG（无损）** 或 **自动**。自动模式估算缓存窗口的体积，再根据缓存盘剩余空间依次尝试快速 PNG、均衡 PNG 和 "
+"JPG。格式选择框下方显示刷新后将使用的格式和压缩档位。"
+msgstr ""
+"**Formato da cache** oferece **JPG (com perdas)**, **PNG (sem perdas)** e **Automático**. "
+"Automático estima a janela de cache e tenta PNG rápido, PNG equilibrado e JPG conforme o espaço "
+"livre. Abaixo da seleção aparecem formato e compressão usados após atualizar."
+
+msgid ""
+"JPG 可独立设置缓存质量或沿用导出的 JPG 质量。PNG 有快速、均衡、更小文件三档，均保留像素。勾选沿用时显示导出值，隐藏独立控件。自动模式下，勾选沿用 PNG "
+"压缩会按导出档位估算，预计空间不足时使用 JPG。"
+msgstr ""
+"A qualidade JPG pode ser independente ou seguir a exportação. PNG oferece rápido, equilibrado e "
+"ficheiro menor, preservando sempre os píxeis. Seguir a exportação mostra o valor e oculta o "
+"controlo independente. Em Automático, a estimativa usa a compressão PNG de exportação quando "
+"vinculada e muda para JPG se faltar espaço."
+
+msgid ""
+"要保留视频解码得到的细节，使用 **PNG（无损）** 缓存，输出比例设为 `1,1`，导出 PNG 或无损 PDF。修改缓存格式或压缩设置后按 "
+"**Ctrl+R**。缩小预览时仍可单独设置导出比例。"
+msgstr ""
+"Para preservar os detalhes descodificados, use cache **PNG (sem perdas)**, escala de saída `1,1` "
+"e exportação PNG ou PDF sem perdas. Prima **Ctrl+R** após alterar formato ou compressão. A escala"
+" de exportação continua independente da prévia reduzida."

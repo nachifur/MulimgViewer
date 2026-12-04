@@ -14,6 +14,7 @@ from ..src.index_model import INDEX_CACHE_PROBE_INTERVAL_MS, INDEX_CACHE_PROBE_L
 from ..src.image_encoding import CACHE_POLICY_FIELDS, SAVE_CONTROL_CONDITIONS
 from ..src.render_layout import bundled_title_fonts
 from ..src.utils import browse_local_sources
+from .command_receipts import CommandReceipts
 
 PACKAGE = Path(__file__).resolve().parents[1]
 
@@ -39,6 +40,8 @@ class BrowserSession(ViewerSession):
         self.default_exif = self.exif_configuration()['exif_display']
         self.language = 'en'
         self._draft_revisions = {}
+        self._configuration_restores = {}
+        self.command_receipts = CommandReceipts()
         self._window_geometry_revision = 0
         if config_path:
             try:
@@ -135,6 +138,14 @@ class BrowserSession(ViewerSession):
             self._window_geometry_revision = revision
 
     def configuration(self, data, *, tab=None):
+        if data.get('action') == 'restore-status':
+            revision = data.get('revision')
+            if not tab or type(revision) is not int or revision < 1:
+                raise ValueError('Invalid configuration draft revision')
+            receipt = self._configuration_restores.get(tab)
+            if receipt is not None and receipt[0] == revision and self._draft_revisions.get(tab) == (revision, True):
+                return dict(applied=True, configuration=receipt[1])
+            return dict(applied=False)
         with self.configuration_feedback():
             return self._configuration_command(data, tab)
 
@@ -196,18 +207,27 @@ class BrowserSession(ViewerSession):
                 config = self._restore_configuration(action, data.get('document'))
             if revision is not None:
                 self._draft_revisions[tab] = revision, True
+                self._configuration_restores[tab] = revision, config
             return config
         raise ValueError('Unknown configuration action')
 
     def preferences(self,data):
-        if data:
+        verification = None
+        if 'verify' in data:
+            if set(data) != {'verify'}:
+                raise ValueError('Invalid preferences verification')
+            verification = self.prepare_preferences(data['verify'], self.hotkeys, self.default_hotkeys)
+        elif data:
             self.hotkeys = self.update_preferences(data, self.hotkeys, self.default_hotkeys, persist=self.persist)
         menu = {}
         for action, (name, label) in EDIT_MENU_ACTIONS.items():
             modifiers, key = hotkey_parts(self.hotkeys[action])
             menu[name] = dict(action=action, label=label, shortcut=format_hotkey_for_menu(self.hotkeys[action]),
                               modifiers=modifiers, key=key, editor_scope=shortcut_editor_scope(modifiers, key))
-        return dict(hotkeys=self.hotkeys, edit_menu=menu, shortcut_help=shortcut_help(self.hotkeys, self._translate()), settings_sections=self.sections, sidebar_width=self.sidebar_width, exif_display=self.exif_configuration()['exif_display'], defaults=dict(hotkeys=self.default_hotkeys,exif_display=self.default_exif))
+        result = dict(hotkeys=self.hotkeys, edit_menu=menu, shortcut_help=shortcut_help(self.hotkeys, self._translate()), settings_sections=self.sections, sidebar_width=self.sidebar_width, exif_display=self.exif_configuration()['exif_display'], defaults=dict(hotkeys=self.default_hotkeys,exif_display=self.default_exif))
+        if verification is not None:
+            result['matches'] = all(result[key] == value for key, value in verification.items())
+        return result
 
     def translations(self,code=None):
         from ..src.languages import LANGUAGE_INFO

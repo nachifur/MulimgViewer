@@ -1,113 +1,74 @@
-<p align="center">
-<a href="https://github.com/nachifur/MulimgViewer" target="_blank">
-<img width="251" height="251" img align="center" alt="multiple images viewer" src="https://user-images.githubusercontent.com/32936898/224470786-d7c590e6-8a0e-4d0e-b897-50906e5eb209.png" />
-</a>
-</p>
+<p align="center"><img src="src/mulimgviewer/mulimgviewer.png" width="96" height="96" alt="MulimgViewer"></p>
 
-<p align="center">
-<a href="https://github.com/nachifur/MulimgViewer/stargazers" target="_blank">
- <img alt="GitHub stars" src="https://img.shields.io/github/stars/nachifur/MulimgViewer.svg" />
-</a>
-<a href="https://github.com/nachifur/MulimgViewer/releases" target="_blank">
- <img alt="All releases" src="https://img.shields.io/github/downloads/nachifur/MulimgViewer/total.svg" />
-</a>
-<a href="https://www.oscs1024.com/project/oscs/nachifur/MulimgViewer?ref=badge_small" alt="OSCS Status"><img src="https://www.oscs1024.com/platform/badge/nachifur/MulimgViewer.svg?size=small"/></a>
-</p>
+# MulimgViewer · 4.0.0b1
 
-# MulimgViewer
+<!-- manual-links -->
 
-[Choose your documentation language](docs/languages.md)
+[English](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/en/) · [简体中文](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/) · [हिन्दी](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/hi/) · [Español](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/es/) · [العربية](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/ar/) · [Français](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/fr/) · [বাংলা](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/bn/) · [Português](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/pt/) · [Bahasa Indonesia](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/id/) · [اردو](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/ur/) · [Русский](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/ru/) · [Deutsch](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/de/) · [日本語](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/ja/) · [Naijá](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/pcm/) · [مصرى](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/arz/)
 
-Doc: [**English Doc**](https://mulimgviewer.readthedocs.io/en/) | [**完整官网文档**](https://mulimgviewer.readthedocs.io/zh-cn/) | [**Wiki**](https://github.com/nachifur/MulimgViewer/wiki)
+<!-- /manual-links -->
 
+在 Windows、macOS 和 Linux 上并排浏览图像、视频和算法结果。翻一页，各来源同步前进；画一个框，各来源显示同一处细节；点选一个位置，即可成组保存对应样本。
 
+![两路视频同步播放，右侧显示布局参数](docs/media/parallel-playback.gif)
 
-Mirror: [**国内gitee镜像项目**](https://gitee.com/nachifur/MulimgViewer) | [**果壳OpenCas镜像项目**](https://github.com/opencas/MulimgViewer)
+## v4 预览版下载
 
-Link: [**快速入门**](https://mulimgviewer.readthedocs.io/zh-cn/resources/usage.html) | [**下载和安装**](https://mulimgviewer.readthedocs.io/zh-cn/resources/install.html)
+在 [GitHub Releases](https://github.com/nachifur/MulimgViewer/releases) 下载 `4.0.0b1`。Windows 可选免安装 ZIP 或 Setup 安装器：`MulimgViewer.exe` 打开桌面版，`MulimgViewer-Web.exe` 打开网页版，均无需另装 Python。网页版优先使用已有的 Edge/Chrome 独立窗口。macOS/Linux 请选对应系统和架构的软件包。预览版仅在 GitHub 发布。
 
-如果有一些超链接失效，请通过[issue](https://github.com/nachifur/MulimgViewer/issues/new/choose)反馈。
+## 用两段视频开始
 
-## 介绍
+把 [Cat.mp4](docs/media/example-videos/Cat.mp4) 和 [Sunset.mp4](docs/media/example-videos/Sunset.mp4) 放进同一文件夹。勾选 **Video mode**，选择 **Parallel auto** 并打开该文件夹。将 **Page** 设为 `1,2`，**Per source** 设为 `1,1`。按 **Ctrl+R** 应用设置，点击 **▶** 播放，按 **Esc** 暂停。下面沿用录屏里的英文控件名；如需中文界面，可在 **Language** 菜单中切换。
 
-MulimgViewer**多图像浏览器**，在一个界面显示多个图像，方便图像的比较、筛选。
-- 从多个文件夹加载图像并并排显示
-- 同时放大多个区域
+## 七个对比案例
 
-![f6](https://user-images.githubusercontent.com/32936898/224470721-c49f0269-70ad-419d-bbd0-f2a8eaa7a453.gif)
+### 1. 并排查看每路视频的连续三帧
 
-您的star是我开发完善该项目最大的支持！
-qq交流群：945669929
+勾选 **Multiple frames per source**，将 **Per source** 设为 `1,3` 后刷新。横向看同一视频的运动变化，也可以对照不同视频中同一位置的帧。
 
-<img width="250" height="355" src="https://user-images.githubusercontent.com/32936898/224470800-84969a8a-f98e-4150-aa05-6b174b404845.jpg"/>
+![每路视频并排显示连续三帧](docs/media/walkthrough-frames.gif)
 
-## 应用场景
-### 例1：多图像浏览
-浏览202,599张图片的数据库CelebA，需要多长时间？一次显示1000张，只需点击200多次即可完成！
-![f15](https://user-images.githubusercontent.com/32936898/224470768-96eb5aee-8ca0-4903-ab80-d624b7aee691.jpg)
+### 2. 在多张图上同步放大同一处细节
 
-### 例2：并行挑选
+勾选 **Magnifier**，在一张图上框选感兴趣的区域，即可对比各来源的对应局部。再画一个框，就能同时检查第二处细节。
 
-**以前**你可能需要在多个窗口打开多个图像，逐个对比，再到文件夹找到对应的图像，复制到别的地方。
+![一次框选，对照多个来源的相同区域](docs/media/walkthrough-magnifier.gif)
 
-**现在**使用MulimgViewer多图像浏览器，输入各个需要对比的目录，**一键保存需要对比的多张图像到本地**！
+### 3. 从画面追溯到源文件
 
-![Parallel_select](https://user-images.githubusercontent.com/32936898/224470788-799e5141-a8a0-4e4b-b58b-cd61f5446591.jpg)
+打开索引表，定位主窗口中选中的图像，查看其来源路径和图像或视频帧路径。双击表中某一行，主窗口会跳到对应页面。
 
-图片并行挑选：`Parallel auto` or `Parallel manual`，关闭`Parallel+Sequential`（默认使用复制，选中`MoveFile`为剪切）。
+![在主窗口与索引表之间双向定位](docs/media/walkthrough-index.gif)
 
-### 例3：并行放大
+### 4. 点击一个位置，成组挑出对应样本
 
-MulimgViewer可以轻松的完成纵向与横向的拼接，**支持自动拼接保存，支持并行放大**！
+用并行模式打开[两组示例图像](docs/media/example-images)。勾选 **Multiple frames per source**，将 **Per source** 设为 `1,3` 后刷新。点击第二张，在保存设置中选择 **Selected images** 并指定输出目录，然后按 **Ctrl+S**。两个来源中该位置的图像会分别保存。
 
-![f7](https://user-images.githubusercontent.com/32936898/224470740-375f42ee-a9d3-4902-b9d4-9945bc84044c.jpg)
+![从每组三张图中选中第二张并跨来源保存](docs/media/walkthrough-parallel-picks.gif)
 
-同时支持**任意位置**划框（鼠标左键按住移动），**多框**并行放大（鼠标右键点击，生成新的框）。[详细见](https://mulimgviewer.readthedocs.io/zh_CN/latest/resources/usage.html#id16)
+### 5. 对照原图与自定义算法结果
 
-![f11](https://user-images.githubusercontent.com/32936898/224470749-46b0507d-b1c8-4418-9429-6874579ffdca.gif)
+在 **Custom Functions** 选择 **Gaussian Blur**，勾选 **Selected** 和 **Show original panel**，将 **Algorithms** 设为 `1,2` 后刷新。要导出这张对比图，选择 **Stitch** 并指定输出目录，再按 **Ctrl+S**。
 
-### 例4：成对数据浏览
-MulimgViewer可以方便的进行成对的数据的浏览、比较。[详细见](https://mulimgviewer.readthedocs.io/zh_CN/latest/resources/usage.html#id9)
+![对比原图与高斯模糊结果](docs/media/walkthrough-algorithm.gif)
 
-![f8](https://user-images.githubusercontent.com/32936898/224470741-b6466206-6397-4383-a56c-92c601128170.jpg)
+### 6. 用五层网格把多维数据排在一页上
 
-### 例5：一键生成论文对比图
-支持显示标题，调整放大框的位置。放大框的位置选择`middle bottom`，建议`🔍️Scale=-1,-1`;如果选择其他位置，自行调节放大倍数，例如：`🔍️Scale=1.5,1.5`。[详细见](https://mulimgviewer.readthedocs.io/zh_CN/latest/resources/usage.html#id19)
+每层网格都可独立设置行列数。录屏中 **Algorithms** 为 `2,1`、**Page** 为 `1,2`、**Per source** 为 `1,2`、**Image unit** 为 `3,1`、**Magnifiers** 为 `1,2`。两个算法面板各展示两个来源，每个来源取连续两帧，每帧再对照两处局部。一页就能看到 8 幅全图和 16 个局部，翻页后仍可按相同位置做对比。
 
-![f17](https://user-images.githubusercontent.com/32936898/224470773-0917564d-e74c-4f3e-9434-f3cb7d7687de.jpg)
+![逐层设置算法、页面、来源、图像单元和放大框网格](docs/media/walkthrough-grid.gif)
 
-显示半张图像。勾选`OneImg`，使用`NumPerimg`控制几张图像合成一张图像。`Gap(x,y)=*,*,0,*,*`消除间距。
+### 7. 在十张超 4K 图像上做 1:1 像素对比
 
-![f18](https://user-images.githubusercontent.com/32936898/224470775-aa84975a-29e4-4d6a-b826-7ffbb4cbbbc6.jpg)
+画一个框，隐藏 **Image**，保留 **Magnifier** 和 **Title**，将显示比例和放大比例都设为 `1,1`。示例只显示十张 4608 × 2592 图像中同一块 160 × 160 像素区域。打开[无损 PNG 对比图](docs/media/sr-detail-native.png)，按 100% 查看插值算法在边缘处留下的差异。
 
-### 例6：支持远程挂载目录图片浏览
-将远程服务器的目录挂载后，在MulimgViewer中选择目录即可，完成图片浏览。
-1. Ubuntu: 使用ubuntu的文件管理器`nautilus`，stfp://10.8.0.4连接到服务器。
+![从十张完整图像切换到原始分辨率局部对比](docs/media/walkthrough-sr-detail.gif)
 
-<img width="500" height="200" src="https://user-images.githubusercontent.com/32936898/224470743-2c3b25e2-9835-4324-812d-17d6088abdc0.jpg"/>
+## 交流与引用
 
-2. win10: 安装WinFsp和[SSHFS-Win](https://github.com/billziss-gh/sshfs-win)之后，文件资源管理器中填写远程服务器ip，例如：`\\sshfs\user@ip!port`
+QQ 交流群 **945669929**。报告问题或提出功能建议，请前往 [GitHub Issues](https://github.com/nachifur/MulimgViewer/issues)。
 
-<img width="500" height="200" src="https://user-images.githubusercontent.com/32936898/224470772-7282bfaf-702c-4f95-a388-8d9db4f51e39.jpg"/>
-
-### 例7：支持点按旋转
-
-显示多张图片的同时，鼠标左键点击即可完成图片旋转。
-
-![f10](https://user-images.githubusercontent.com/32936898/224470746-39609e38-b610-4254-baf5-3ad4385f9171.gif)
-
-### 例8：批量化resize图片
-利用自动保存功能，可以实现批量化resize图片。
-操作：
-1. 输入模式选择：Sequential，选择输入文件夹
-2. 选择保存文件的输出目录
-3. 勾选自动保存`AutoSaveAll`
-4. 设置`TruthResolution`为固定的大小，例如：`256,256`
-5. 点击保存💾️
-
-## 引用
-
-如果您在研究中使用此项目，请使用以下BibTeX条目。
+<img width="250" height="355" alt="MulimgViewer QQ 交流群二维码" src="https://user-images.githubusercontent.com/32936898/224470800-84969a8a-f98e-4150-aa05-6b174b404845.jpg">
 
 ```bib
 @software{MulimgViewer,
@@ -118,15 +79,4 @@ MulimgViewer可以方便的进行成对的数据的浏览、比较。[详细见]
 }
 ```
 
-## 使用条款
-**许可证**
-
-GPL-3.0 License：https://www.gnu.org/licenses/gpl-3.0.en.html
-
-**额外条款**
-
-- 允许个人使用
-- 商业使用请联系 - liujiawei18@mails.ucas.ac.cn.
-## Star 历史
-
-[![Star History Chart](https://star-history.dera.page/svg?repos=nachifur/MulimgViewer&type=Date)](https://star-history.dera.page/#nachifur/MulimgViewer&Date)
+[引用信息](CITATION.cff) · [许可证](LICENSE) · [更新记录](CHANGELOG.md) · [下载软件](https://github.com/nachifur/MulimgViewer/releases)

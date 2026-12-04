@@ -187,9 +187,13 @@ el('preferences').addEventListener('cancel',event=>{
 
 async function restoreConfig(config){
  if(!config.output)throw Error('Expected a MulimgViewer configuration');
+ const [translation,preferences]=await Promise.all([
+  readWithRetry(()=>request('/language',{})),
+  readWithRetry(()=>request('/preferences',{}))
+ ]);
  setValues({...defaults,...config.output});
- await language();
- await applyPreferences({},{restoreLayout:true});
+ await presentLanguage(translation);
+ presentPreferences(preferences,{restoreLayout:true});
 }
 let applyingConfiguration=false;
 async function withConfigurationControls(operation){
@@ -209,7 +213,15 @@ async function withConfigurationControls(operation){
 async function loadConfig(action,path){
  return withConfigurationControls(async()=>{
   await Promise.all([flushDraft(),outputDirectoryWrites,languageWrites,controlCommands]);
-  const config=await request('/configuration',{action,path,revision:++draftRevision});
+  const data={action,path,revision:++draftRevision};
+  let config;
+  try{config=await request('/configuration',data)}
+  catch(error){
+   if(!isTransientReadError(error))throw error;
+   const receipt=await readWithRetry(()=>request('/configuration',{action:'restore-status',revision:data.revision}));
+   if(!receipt.applied)throw error;
+   config=receipt.configuration;
+  }
   pendingDraft=failedDraft=null;
   updateDraftCloseGuard();
   await restoreConfig(config);

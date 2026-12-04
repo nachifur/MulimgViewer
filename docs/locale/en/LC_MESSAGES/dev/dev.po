@@ -572,3 +572,148 @@ msgstr "ViewerSession"
 
 msgid "`src/viewer_session.py` · `src/viewer_backend.py`"
 msgstr "`src/viewer_session.py` · `src/viewer_backend.py`"
+
+msgid "以下路径相对于 `src/mulimgviewer/`。网页与桌面共用 `src/` 下的后端。维护同一功能时，可以先在两端的 `ui/` 下找同名模块。"
+msgstr ""
+"Paths below are relative to `src/mulimgviewer/`. The browser and desktop share the backend in "
+"`src/`. For the same feature, first look for matching modules under each frontend's `ui/`."
+
+msgid "功能"
+msgstr "Feature"
+
+msgid "网页端"
+msgstr "Browser"
+
+msgid "桌面端"
+msgstr "Desktop"
+
+msgid "启动与宿主"
+msgstr "Startup and hosting"
+
+msgid "`browser/app.py`、`browser/browser_controls.py`"
+msgstr "`browser/app.py`、`browser/browser_controls.py`"
+
+msgid "`desktop/app.py`"
+msgstr "`desktop/app.py`"
+
+msgid "命令接入"
+msgstr "Command interface"
+
+msgid "`browser/ui/client.js` (HTTP)"
+msgstr "`browser/ui/client.js` (HTTP)"
+
+msgid "`desktop/ui/client.py` (Python)"
+msgstr "`desktop/ui/client.py` (Python)"
+
+msgid "主窗口与导航"
+msgstr "Main window and navigation"
+
+msgid "`browser/ui/main.js`、`playback_controls.js`"
+msgstr "`browser/ui/main.js`、`playback_controls.js`"
+
+msgid "`desktop/ui/main.py`、`playback_controls.py`"
+msgstr "`desktop/ui/main.py`、`playback_controls.py`"
+
+msgid "画布与右键菜单"
+msgstr "Canvas and context menu"
+
+msgid "`browser/ui/canvas.js`、`canvas_menu.js`"
+msgstr "`browser/ui/canvas.js`、`canvas_menu.js`"
+
+msgid "`desktop/ui/canvas.py`、`canvas_menu.py`"
+msgstr "`desktop/ui/canvas.py`、`canvas_menu.py`"
+
+msgid "设置栏、配置、保存与状态"
+msgstr "Settings, configuration, saving and status"
+
+#, python-brace-format
+msgid "`browser/ui/{settings_panel,configuration,save_controls,status_bar}.js`"
+msgstr "`browser/ui/{settings_panel,configuration,save_controls,status_bar}.js`"
+
+#, python-brace-format
+msgid "`desktop/ui/{settings_panel,configuration,save_controls,status_bar}.py`"
+msgstr "`desktop/ui/{settings_panel,configuration,save_controls,status_bar}.py`"
+
+msgid "来源选择、文件选择、索引与关于"
+msgstr "Sources, file picker, index and About"
+
+msgid "`browser/ui/dialogs/`"
+msgstr "`browser/ui/dialogs/`"
+
+msgid "`desktop/ui/dialogs/`"
+msgstr "`desktop/ui/dialogs/`"
+
+msgid "索引表的按需列表"
+msgstr "On-demand index list"
+
+msgid "`browser/ui/dialogs/virtual_index_list.js`"
+msgstr "`browser/ui/dialogs/virtual_index_list.js`"
+
+msgid "`desktop/ui/dialogs/virtual_index_list.py`"
+msgstr "`desktop/ui/dialogs/virtual_index_list.py`"
+
+msgid "界面布局"
+msgstr "Interface layouts"
+
+#, python-brace-format
+msgid "`browser/ui/layouts/{main,about,index_table,source_selection}_gui.html`"
+msgstr "`browser/ui/layouts/{main,about,index_table,source_selection}_gui.html`"
+
+#, python-brace-format
+msgid "`desktop/ui/layouts/{main,about,index_table,source_selection}_gui.{fbp,py}`"
+msgstr "`desktop/ui/layouts/{main,about,index_table,source_selection}_gui.{fbp,py}`"
+
+msgid "会话接口与图像来源"
+msgstr "Session API and image sources"
+
+msgid "`src/viewer_session.py`、`src/viewer_backend.py`、`src/data.py`"
+msgstr "`src/viewer_session.py`、`src/viewer_backend.py`、`src/data.py`"
+
+msgid "共用"
+msgstr "Shared"
+
+msgid "视频解码、缓存与播放调度"
+msgstr "Video decoding, cache and playback scheduling"
+
+msgid "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
+msgstr "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`、`src/playback_policy.py`、`src/pipeline_executor.py`"
+
+msgid "图像处理与导出"
+msgstr "Image processing and export"
+
+msgid "`src/image_pipeline.py`、`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`、`src/export_controller.py`、`src/image_encoding.py`"
+msgstr "`src/image_pipeline.py`、`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`、`src/export_controller.py`、`src/image_encoding.py`"
+
+msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/ui/layouts/main_gui.fbp`，修改控件和事件绑定。"
+msgstr ""
+"Open the corresponding `.fbp` in wxFormBuilder, for example "
+"`src/mulimgviewer/desktop/ui/layouts/main_gui.fbp`, to edit controls and event bindings."
+
+msgid ""
+"网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python tools/generate_gui.py "
+"--browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
+msgstr ""
+"The browser reads the bundled `browser/ui/layouts/main_gui.json`. To update just this form, run "
+"`python tools/generate_gui.py --browser-only`; wxFormBuilder is not required. Add `--check` to "
+"check synchronization with the FBP definition."
+
+msgid "网页端和桌面端一致性检查"
+msgstr "Browser and desktop consistency checks"
+
+msgid "安装 Chromium、Chrome 或 Edge，并在可启动桌面窗口的环境里运行："
+msgstr "Install Chromium, Chrome or Edge and run in an environment that can open desktop windows:"
+
+msgid ""
+"测试使用真实桌面窗口和浏览器，比较 15 种语言、设置、菜单、索引、导出和错误恢复。只读请求可以重试；改变状态的命令通过完成记录恢复结果，不重复保存。详细场景见仓库的 "
+"`auto_test_scripts/PARITY.md`。"
+msgstr ""
+"Tests use real desktop windows and a browser to compare 15 languages, settings, menus, indexes, "
+"export and error recovery. Read-only requests may be retried; state-changing commands recover "
+"their results from completion records without saving twice. Detailed scenarios are in "
+"`auto_test_scripts/PARITY.md` in the repository."
+
+msgid "通过结果只适用于报告记录的环境，不能证明所有操作完全一致。其他系统、浏览器、DPI 和输入法需分别验收。发布前必须运行全量回归，不能只运行一致性模块。"
+msgstr ""
+"A passing result applies only to the recorded environment; it does not prove every operation is "
+"identical. Check other systems, browsers, DPI settings and input methods separately. Run the full"
+" regression suite before release, not just the parity module."

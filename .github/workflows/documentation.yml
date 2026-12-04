@@ -1,0 +1,47 @@
+name: Documentation release checks
+on:
+  push:
+    paths:
+      - 'docs/**'
+      - 'CHANGELOG.md'
+      - 'tools/build_translations.py'
+      - 'src/mulimgviewer/release_version.py'
+      - 'src/mulimgviewer/src/languages.py'
+      - '.readthedocs.yaml'
+      - '.github/workflows/documentation.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'CHANGELOG.md'
+      - 'tools/build_translations.py'
+      - 'src/mulimgviewer/release_version.py'
+      - 'src/mulimgviewer/src/languages.py'
+      - '.readthedocs.yaml'
+      - '.github/workflows/documentation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  multilingual-manual:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+      - run: python -m pip install -r docs/requirements.txt
+      - name: Same primary build and post-build hook as Read the Docs
+        env:
+          READTHEDOCS_LANGUAGE: zh-cn
+          READTHEDOCS_VERSION: latest
+          READTHEDOCS_OUTPUT: ${{ github.workspace }}/build/rtd-output
+        run: |
+          python -m sphinx -T -E -W -b html -d build/rtd-doctrees -D language=zh_CN docs "$READTHEDOCS_OUTPUT/html"
+          python tools/build_translations.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: multilingual-manual
+          path: build/rtd-output/html
+          if-no-files-found: error

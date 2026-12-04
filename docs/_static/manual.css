@@ -18,6 +18,26 @@ article h1, article h2, article h3 {
 article h1 { font-size: clamp(1.85rem, 3vw, 2.8rem); letter-spacing: -.025em; }
 article :is(code, kbd, pre) { font-family: var(--font-stack--monospace); }
 article table { font-variant-numeric: tabular-nums; }
+
+/* Keep feature labels readable even beside long module paths. */
+.feature-entry-map { max-width: 100%; overflow-x: auto; }
+.feature-entry-map table.docutils {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 40rem;
+}
+.feature-entry-map th:first-child,
+.feature-entry-map td:first-child { width: 22%; }
+.feature-entry-map th:not(:first-child),
+.feature-entry-map td:not(:first-child) { width: 39%; }
+.feature-entry-map th,
+.feature-entry-map td { vertical-align: top; }
+.feature-entry-map td,
+.feature-entry-map td code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
 article h2 {
   margin-top: 2.4rem;
   padding-top: .8rem;

@@ -15,10 +15,19 @@ permissions:
   contents: write
 
 env:
-  python-version: 3.x
+  python-version: '3.11'
   cache: pip
 
 jobs:
+  channel:
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: python tools/release.py --github-output
   # test:
   #   strategy:
   #     fail-fast: false
@@ -82,6 +91,7 @@ jobs:
         run: |
           python -m pip install -r docs/requirements.txt
           python tools/build_translations.py --output docs/_build/multilingual
+          python -m zipfile -c dist/MulimgViewer-manual-${{ github.ref_name }}.zip docs/_build/multilingual
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with:
@@ -92,8 +102,13 @@ jobs:
     uses: ./.github/workflows/regression-tests.yml
     permissions:
       contents: read
+  release-packages:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/desktop-packages.yml
+    permissions:
+      contents: read
   publish:
-    needs: [build, release-regression]
+    needs: [channel, build, release-regression, release-packages]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -102,17 +117,36 @@ jobs:
         with:
           name: python-distributions
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: MulimgViewer-*
+          path: dist
+          merge-multiple: true
       - run: python tools/release.py --tag "$GITHUB_REF_NAME"
+      - name: Hash release downloads
+        run: python tools/packaging/checksums.py dist
+      - name: Stage Python-only distributions for stable releases
+        if: needs.channel.outputs.prerelease != 'true'
+        run: |
+          mkdir -p pypi
+          cp dist/mulimgviewer-*.whl dist/mulimgviewer-*.tar.gz pypi/
       - uses: softprops/action-gh-release@v3
         with:
+          prerelease: ${{ needs.channel.outputs.prerelease == 'true' }}
+          draft: ${{ needs.channel.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.channel.outputs.prerelease == 'true' && 'false' || 'true' }}
+          fail_on_unmatched_files: true
           body_path: build/CHANGELOG.md
           files: |
             dist/*
       - uses: pypa/gh-action-pypi-publish@release/v1
+        if: needs.channel.outputs.prerelease != 'true'
         with:
           password: ${{ secrets.PYPI_API_TOKEN }}
+          packages-dir: pypi/
   deploy:
-    needs: publish
+    needs: [publish, channel]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.channel.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: Freed-Wu/update-aur-package@v1.0.11

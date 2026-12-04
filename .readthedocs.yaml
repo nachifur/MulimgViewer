@@ -11,10 +11,11 @@ build:
     post_build:
       - python tools/build_translations.py
   tools:
-    python: "3"
+    python: "3.11"
 
 sphinx:
   configuration: docs/conf.py
+  fail_on_warning: true
 
 # formats:
 #   - pdf

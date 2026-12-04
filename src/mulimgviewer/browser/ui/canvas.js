@@ -97,7 +97,7 @@ surface.onpointerdown=e=>{
   paintCanvasDrag(active);
  });
 };
-let gridOrigins=[],hoverPoint=null,hoverJob=0,hoverPixelPending=false,lastPixelSample=null,modeText='',modeDetail='';
+let gridOrigins=[],hoverPoint=null,hoverJob=0,hoverRetryTimer=0,hoverPixelPending=false,lastPixelSample=null,modeText='',modeDetail='';
 surface.addEventListener('pointermove',e=>{
  if(publishingCanvas||(!tileScene&&(!img.complete||!img.naturalWidth)))return;
  const next=point(e);
@@ -106,6 +106,7 @@ surface.addEventListener('pointermove',e=>{
  scheduleHoverSample();
 });
 function scheduleHoverSample(){
+ clearTimeout(hoverRetryTimer);
  if(hoverJob)return;
  hoverJob=requestAnimationFrame(()=>{
   hoverJob=0;
@@ -132,22 +133,27 @@ function showModeText(text){
 function showHoverPixel(label,channels){showModeText(label+'/('+channels.join(', ')+')')}
 async function readCanvasPixel(painted,x,y,label,position){
  hoverPixelPending=true;
+ let retry=false;
  try{
   const response=await fetch('/pixel/'+painted+'/'+x+'/'+y,{headers});
-  if(!response.ok)return;
+  if(!response.ok)throw Object.assign(Error(response.statusText),{status:response.status});
   const rgba=await response.json();
   if(!publishingCanvas&&revision===painted){
    lastPixelSample={revision:painted,x,y,rgba};
    if(hoverPoint===position)showHoverPixel(label,rgba);
   }
- }catch(error){/* The displayed frame can change while a sample is in flight. */}
+ }catch(error){retry=isTransientReadError(error)}
  finally{
   hoverPixelPending=false;
   if(hoverPoint&&(hoverPoint!==position||revision!==painted))scheduleHoverSample();
+  else if(retry&&hoverPoint===position&&!publishingCanvas){
+   hoverRetryTimer=setTimeout(scheduleHoverSample,500);
+  }
  }
 }
 surface.onpointerleave=()=>{
  hoverPoint=null;
+ clearTimeout(hoverRetryTimer);
  showModeText(modeText);
 };
 surface.onpointermove=e=>{

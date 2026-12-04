@@ -7,15 +7,27 @@ function formatMessage(key,values){
 }
 
 const originals=new WeakMap();
-const localizedAttributes=Array.from(document.querySelectorAll('nav [aria-label],nav [title],aside [title],#catalog [aria-label],#catalog [title],#sources [title],#aboutInfo,#stage,#canvas,#tileLayer')).flatMap(node=>
+const localizedAttributes=Array.from(document.querySelectorAll('nav [aria-label],nav [title],aside [title],#catalog [aria-label],#catalog [title],#sources [title],#picker [aria-label],#picker [title],#aboutInfo,#stage,#canvas,#tileLayer')).flatMap(node=>
  ['aria-label','title','alt'].filter(name=>node.hasAttribute(name)&&!(node.id==='save'&&name==='title')
   &&!(node.id==='play'&&name==='aria-label')).map(name=>[node,name,node.getAttribute(name)]));
 function presentShortcutHelp(hints){
  for(const id of ['previous','next','apply','play'])el(id).title=hints[id];
  el('settingsApplyHint').textContent=hints.settingsApplyHint;
 }
-async function applyPreferences(data,{restoreLayout=false}={}){
- prefs=await request('/preferences',data);
+async function applyPreferences(data,options){
+ let info;
+ try{info=await request('/preferences',data)}
+ catch(error){
+  if(!isTransientReadError(error))throw error;
+  info=await readWithRetry(()=>request('/preferences',{verify:data}));
+  presentPreferences(info,options);
+  if(!info.matches)throw error;
+  return;
+ }
+ presentPreferences(info,options);
+}
+function presentPreferences(info,{restoreLayout=false}={}){
+ prefs=info;
  presentShortcutHelp(prefs.shortcut_help);
  if(restoreLayout){
   restoreSections(prefs.settings_sections);
@@ -42,7 +54,19 @@ function language(code){
 }
 async function applyLanguage(code){
  if(code)await persistPendingDraft();
- const info=await request('/language',code?{code}:{});messages=info.messages;document.documentElement.lang=info.code.replace('_','-');
+ let info;
+ try{info=await request('/language',code?{code}:{})}
+ catch(error){
+  if(!isTransientReadError(error))throw error;
+  info=await readWithRetry(()=>request('/language',{}));
+  await presentLanguage(info);
+  if(code&&info.code!==code)throw error;
+  return;
+ }
+ await presentLanguage(info);
+}
+async function presentLanguage(info){
+ messages=info.messages;document.documentElement.lang=info.code.replace('_','-');
  el('documentationLink').href=info.manual;
  currentLanguage=info.code;
  cacheErrorTemplates=info.cache_error_templates;
@@ -80,7 +104,7 @@ async function applyLanguage(code){
  if(node.closest('#languageChoices,#entries,#imageActions,#pickerSort,#customfunc_choice option,#title_font option'))continue;
  for(const child of node.childNodes){if(child.nodeType!==3)continue;
  if(!originals.has(child))originals.set(child,child.textContent);
- const en=originals.get(child);child.textContent=messages[en.trim()]||messages[en.trim().replaceAll(' & ',' && ')]||en}
+ const en=originals.get(child);child.textContent=messages[en]||messages[en.trim()]||messages[en.trim().replaceAll(' & ',' && ')]||en}
  }
  for(const option of el('pickerSort').options){
   const [field,order]=option.value.split('-');

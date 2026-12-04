@@ -96,3 +96,22 @@ msgstr "اختر وضع الإدخال في شريط الأدوات ثم انق�
 
 msgid "启动后优先使用已安装的 Chrome、Edge 或 Chromium 打开独立窗口。无法打开独立窗口时，改用默认浏览器。终端会显示 `127.0.0.1` 开头的本机地址。文件和输出目录均在运行 MulimgViewer 的电脑上。关闭应用窗口或在终端按 `Ctrl+C` 可退出。"
 msgstr "يحاول التطبيق فتح نافذة مستقلة في Chrome أو Edge أو Chromium. إذا تعذر ذلك يفتح المتصفح الافتراضي. تعرض الطرفية عنوانًا محليًا يبدأ بـ `127.0.0.1`. توجد المصادر ومجلدات النتائج على الحاسوب الذي يشغّل MulimgViewer. أغلق النافذة أو اضغط `Ctrl+C` للخروج."
+
+msgid ""
+"完整解压软件包。Windows 双击 `MulimgViewer.exe` 打开桌面版，或 `MulimgViewer-Web.exe` 打开网页版；也可运行 Setup "
+"安装器，在开始菜单选择入口。Linux 运行 `./MulimgViewer` 或 `./MulimgViewer-Web`。macOS 打开 `MulimgViewer.app` 或 "
+"`MulimgViewer-Web.command`。移动软件时保留整个目录。"
+msgstr ""
+"استخرج الحزمة كاملة. في Windows افتح `MulimgViewer.exe` لسطح المكتب أو `MulimgViewer-Web.exe` "
+"للويب، أو استخدم Setup وقائمة ابدأ. في Linux شغّل `./MulimgViewer` أو `./MulimgViewer-Web`. في "
+"macOS افتح `MulimgViewer.app` أو `MulimgViewer-Web.command`. احتفظ بالمجلد كاملاً عند النقل."
+
+msgid ""
+"离线包自带 Python、wxPython、FFmpeg 和 FFprobe，无需另装 Python。启动日志和配置保存在用户目录的 `.mulimgviewer/` 中。自检命令为 "
+"`MulimgViewer.exe --self-check`（Windows）、`./MulimgViewer --self-check`（Linux）或 "
+"`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check`（macOS）。"
+msgstr ""
+"تشمل الحزمة Python وwxPython وFFmpeg وFFprobe؛ لا يلزم تثبيت Python منفصلاً. السجلات والإعدادات "
+"في `.mulimgviewer/` داخل مجلد المستخدم. الفحص الذاتي: `MulimgViewer.exe --self-check` في Windows،"
+" أو `./MulimgViewer --self-check` في Linux، أو `./MulimgViewer.app/Contents/MacOS/MulimgViewer "
+"--self-check` في macOS."

@@ -56,8 +56,9 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 html_theme = "furo"
 # The working tree already documents v4 features while the release is still 3.9.7.
-preview_manual = version == "3.9.7"
-html_title = f"{project} · {'Preview' if preview_manual else version}"
+preview_manual = version == "3.9.7" or run_path(str(Path(__file__).resolve().parents[1] /
+    'src/mulimgviewer/release_version.py'))['is_prerelease'](version)
+html_title = f"{project} · {version}{' Preview' if preview_manual else ''}"
 if preview_manual:
     tags.add("preview_manual")
 html_logo = "../src/mulimgviewer/mulimgviewer.svg"

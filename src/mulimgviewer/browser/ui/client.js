@@ -56,11 +56,11 @@ async function sendCommand(action,data,pageVersion){
  const sourceList=sourceMetadata!==null&&sourceMetadata.size<=64*1024;
  const type=sourceList?'text/plain; charset=utf-8':'application/json';
  const body=sourceList?new Blob([sourceMetadata,manual_text],{type}):JSON.stringify({action,...data});
- const res=await fetch(sourceList?'/open-sources':'/command',{
+ const {response:res,text}=await transferCommand(sourceList?'/open-sources':'/command',{
   method:'POST',headers:{...headers,'Content-Type':type,'X-Viewer-Action':action},body
  });
  if(!res.ok){
-  const error=Error((await res.text())||res.statusText);
+  const error=Error(text||res.statusText);
   error.inStatus=res.headers.get('X-Viewer-Status')==='1';
   if(error.inStatus)wakePlaybackStatus();
   throw error;
@@ -69,10 +69,46 @@ async function sendCommand(action,data,pageVersion){
     (['seek','index-jump'].includes(action) && pageEditVersion===pageVersion))pageEdited=false;
  wakePlaybackStatus();
  if(res.status===200){
-  const result=await res.json();
+  const result=JSON.parse(text);
   if(result.row_col && data.settings?.row_col===el('row_col').value)el('row_col').value=result.row_col;
   if(['open','open-parallel-list','refresh','zoom-display'].includes(action))scheduleCachePolicy(true);
   return result;
+ }
+}
+async function transferCommand(path,options){
+ const identifier=crypto.randomUUID();
+ options.headers={...options.headers,'X-Viewer-Command':identifier};
+ const receive=async(url,settings)=>{
+  const response=await fetch(url,settings);
+  return {response,text:await response.text()};
+ };
+ const replyError=({response,text})=>{
+  const error=Error(text||response.statusText);
+  error.status=response.status;
+  error.inStatus=response.headers.get('X-Viewer-Status')==='1';
+  return error;
+ };
+ let failure;
+ try{
+  const reply=await receive(path,options);
+  if(!reply.response.ok&&isTransientReadError(replyError(reply)))throw replyError(reply);
+  return reply;
+ }catch(error){
+  if(!isTransientReadError(error))throw error;
+  failure=error;
+ }
+ // Query the original reply. Never replay the command, including next/save/rotate.
+ for(;;){
+  const reply=await readWithRetry(async()=>{
+   const receipt=await receive('/command-result',{method:'POST',
+    headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({id:identifier})});
+   if(!receipt.response.headers.has('X-Viewer-Command-State'))throw replyError(receipt);
+   return receipt;
+  });
+  const state=reply.response.headers.get('X-Viewer-Command-State');
+  if(state==='complete')return reply;
+  if(state!=='pending')throw failure;
+  await new Promise(resolve=>setTimeout(resolve,500));
  }
 }
 let commandErrorTimer,commandErrorDuration;
@@ -96,11 +132,27 @@ async function request(path,data){
  const response=await fetch(path,{method:'POST',headers:requestHeaders,body:JSON.stringify(data)});
  if(!response.ok){
   const error=Error(await response.text()||response.statusText);
+  error.status=response.status;
   error.inStatus=response.headers.get('X-Viewer-Status')==='1';
   if(error.inStatus)wakePlaybackStatus();
   throw error;
  }
  return response.json();
+}
+
+function isTransientReadError(error){
+ return error instanceof TypeError||error.status===408||error.status===429||error.status>=500;
+}
+
+// Use only for reads: replaying a failed write could repeat an export or import.
+async function readWithRetry(operation){
+ for(;;){
+  try{return await operation()}catch(error){
+   if(!isTransientReadError(error))throw error;
+   showCommandError(error.message);
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+ }
 }
 
 function isSubmitKey(event){return event.key==='Enter'&&!event.isComposing&&!event.defaultPrevented}

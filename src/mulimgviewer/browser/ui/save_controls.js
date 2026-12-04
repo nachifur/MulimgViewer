@@ -87,9 +87,14 @@ async function setOutputDirectory(value){
  await readExportStatus();
 }
 async function readExportStatus(){
- const response=await fetch('/export-state',{headers,cache:'no-store'});
- if(!response.ok)return;
- const state=await response.json();
- displayExportStatus(state);
- return state;
+ try{
+  const response=await fetch('/export-state',{headers,cache:'no-store'});
+  if(!response.ok)return;
+  const state=await response.json();
+  displayExportStatus(state);
+  return state;
+ }catch(error){
+  // The export watcher retries status reads independently of the completed command.
+  if(!isTransientReadError(error))throw error;
+ }
 }

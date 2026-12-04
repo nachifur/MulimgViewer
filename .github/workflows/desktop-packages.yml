@@ -6,7 +6,8 @@ name: Desktop packages
       compact:
         description: Use a smaller tar.xz download on every platform
         type: boolean
-        default: true
+        default: false
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -40,10 +41,17 @@ jobs:
           sudo apt-get install -y xvfb xauth
           xvfb-run -a python tools/package_desktop.py \
             ${{ inputs.compact && '--compact' || '' }}
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = Get-ChildItem 'C:/Program Files (x86)/Inno Setup */ISCC.exe','C:/Program Files/Inno Setup */ISCC.exe' -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if (!$compiler) { throw 'Inno Setup compiler missing on the Windows runner' }
+          "ISCC=$($compiler.FullName)" >> $env:GITHUB_ENV
       - if: runner.os != 'Linux'
         run: >-
           python tools/package_desktop.py
           ${{ inputs.compact && '--compact' || '' }}
+          ${{ runner.os == 'Windows' && '--installer' || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: MulimgViewer-${{ matrix.os }}

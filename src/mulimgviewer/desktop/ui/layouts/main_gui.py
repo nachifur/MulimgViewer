@@ -29,7 +29,7 @@ class MulimgViewerGui ( wx.Frame ):
 		main_layout_sizer.SetNonFlexibleGrowMode( wx.FLEX_GROWMODE_SPECIFIED )
 
 		self.playback_toolbar_panel = wx.Panel( self, wx.ID_ANY, wx.DefaultPosition, wx.Size( -1,-1 ), wx.TAB_TRAVERSAL )
-		playback_toolbar_sizer = wx.WrapSizer( wx.HORIZONTAL, wx.WRAPSIZER_DEFAULT_FLAGS )
+		playback_toolbar_sizer = wx.WrapSizer( wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES )
 
 		self.button_open_all = wx.Button( self.playback_toolbar_panel, wx.ID_ANY, u"📂️", wx.DefaultPosition, wx.Size( 50,30 ), wx.BORDER_NONE )
 		self.button_open_all.SetFont( wx.Font( 20, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, False, wx.EmptyString ) )
@@ -147,7 +147,7 @@ class MulimgViewerGui ( wx.Frame ):
 		self.scrolledWindow_set.SetScrollRate( 5, 5 )
 		settings_sections_sizer = wx.BoxSizer( wx.VERTICAL )
 
-		settings_actions_sizer = wx.WrapSizer( wx.HORIZONTAL, wx.WRAPSIZER_DEFAULT_FLAGS )
+		settings_actions_sizer = wx.WrapSizer( wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES )
 
 		self.settings_expand_button = wx.Button( self.scrolledWindow_set, wx.ID_ANY, u"Expand all", wx.Point( -1,-1 ), wx.Size( -1,-1 ), 0 )
 		self.settings_expand_button.SetToolTip( u"Expand all settings groups." )

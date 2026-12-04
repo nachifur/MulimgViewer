@@ -37,7 +37,7 @@ class IndexTableGui ( wx.Frame ):
 		wSizer4.Add( self.summary, 0, wx.ALL|wx.EXPAND, 5 )
 
 		self.m_panel2 = wx.Panel( self.m_panel1, wx.ID_ANY, wx.DefaultPosition, wx.DefaultSize, wx.TAB_TRAVERSAL )
-		index_layout = wx.WrapSizer( wx.HORIZONTAL, wx.WRAPSIZER_DEFAULT_FLAGS )
+		index_layout = wx.WrapSizer( wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES )
 
 		view_choiceChoices = [ u"Visual items", u"Pages", u"Sources" ]
 		self.view_choice = wx.Choice( self.m_panel2, wx.ID_ANY, wx.DefaultPosition, wx.Size( -1,-1 ), view_choiceChoices, 0 )
@@ -125,7 +125,7 @@ class IndexTableGui ( wx.Frame ):
 		self.index_details_splitter.SplitHorizontally( self.index_list_panel, self.index_details_panel, -110 )
 		wSizer4.Add( self.index_details_splitter, 1, wx.ALL|wx.EXPAND, 5 )
 
-		path_actions = wx.WrapSizer( wx.HORIZONTAL, wx.WRAPSIZER_DEFAULT_FLAGS )
+		path_actions = wx.WrapSizer( wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES )
 
 		self.copy_source_button = wx.Button( self.m_panel1, wx.ID_ANY, u"Copy original source", wx.DefaultPosition, wx.Size( -1,-1 ), wx.BORDER_NONE )
 		path_actions.Add( self.copy_source_button, 0, wx.ALL|wx.EXPAND, 5 )

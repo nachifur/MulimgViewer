@@ -17,6 +17,11 @@ from canvas import PixelCache,LazyVideoImage
 
 @unittest.skipUnless(av,'PyAV required')
 class ConversionTests(unittest.TestCase):
+    def setUp(self):
+        # Conversion keeps a reformatter per session; no video is opened here.
+        self.decoder=DecoderSession('conversion-only.mp4',25.,False,98*66)
+        self.addCleanup(self.decoder.close)
+
     def frame(self,width=98,height=66):
         data=np.arange(width*height*3,dtype=np.uint8).reshape(height,width,3)
         return av.VideoFrame.from_ndarray(data,format='rgb24')
@@ -27,7 +32,7 @@ class ConversionTests(unittest.TestCase):
                 with self.subTest(width=width,format=fmt):
                     frame=self.frame(width).reformat(format=fmt)
                     reference=frame.to_image()
-                    image=DecoderSession._buffered_image(frame)
+                    image=self.decoder._buffered_image(frame)
                     self.assertEqual(image.mode,'RGB')
                     self.assertFalse(image.readonly)
                     self.assertEqual(image.convert('RGB').tobytes(),reference.tobytes())
@@ -41,27 +46,29 @@ class ConversionTests(unittest.TestCase):
     def test_pixels_remain_valid_after_other_frames_and_source_variables_are_gone(self):
         frame=self.frame()
         expected=frame.to_image().tobytes()
-        image=DecoderSession._buffered_image(frame)
+        image=self.decoder._buffered_image(frame)
+        converter=self.decoder._rgb_converter
         del frame
-        for _ in range(40):DecoderSession._buffered_image(self.frame(100,70))
+        for _ in range(40):self.decoder._buffered_image(self.frame(100,70))
         gc.collect()
+        self.assertIs(self.decoder._rgb_converter,converter)
         self.assertEqual(image.convert('RGB').tobytes(),expected)
         self.assertFalse(hasattr(image,'_video_owner'))
 
     def test_native_plane_path_does_not_silently_use_old_conversion(self):
-        from types import SimpleNamespace
-        from unittest.mock import Mock
         frame=self.frame(97)
-        proxy=SimpleNamespace(reformat=frame.reformat,
-            to_image=Mock(side_effect=AssertionError('unexpected fallback')))
-        image=DecoderSession._buffered_image(proxy)
+        with patch('video_decoder.Image.frombytes',wraps=Image.frombytes) as convert:
+            image=self.decoder._buffered_image(frame)
+        # The native path passes the decoder plane directly. The old fallback
+        # copies it into Python bytes first, which would fail this assertion.
+        convert.assert_called_once()
+        self.assertIsInstance(convert.call_args.args[2],av.video.plane.VideoPlane)
         self.assertEqual(image.mode,'RGB')
         self.assertEqual(image.tobytes(),frame.to_image().tobytes())
-        proxy.to_image.assert_not_called()
 
     def test_image_does_not_alias_mutable_decoder_plane(self):
         frame=self.frame()
-        image=DecoderSession._buffered_image(frame)
+        image=self.decoder._buffered_image(frame)
         before=image.tobytes()
         memoryview(frame.planes[0])[:3]=bytes((10,20,30))
         self.assertEqual(image.tobytes(),before)
@@ -75,19 +82,19 @@ class ConversionTests(unittest.TestCase):
                 raise TypeError('unsupported plane buffer')
             return original(image,data,*args,**kwargs)
         with patch('video_decoder.Image.Image.frombytes',new=unsupported_buffer):
-            image=DecoderSession._buffered_image(frame)
+            image=self.decoder._buffered_image(frame)
         self.assertEqual(image.mode,'RGB')
         self.assertEqual(image.tobytes(),expected)
 
     def test_allocation_failure_does_not_attempt_another_large_conversion(self):
         with patch('video_decoder.Image.Image.frombytes',side_effect=MemoryError):
-            with self.assertRaises(MemoryError):DecoderSession._buffered_image(self.frame())
+            with self.assertRaises(MemoryError):self.decoder._buffered_image(self.frame())
 
     def test_lazy_crop_resize_and_explicit_conversion_keep_public_modes(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'source.jpeg'
             frame=self.frame();expected=frame.to_image()
-            image=DecoderSession._buffered_image(frame)
+            image=self.decoder._buffered_image(frame)
             image.save(str(path),format='JPEG',quality=90)
             cache=PixelCache(1024**2);cache.put(str(path),image)
             source=LazyVideoImage(path,cache.get)

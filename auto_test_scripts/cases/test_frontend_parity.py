@@ -123,6 +123,33 @@ class FrontendParityTests(unittest.TestCase):
             browser.evaluate("loadConfig('reset')")
             settings_agree()
 
+    def test_startup_recovers_when_initial_reads_temporarily_fail(self):
+        # A short outage must not leave an empty form or require a page reload.
+        from contextlib import ExitStack
+
+        methods = ('fields', 'form_layout', 'translations', 'preferences')
+        attempts = dict.fromkeys(methods, 0)
+
+        def interrupt_first(name, original, is_static=False):
+            def wrapped(*args, **kwargs):
+                attempts[name] += 1
+                if attempts[name] == 1:
+                    raise RuntimeError('Temporary startup read failure')
+                return original(*args, **kwargs)
+            return staticmethod(wrapped) if is_static else wrapped
+
+        with ExitStack() as patches:
+            for name in methods:
+                patches.enter_context(patch.object(BrowserSession, name, interrupt_first(
+                    name, getattr(BrowserSession, name), name == 'form_layout')))
+            with self.browser() as browser:
+                self.assertTrue(browser.evaluate("!el('open').disabled && !!viewportSteps && !!prefs.hotkeys"))
+                self.assertEqual(browser.evaluate("el('languageChoices').querySelectorAll('input').length"),
+                                 len(LANGUAGE_INFO))
+                self.assertTrue(all(count >= 2 for count in attempts.values()), attempts)
+                self.assertEqual(browser.evaluate("Array.from(document.querySelectorAll('[id]'),x=>x.id).filter((id,i,a)=>a.indexOf(id)!==i)"), [])
+                self.open_web(browser, self.images('startup-recovery', 2), 2)
+
     def test_browser_only_legacy_font_keeps_its_file_in_the_shared_profile(self):
         from mulimgviewer.src.render_layout import bundled_title_fonts, title_font_catalog
 
@@ -292,6 +319,81 @@ class FrontendParityTests(unittest.TestCase):
             self.assertEqual(document['language'], browser.evaluate('window.newLanguage'))
             self.assertEqual(document['output']['show_scale'], '0.77,0.77')
 
+    def test_language_recovers_a_lost_write_reply_without_resubmitting(self):
+        with self.browser() as browser:
+            result = browser.evaluate("""(async()=>{
+                const send=fetch;let writes=0;
+                window.fetch=async(url,options)=>{
+                    if(url==='/language'&&JSON.parse(options.body).code){
+                        ++writes;
+                        const response=await send(url,options);await response.text();
+                        throw new TypeError('Language reply lost after commit');
+                    }
+                    return send(url,options);
+                };
+                let error=null;try{await language('ja')}catch(e){error=e.message}
+                const backend=await request('/language',{});
+                return {error,writes,backend:backend.code,current:currentLanguage,
+                    checked:el('languageChoices').querySelector(':checked').value};
+            })()""")
+            self.assertIsNone(result['error'])
+            self.assertEqual(result['writes'], 1)
+            self.assertEqual([result['backend'], result['current'], result['checked']], ['ja'] * 3)
+
+    def test_preferences_recovers_a_lost_write_reply_without_resubmitting(self):
+        with self.browser() as browser:
+            browser.evaluate("""const send=fetch;window.preferenceCommits=0;window.preferenceChecks=0;
+                window.fetch=async(url,options)=>{
+                    if(url==='/preferences'&&JSON.parse(options.body).verify&&++window.preferenceChecks===1)
+                        return new Response('Read temporarily unavailable',{status:503});
+                    if(url==='/preferences'&&JSON.parse(options.body).hotkeys){
+                        ++window.preferenceCommits;
+                        const response=await send(url,options);await response.text();
+                        throw new TypeError('Preferences reply lost after commit');
+                    }
+                    return send(url,options);
+                };
+                el('preferences_button').click();
+                el('prefFields').querySelector('[data-key="next_img"]').value='CTRL+J';
+                const exif=el('prefFields').querySelector('[data-section="exif_display"]');
+                exif.checked=!exif.checked;
+                el('prefOK').click();void 0""")
+            eventually(lambda: browser.evaluate("!el('preferences').open||el('viewerMessage').open"),
+                       'Preferences did not finish reconciling the saved values')
+            self.assertFalse(browser.evaluate("el('viewerMessage').open"))
+            self.assertEqual(browser.evaluate('window.preferenceCommits'), 1)
+            self.assertGreaterEqual(browser.evaluate('window.preferenceChecks'), 2)
+            actual = browser.evaluate("request('/preferences',{})")
+            self.assertEqual(browser.evaluate('prefs.hotkeys'), actual['hotkeys'])
+            self.assertEqual(browser.evaluate('prefs.exif_display'), actual['exif_display'])
+            self.assertEqual(actual['hotkeys']['next_img'], 'CTRL+J')
+
+    def test_undelivered_settings_writes_are_not_reported_as_successful(self):
+        with self.browser() as browser:
+            result = browser.evaluate("""(async()=>{
+                const before={language:currentLanguage,hotkeys:prefs.hotkeys,settings:values()};
+                const send=fetch;let writes=0;
+                window.fetch=async(url,options)=>{
+                    const data=options?.body?JSON.parse(options.body):{};
+                    if((url==='/language'&&data.code)||(url==='/preferences'&&data.hotkeys)||
+                        (url==='/configuration'&&data.action==='reset')){
+                        ++writes;throw new TypeError('Request never reached the backend');
+                    }
+                    return send(url,options);
+                };
+                const errors=[];
+                for(const operation of [()=>language(currentLanguage==='ja'?'es':'ja'),
+                    ()=>applyPreferences({hotkeys:{next_img:'CTRL+J'}}),()=>loadConfig('reset')]){
+                    try{await operation()}catch(error){errors.push(error.message)}
+                }
+                return {errors,writes,before,after:{language:currentLanguage,hotkeys:prefs.hotkeys,settings:values()},
+                    locked:applyingConfiguration||document.querySelector('main').inert};
+            })()""")
+            self.assertEqual(result['writes'], 3)
+            self.assertEqual(len(result['errors']), 3)
+            self.assertEqual(result['after'], result['before'])
+            self.assertFalse(result['locked'])
+
     def test_temporary_frame_transfer_failure_retries_the_same_page(self):
         source = self.images('frame-retry', 2)
         with self.browser() as browser:
@@ -355,6 +457,469 @@ class FrontendParityTests(unittest.TestCase):
                        'Recovered tile did not appear at the original scroll position')
             self.assertEqual(browser.evaluate('stage.scrollLeft'), 1100)
 
+    def test_export_directory_closes_when_only_progress_read_fails(self):
+        source = self.images('export-feedback', 1)
+        destination = self.root / 'exports'
+        destination.mkdir()
+        with self.browser() as browser:
+            self.open_web(browser, source, 1)
+            browser.evaluate("""el('output_directory').value='';
+                el('save_format').value='1';el('choice_output').value='0';
+                el('save').click();void 0""")
+            eventually(lambda: browser.evaluate("el('picker').open&&pickerPurpose==='export'"),
+                       'Save did not ask for an output directory')
+            browser.evaluate("browse(" + json.dumps(str(destination)) + ")")
+            browser.evaluate("""const viewerFetch=fetch;
+                window.failedProgressReads=0;
+                window.exportSubmissions=0;
+                fetch=(path,options)=>{
+                    if(path==='/command'&&JSON.parse(options.body).action==='export-directory')
+                        ++window.exportSubmissions;
+                    if(path==='/export-state'&&!options?.signal){
+                        ++window.failedProgressReads;
+                        return Promise.reject(new TypeError('Temporary progress transport error'));
+                    }
+                    return viewerFetch(path,options);
+                };
+                el('useDir').click();void 0""")
+            eventually(lambda: list(destination.rglob('*.png')), 'Save did not produce an image')
+            eventually(lambda: browser.evaluate("!el('picker').open"),
+                       'Completed save left the output directory dialog open')
+            self.assertGreater(browser.evaluate('window.failedProgressReads'), 0)
+            self.assertEqual(browser.evaluate('window.exportSubmissions'), 1)
+            self.assertIsNone(browser.evaluate('pendingExport'))
+            self.assertEqual(Path(browser.evaluate("el('output_directory').value")), destination)
+            eventually(lambda: browser.evaluate("el('saveProgress').title===uiText('Save: success')"),
+                       'The successful save was not shown in the status bar')
+
+    def drop_command_replies(self, browser, actions):
+        browser.evaluate("""window.lostReplies={};const send=fetch;
+            window.fetch=async(path,options)=>{
+                const action=options?.headers?.['X-Viewer-Action'];
+                if(""" + json.dumps(actions) + """.includes(action)&&['/command','/open-sources'].includes(path)){
+                    window.lostReplies[action]=(window.lostReplies[action]||0)+1;
+                    const response=await send(path,options);await response.text();
+                    throw new TypeError('Command reply lost after execution');
+                }
+                return send(path,options);
+            };void 0""")
+
+    def test_source_editor_closes_and_navigation_advances_once_after_lost_replies(self):
+        source = self.images('source-reply', 3)
+        with self.browser() as browser:
+            self.drop_command_replies(browser, ['open', 'next'])
+            browser.evaluate("el('video_mode').checked=false;el('row_col').value='1,1';openSources(2)")
+            browser.evaluate("el('paths').value=" + json.dumps(str(source)) +
+                             ";el('paths').dispatchEvent(new Event('input',{bubbles:true}));el('load').click();void 0")
+            eventually(lambda: browser.evaluate("!el('sources').open||el('sourceError').textContent.length>0"),
+                       'Source selection did not finish')
+            self.assertFalse(browser.evaluate("el('sources').open"))
+            eventually(lambda: browser.evaluate('revision>0&&Number(el("slider").max)===3'), 'Source not displayed')
+            browser.evaluate("el('next').click();void 0")
+            eventually(lambda: browser.evaluate('Number(el("page").value)===2'), 'Next did not reach page 2')
+            self.assertEqual(browser.evaluate('window.lostReplies'), {'open': 1, 'next': 1})
+
+    def test_interval_keeps_the_committed_value_after_a_lost_reply(self):
+        with self.browser() as browser:
+            self.drop_command_replies(browser, ['interval'])
+            result = browser.evaluate("""(async()=>{
+                const field=el('interval');field.value='0.12';field.dispatchEvent(new Event('input',{bubbles:true}));
+                let error=null;try{await submitInterval('interval')}catch(e){error=e.message}
+                return {error,manual:manualInterval,applied:appliedManualInterval,edited:intervalEdited};
+            })()""")
+            self.assertIsNone(result['error'])
+            self.assertEqual(result['manual'], '0.12')
+            self.assertEqual(result['applied'], '0.12')
+            self.assertFalse(result['edited'])
+            self.assertEqual(browser.evaluate('window.lostReplies'), {'interval': 1})
+
+    def test_save_finishes_once_when_both_command_replies_are_lost(self):
+        destination = self.root / 'lost-reply-exports'
+        destination.mkdir()
+        source = self.images('save-reply', 1)
+        frame = self.native()
+        frame.row_col.ChangeValue('1,1')
+        self.assertTrue(frame._open_input([str(source)], 0, video=False))
+
+        def native_ready():
+            wx.Yield()
+            return frame.session.revision > 0
+
+        eventually(native_ready, 'Desktop did not present the source before saving')
+        frame.save_format.SetSelection(1)
+        frame.choice_output.SetSelection(0)
+        native_destination = self.root / 'native-exports'
+        native_destination.mkdir()
+        with patch.object(frame, '_choose_output_directory', return_value=str(native_destination)):
+            frame.save_img(None)
+
+        def native_saved():
+            wx.Yield()
+            return not frame.session.export_state()['active']
+
+        def images_written(directory):
+            result = {}
+            for path in directory.rglob('*.png'):
+                with Image.open(path) as image:
+                    result[path.relative_to(directory)] = image.size
+            return result
+
+        eventually(native_saved, 'Desktop save did not finish')
+        expected = images_written(native_destination)
+        self.assertTrue(expected, frame.session.export_state())
+        with self.browser() as browser:
+            self.open_web(browser, source, 1)
+            self.drop_command_replies(browser, ['export-button', 'export-directory'])
+            browser.evaluate("el('output_directory').value='';el('save_format').value='1';el('choice_output').value='0';el('save').click();void 0")
+            eventually(lambda: browser.evaluate("el('picker').open&&pickerPurpose==='export'"), 'Save did not open directory selection')
+            browser.evaluate('browse(' + json.dumps(str(destination)) + ')')
+            browser.evaluate("el('useDir').click();void 0")
+            eventually(lambda: browser.evaluate("!el('picker').open&&el('saveProgress').title===uiText('Save: success')"),
+                       'Save did not finish and close the directory selector')
+            self.assertEqual(images_written(destination), expected)
+            self.assertEqual(browser.evaluate('window.lostReplies'), {'export-button': 1, 'export-directory': 1})
+            self.assertIsNone(browser.evaluate('pendingExport'))
+
+    def test_failed_and_undelivered_commands_are_not_replayed(self):
+        with self.browser() as browser:
+            self.open_web(browser, self.images('failed-command', 3), 3)
+            self.drop_command_replies(browser, ['open'])
+            result = browser.evaluate("""(async()=>{
+                let error=null;try{await command('open',{paths:[],settings:values()})}catch(e){error=e.message}
+                const send=fetch;let nextWrites=0;
+                window.fetch=(url,options)=>{
+                    if(url==='/command'&&options.headers['X-Viewer-Action']==='next'){
+                        ++nextWrites;return Promise.reject(new TypeError('Next request not delivered'));
+                    }
+                    return send(url,options);
+                };
+                let nextError=null;try{await command('next')}catch(e){nextError=e.message}
+                return {error,nextError,nextWrites,page:Number(el('page').value)};
+            })()""")
+            self.assertTrue(result['error'])
+            self.assertNotIn('reply lost', result['error'])
+            self.assertEqual(result['nextError'], 'Next request not delivered')
+            self.assertEqual(result['nextWrites'], 1)
+            self.assertEqual(result['page'], 1)
+            self.assertEqual(browser.evaluate('window.lostReplies'), {'open': 1})
+
+    def test_lost_reply_waits_for_an_in_progress_command_without_resubmitting(self):
+        from threading import Event
+
+        release, entered = Event(), Event()
+        original = BrowserSession.handle
+
+        def delayed(session, data, **kwargs):
+            if data.get('action') == 'next':
+                entered.set()
+                if not release.wait(15):
+                    raise RuntimeError('Test did not release the next-page command')
+            return original(session, data, **kwargs)
+
+        with self.browser() as browser:
+            self.open_web(browser, self.images('pending-command', 3), 3)
+            with patch.object(BrowserSession, 'handle', delayed):
+                try:
+                    browser.evaluate("""const send=fetch;window.nextWrites=0;window.pendingReceipts=0;
+                        window.fetch=async(url,options)=>{
+                            if(url==='/command'&&options.headers['X-Viewer-Action']==='next'){
+                                ++window.nextWrites;
+                                send(url,options).then(response=>response.text()).catch(()=>{});
+                                for(;;){
+                                    const receipt=await send('/command-result',{method:'POST',
+                                        headers:{...headers,'Content-Type':'application/json'},
+                                        body:JSON.stringify({id:options.headers['X-Viewer-Command']})});
+                                    if(receipt.headers.get('X-Viewer-Command-State')==='pending')break;
+                                    await new Promise(resolve=>setTimeout(resolve,20));
+                                }
+                                throw new TypeError('Connection lost while next was executing');
+                            }
+                            const response=await send(url,options);
+                            if(url==='/command-result'&&response.headers.get('X-Viewer-Command-State')==='pending')
+                                ++window.pendingReceipts;
+                            return response;
+                        };
+                        el('next').click();void 0""")
+                    eventually(lambda: browser.evaluate('window.pendingReceipts>0'), 'Pending command was not polled')
+                    self.assertTrue(entered.is_set())
+                    self.assertEqual(browser.evaluate("Number(el('page').value)"), 1)
+                    release.set()
+                    eventually(lambda: browser.evaluate("Number(el('page').value)===2"), 'Completed page was not presented')
+                    self.assertEqual(browser.evaluate('window.nextWrites'), 1)
+                finally:
+                    release.set()
+
+    def test_stationary_pixel_sample_recovers_after_a_temporary_failure(self):
+        source = self.images('pixel-retry', 1)
+        with self.browser() as browser:
+            self.open_web(browser, source, 1)
+            browser.evaluate("""const viewerFetch=fetch;
+                window.pixelRequests=[];
+                fetch=(path,options)=>{
+                    if(typeof path==='string'&&path.startsWith('/pixel/')){
+                        window.pixelRequests.push(path);
+                        if(window.pixelRequests.length===1)
+                            return Promise.reject(new TypeError('Temporary pixel transport error'));
+                    }
+                    return viewerFetch(path,options);
+                };
+                const rect=surface.getBoundingClientRect();
+                surface.dispatchEvent(new PointerEvent('pointermove',{
+                    clientX:rect.left+1,clientY:rect.top+1,bubbles:true}));
+                void 0""")
+            eventually(lambda: browser.evaluate('lastPixelSample!==null'),
+                       'Stationary pointer did not recover its pixel sample')
+            paths = browser.evaluate('window.pixelRequests')
+            self.assertGreaterEqual(len(paths), 2)
+            self.assertEqual(paths[0], paths[1])
+            self.assertTrue(browser.evaluate("el('mode').title.includes('/(')"))
+
+    def test_cache_policy_recovers_without_another_settings_edit(self):
+        with self.browser() as browser:
+            browser.evaluate("""window.cacheReads=0;
+                const viewerRequest=request;
+                request=(path,data)=>{
+                    if(path==='/command'&&data.action==='cache-policy'){
+                        ++window.cacheReads;
+                        if(window.cacheReads===1)
+                            return Promise.reject(new TypeError('Temporary policy transport error'));
+                    }
+                    return viewerRequest(path,data);
+                };
+                el('cache_save_format').value='2';
+                el('cache_save_format').dispatchEvent(new Event('input',{bubbles:true}));
+                void 0""")
+            eventually(lambda: browser.evaluate('window.cacheReads>1&&cachePolicyResult?.auto'),
+                       'Cache policy did not recover without another edit')
+            self.assertTrue(browser.evaluate("!el('cache_format_result').hidden"))
+            self.assertFalse(browser.evaluate("el('cache_format_result').textContent.includes('Temporary')"))
+
+    def test_index_batch_recovers_from_temporary_http_failures(self):
+        source = self.images('index-retry', 60)
+        with self.browser() as browser:
+            self.open_web(browser, source, 60)
+            self.open_index(browser)
+            browser.evaluate("""window.batchAttempts=0;
+                const viewerFetch=fetch;
+                fetch=(path,options)=>{
+                    if(path==='/index'&&options?.body){
+                        const data=JSON.parse(options.body);
+                        if(Number.isInteger(data.offset)&&!data.search){
+                            ++window.batchAttempts;
+                            if(window.batchAttempts<=2)
+                                return Promise.resolve(new Response('Temporary index failure',
+                                    {status:window.batchAttempts===1?408:429}));
+                        }
+                    }
+                    return viewerFetch(path,options);
+                };
+                indexRows.batches.clear();
+                indexRows.initial.rows=[];
+                scheduleIndexPaint();void 0""")
+            eventually(lambda: browser.evaluate('window.batchAttempts>=3&&indexRows.batches.size>0'),
+                       'Temporary HTTP failure permanently disabled index rows')
+            self.assertFalse(browser.evaluate('Boolean(indexRows.failed)'))
+            self.assertFalse(browser.evaluate("el('indexStatus').textContent.includes('Temporary')"))
+
+    def test_index_identifier_normalizes_to_the_selected_row_in_both_clients(self):
+        frame = self.native()
+        source = self.images('identifier-source', 8)
+        frame._open_input([str(source)], 0, video=False)
+        frame.index_table_gui(None)
+        native = frame.indextablegui
+        with self.browser() as browser:
+            self.open_web(browser, source, 8)
+            self.open_index(browser)
+            for value in ('999', '-2', 'invalid', '', ' 03 '):
+                with self.subTest(value=value):
+                    native.row_id.SetValue(value)
+                    native._go_to_row_id(None)
+                    browser.evaluate("""el('offset').focus();el('offset').value=""" + json.dumps(value) + """;
+                        el('offset').dispatchEvent(new KeyboardEvent('keydown',
+                            {key:'Enter',bubbles:true,cancelable:true}));void 0""")
+                    expected = native.row_id.GetValue()
+                    eventually(lambda: browser.evaluate("[indexSelection?.index,el('offset').value]") == [int(expected) - 1, expected],
+                               'Browser did not select the requested index row')
+                    self.assertEqual(browser.evaluate("el('offset').value"), expected)
+
+    def test_index_probe_recovers_after_timeout_and_rate_limit(self):
+        source = self.images('probe-retry', 8)
+        with self.browser() as browser:
+            self.open_web(browser, source, 8)
+            self.open_index(browser)
+            eventually(lambda: browser.evaluate("indexTable.tBodies[0].querySelector('[data-row]')!==null"),
+                       'Index rows were not painted')
+            browser.evaluate("""window.probeAttempts=0;
+                const viewerFetch=fetch;
+                fetch=(path,options)=>{
+                    if(path==='/index'&&options?.body&&JSON.parse(options.body).probe_rows){
+                        ++window.probeAttempts;
+                        if(window.probeAttempts<=2)return Promise.resolve(new Response('Temporary probe failure',
+                            {status:window.probeAttempts===1?408:429}));
+                    }
+                    return viewerFetch(path,options);
+                };void 0""")
+            eventually(lambda: browser.evaluate('window.probeAttempts>=3&&!indexRows.probing'),
+                       'A temporary cache probe failure disabled subsequent updates')
+            self.assertFalse(browser.evaluate('indexRows.failed'))
+
+    def test_settings_choices_and_buttons_match_in_every_language(self):
+        from mulimgviewer.desktop.ui import localization
+
+        frame = self.native()
+        original_language = localization.current_language()
+        self.addCleanup(localization.set_language, original_language)
+        aliases = {name: widget for widget, name in CONTROL_NAMES.items()}
+        layout = json.loads((PACKAGE / 'browser/ui/layouts/main_gui.json').read_text(encoding='utf-8'))
+
+        def label_names(node):
+            if node['kind'] == 'label' and node['label']:
+                yield node['name']
+            for child in node['children']:
+                yield from label_names(child)
+
+        captions = [name for pane in layout['panes'] for name in label_names(pane['content'])]
+        with self.browser() as browser:
+            names = browser.evaluate("[...inputs].filter(([,field])=>field.input.tagName==='SELECT').map(([name])=>name)")
+            buttons = browser.evaluate("[...el('fields').querySelectorAll('button')].map(node=>node.id)")
+            checks = browser.evaluate("[...inputs].filter(([,field])=>field.input.type==='checkbox'&&field.input.closest('label')).map(([name])=>name)")
+            menus = browser.evaluate("[...el('menus').querySelectorAll('button[id]')].map(node=>node.id)")
+            for code in LANGUAGE_INFO:
+                with self.subTest(language=code):
+                    localization.set_language(code)
+                    browser.evaluate('language(' + json.dumps(code) + ')')
+                    expected = {name: [label.strip() for label in getattr(frame, aliases.get(name, name)).GetStrings()]
+                                for name in names}
+                    actual = browser.evaluate("Object.fromEntries([...inputs].filter(([name])=>" + json.dumps(names) +
+                                              ".includes(name)).map(([name,{input}])=>[name,[...input.options].map(option=>option.text)]))")
+                    self.assertEqual(actual, expected)
+                    expected_buttons = {name: getattr(frame, name).GetLabelText() for name in buttons}
+                    actual_buttons = browser.evaluate('Object.fromEntries(' + json.dumps(buttons) +
+                                                      '.map(name=>[name,el(name).textContent]))')
+                    self.assertEqual(actual_buttons, expected_buttons)
+                    expected_captions = {name: getattr(frame, name).GetLabelText().strip() for name in captions}
+                    actual_captions = browser.evaluate('Object.fromEntries(' + json.dumps(captions) +
+                                                       '.map(name=>[name,el(name).textContent.trim()]))')
+                    self.assertEqual(actual_captions, expected_captions)
+                    expected_checks = {name: getattr(frame, aliases.get(name, name)).GetLabelText().strip()
+                                       for name in checks}
+                    actual_checks = browser.evaluate('Object.fromEntries(' + json.dumps(checks) +
+                                                     ".map(name=>[name,el(name).closest('label').textContent.trim()]))")
+                    self.assertEqual(actual_checks, expected_checks)
+                    expected_menus = {name: getattr(frame, name).GetItemLabelText() for name in menus}
+                    actual_menus = browser.evaluate('Object.fromEntries(' + json.dumps(menus) +
+                                                    ".map(name=>[name,el(name).querySelector('.menu-caption').textContent]))")
+                    self.assertEqual(actual_menus, expected_menus)
+                    self.assertEqual(browser.evaluate("el('up').title"), localization.tr('Parent folder'))
+                    self.assertEqual(browser.evaluate("el('up').getAttribute('aria-label')"),
+                                     localization.tr('Parent folder'))
+                    self.assertEqual(browser.evaluate("el('locations').getAttribute('aria-label')"),
+                                     localization.tr('Locations'))
+
+    def test_source_dialog_labels_and_hints_match_in_every_language(self):
+        from mulimgviewer.desktop.ui import localization
+        from mulimgviewer.desktop.ui.dialogs.source_selection import PathSelectFrame
+
+        frame = self.native()
+        self.addCleanup(localization.set_language, localization.current_language())
+        controls = {'#browse': 'browse_button', '#removeLast': 'button_clear_last',
+                    '#removeAll': 'button_clear_all', '#load': 'apply_button',
+                    '#sources .source-footer button:not([type])': 'cancel_button',
+                    '#pathHint': 'source_hint', '#paths': 'paths_text'}
+        with self.browser() as browser:
+            for video in (False, True):
+                native = PathSelectFrame(frame, video=video, paths=['first', 'second'], open_sources=lambda *_: None)
+                try:
+                    browser.evaluate('el("video_mode").checked=' + json.dumps(video) +
+                                     ';command("video-mode",{enabled:' + json.dumps(video) + '}).then(()=>openSources(2))')
+                    browser.evaluate("el('paths').value='first\\nsecond';manualPathsChanged()")
+                    for code in LANGUAGE_INFO:
+                        with self.subTest(video=video, language=code):
+                            localization.set_language(code)
+                            browser.evaluate('language(' + json.dumps(code) + ')')
+                            self.assertEqual(browser.evaluate("el('sourcesTitle').textContent"), native.GetTitle())
+                            self.assertEqual(browser.evaluate("el('sourceCount').textContent"), native.source_count.GetLabel())
+                            for selector, name in controls.items():
+                                with self.subTest(control=name):
+                                    control = getattr(native, name)
+                                    actual = browser.evaluate('(()=>{const node=document.querySelector(' + json.dumps(selector) +
+                                                              ');return {label:node.textContent,tip:node.title}})()')
+                                    if name != 'paths_text':
+                                        self.assertEqual(actual['label'], control.GetLabelText())
+                                    self.assertEqual(actual['tip'], control.GetToolTipText())
+                    browser.evaluate("cancelManualSources(new Event('cancel'));controlCommands.then(()=>true)")
+                finally:
+                    native.Destroy()
+
+    def test_index_dialog_labels_and_hints_match_in_every_language(self):
+        from mulimgviewer.desktop.ui import localization
+
+        frame = self.native()
+        self.addCleanup(localization.set_language, localization.current_language())
+        source = self.images('translated-index', 2)
+        frame.row_col.ChangeValue('1,1')
+        frame._open_input([str(source)], 0, video=False)
+        frame.index_table_gui(None)
+        native = frame.indextablegui
+        controls = {'prevMatch': 'b_last_txt', 'nextMatch': 'b_next_txt', 'query': 'refresh_button',
+                    'xlsx': 'export_button', 'locate': 'locate_main_button', 'jump': 'jump_button',
+                    'copySource': 'copy_source_button', 'copyFrame': 'copy_frame_button'}
+        with self.browser() as browser:
+            self.open_web(browser, source, 2)
+            self.open_index(browser)
+            for code in LANGUAGE_INFO:
+                with self.subTest(language=code):
+                    localization.set_language(code)
+                    browser.evaluate('language(' + json.dumps(code) + ')')
+                    self.assertEqual(browser.evaluate("el('indexSummary').textContent"), native.summary.GetLabelText())
+                    self.assertEqual(browser.evaluate("[...el('view').options].map(option=>option.textContent)"),
+                                     list(native.view_choice.GetStrings()))
+                    for name, attribute in controls.items():
+                        with self.subTest(control=name):
+                            control = getattr(native, attribute)
+                            actual = browser.evaluate('(()=>{const node=el(' + json.dumps(name) +
+                                                      ');return {label:node.textContent,tip:node.title}})()')
+                            self.assertEqual(actual['label'], control.GetLabelText())
+                            self.assertEqual(actual['tip'], control.GetToolTipText())
+
+    def test_save_and_title_controls_enable_the_same_fields(self):
+        from itertools import product
+        from mulimgviewer.src.image_encoding import SAVE_CONTROL_CONDITIONS
+
+        frame = self.native()
+        aliases = {name: widget for widget, name in CONTROL_NAMES.items()}
+        title_fields = ['title_down_up', 'title_show_parent', 'title_show_name', 'title_show_suffix',
+                        'title_show_prefix', 'title_position', 'title_exif', 'title_show_rename', 'title_rename_text']
+        names = list(SAVE_CONTROL_CONDITIONS) + title_fields
+        with self.browser() as browser:
+            for save_format, pdf_compression, video, title_auto in product(range(3), range(2), (False, True), (False, True)):
+                with self.subTest(format=save_format, pdf=pdf_compression, video=video, automatic_title=title_auto):
+                    changes = dict(save_format=save_format, pdf_compression=pdf_compression,
+                                   video_mode=video, title_auto=title_auto)
+                    for name, value in changes.items():
+                        field = getattr(frame, aliases.get(name, name))
+                        if isinstance(value, bool):
+                            field.SetValue(value)
+                            event_type = wx.EVT_CHECKBOX.typeId
+                        else:
+                            field.SetSelection(value)
+                            event_type = wx.EVT_CHOICE.typeId
+                        event = wx.CommandEvent(event_type, field.GetId())
+                        event.SetEventObject(field)
+                        field.ProcessWindowEvent(event)
+                    browser.evaluate('for(const [name,value] of Object.entries(' + json.dumps(changes) + """)){
+                        const field=el(name);
+                        if(typeof value==='boolean')field.checked=value;else field.value=value;
+                        field.dispatchEvent(new Event('input',{bubbles:true}));
+                        field.dispatchEvent(new Event('change',{bubbles:true}));
+                    }controlCommands.then(()=>true)""")
+                    eventually(lambda: browser.evaluate('displayVideo') == video,
+                               'Browser did not present the acknowledged media mode')
+                    expected = {name: getattr(frame, aliases.get(name, name)).IsEnabled() for name in names}
+                    actual = browser.evaluate('Object.fromEntries(' + json.dumps(names) +
+                                              '.map(name=>[name,!el(name).disabled]))')
+                    self.assertEqual(actual, expected)
+
     def test_latest_sidebar_and_section_changes_survive_close(self):
         frame = self.native()
         frame._set_sidebar_preference(480)
@@ -412,6 +977,91 @@ class FrontendParityTests(unittest.TestCase):
             actual = json.loads(web_file.read_text(encoding='utf-8'))['window_state']['sidebar_width_dip']
             self.assertEqual(actual, expected)
             self.assertEqual(actual, 495)
+
+    def test_export_filename_enter_saves_configuration_and_index(self):
+        from zipfile import ZipFile
+
+        source = self.images('enter-export', 2)
+        with self.browser() as browser:
+            for purpose, filename in [('configuration-export', 'keyboard.json'), ('index-export', 'keyboard.xlsx')]:
+                with self.subTest(purpose=purpose):
+                    if purpose == 'index-export':
+                        self.open_web(browser, source, 2)
+                        self.open_index(browser)
+                        browser.evaluate("el('xlsx').click();void 0")
+                    else:
+                        browser.evaluate("showPicker('configuration-export'," + json.dumps(str(self.root)) + ')')
+                    eventually(lambda: browser.evaluate("el('picker').open && Boolean(listing?.path) && !el('useDir').disabled"),
+                               'Export picker did not open')
+                    browser.evaluate('browse(' + json.dumps(str(self.root)) + ')')
+                    browser.evaluate("el('saveName').value=" + json.dumps(filename) + ";el('saveName').focus();"
+                                     "el('saveName').dispatchEvent(new Event('input',{bubbles:true}));"
+                                     "el('saveName').dispatchEvent(new KeyboardEvent('keydown',"
+                                     "{key:'Enter',isComposing:true,bubbles:true,cancelable:true}));void 0")
+                    target = self.root / filename
+                    self.assertFalse(target.exists(), 'IME confirmation must not export')
+                    self.assertTrue(browser.evaluate("el('picker').open"))
+                    browser.press_enter()
+                    eventually(lambda: target.is_file() and not browser.evaluate("el('picker').open"),
+                               'Enter in the filename did not save and close the picker')
+                    if purpose == 'configuration-export':
+                        self.assertEqual(json.loads(target.read_text(encoding='utf-8'))['output'],
+                                         browser.evaluate('values()'))
+                    else:
+                        # Both clients close the filename dialog before the
+                        # background XLSX writer finishes. Wait for its result.
+                        eventually(lambda: browser.evaluate("!indexExportBusy && el('indexStatus').textContent==="
+                                   "formatMessage('Exported: {path}',{path:" + json.dumps(str(target)) + '})'),
+                                   'Index export did not report completion')
+                        with ZipFile(target) as workbook:
+                            self.assertIn('xl/workbook.xml', workbook.namelist())
+
+    def test_configuration_import_recovers_presentation_without_reimporting(self):
+        frame = self.native()
+        imported = json.loads((PACKAGE / 'configs/default_config.json').read_text(encoding='utf-8'))
+        imported['language'] = 'zh_CN'
+        imported['output']['row_col'] = '2,3'
+        imported['hotkeys']['next_img'] = 'CTRL+J'
+        imported['window_state']['sidebar_width_dip'] = 470
+        imported['settings_sections']['input_settings_pane'] = True
+        path = self.root / 'import.json'
+        write_config(path, imported)
+        with patch('wx.FileDialog') as factory:
+            dialog = factory.return_value.__enter__.return_value
+            dialog.ShowModal.return_value = wx.ID_OK
+            dialog.GetPath.return_value = str(path)
+            frame.import_configuration(None)
+
+        with self.browser() as browser:
+            browser.evaluate("""window.presentationReads={'/language':0,'/preferences':0};
+                window.importCount=0;
+                const fetchBeforeImport=window.fetch;
+                window.fetch=async(url,options)=>{
+                    if(url==='/configuration'&&JSON.parse(options.body).action==='import-file'){
+                        ++window.importCount;
+                        const response=await fetchBeforeImport(url,options);await response.text();
+                        throw new TypeError('Import reply lost after commit');
+                    }
+                    if(url in window.presentationReads&&++window.presentationReads[url]===1){
+                        if(url==='/language')return new Response('Temporary language read failure',{status:503});
+                        throw new TypeError('Temporary preference read failure');
+                    }
+                    return fetchBeforeImport(url,options);
+                };
+                void loadConfig('import-file',""" + json.dumps(str(path)) + """).then(()=>window.importPresented=true)
+                    .catch(error=>window.importError=error.message)""")
+            eventually(lambda: browser.evaluate('Boolean(window.importPresented||window.importError)'),
+                       'Configuration import presentation did not finish')
+            self.assertIsNone(browser.evaluate('window.importError'))
+            self.assertEqual(browser.evaluate('window.importCount'), 1, 'Recovery must not repeat the import')
+            self.assertTrue(all(count >= 2 for count in browser.evaluate('window.presentationReads').values()))
+            self.assertEqual(browser.evaluate('values()'), frame._settings_values())
+            self.assertEqual(browser.evaluate('currentLanguage'), 'zh_CN')
+            self.assertEqual(browser.evaluate('prefs.hotkeys'), frame.hotkeys)
+            self.assertEqual(browser.evaluate('prefs.sidebar_width'), frame._sidebar_preferred_dip)
+            self.assertEqual(browser.evaluate("document.querySelector('details[data-section=\"input_settings_pane\"]').open"),
+                             not frame._settings_sections()['input_settings_pane'].IsCollapsed())
+            self.assertFalse(browser.evaluate("document.querySelector('main').inert || applyingConfiguration"))
 
     def test_power_tooltip_retains_last_sample_and_retries_after_failure(self):
         with self.browser() as browser:

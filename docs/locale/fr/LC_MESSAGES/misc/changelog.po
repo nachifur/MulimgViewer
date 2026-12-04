@@ -87,3 +87,22 @@ msgstr "**Cache et maintenance.** Chaque session utilise son propre `mulimg-sess
 
 msgid "**操作细节。** 文本输入框保留 Ctrl+A 和普通字母输入，编辑控件时方向键优先操作控件。网页显示大画布时按可视区域分块，图像悬停可查看坐标、RGBA 和尺寸。网页的 Fit window to image 可请求调整独立窗口，普通标签页仍可使用页面内的画布布局。"
 msgstr "**Détails d’interaction.** Ctrl+A et les lettres restent dans les champs de texte. Les flèches agissent sur le contrôle actif. Le navigateur affiche les tuiles visibles des grands canevas. Survolez une image pour voir coordonnées, RGBA et tailles. Fit window to image peut demander le redimensionnement d’une fenêtre indépendante et utilise la disposition interne dans un onglet."
+
+msgid "4.0.0b1"
+msgstr "4.0.0b1"
+
+msgid "**v4 预览版 1**。版本号为 `4.0.0b1`，先发布 GitHub 预发布；本次不发布 PyPI/AUR。"
+msgstr "**v4 Preview 1**. La version `4.0.0b1` est d’abord publiée en préversion GitHub, sans PyPI/AUR."
+
+msgid "**双入口离线包**。桌面与网页共用后端和运行库；Windows 提供 ZIP 和安装器。支持预发布版本更新检查，安装版配置写入用户目录。"
+msgstr ""
+"**Paquet hors ligne à deux lanceurs**. Bureau et web partagent backend et bibliothèques ; Windows"
+" offre ZIP et installateur. Les mises à jour de préversion sont prises en charge et les réglages "
+"sont écrits dans le dossier utilisateur."
+
+msgid "**网页操作与恢复**。菜单、配置、索引和保存使用共享规则；丢失命令回复时查询实际结果，避免重复保存。缓存格式支持 JPG、PNG 和自动选择，可独立设置缓存质量与压缩。"
+msgstr ""
+"**Opérations web et récupération**. Menus, configuration, index et sauvegarde suivent des règles "
+"partagées. Une réponse perdue est récupérée depuis le résultat réel, évitant les sauvegardes "
+"doubles. Le cache propose JPG, PNG et sélection automatique avec qualité et compression "
+"indépendantes."

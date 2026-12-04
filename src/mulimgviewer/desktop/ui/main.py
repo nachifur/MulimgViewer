@@ -581,8 +581,14 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             return
         self._toolbar_width = width
         wrap = panel.GetSizer()
-        wrap.InformFirstDirection(wx.HORIZONTAL, width, -1)
-        height = wrap.CalcMin().height
+        # wxWidgets 3.3 replaced the old direction hint with a size query.
+        # CalcMin() alone may reuse the previous row layout after a resize.
+        measure = getattr(wrap, 'CalcMinSizeFromKnownDirection', None)
+        if measure is not None:
+            height = measure(wx.HORIZONTAL, width, -1).height
+        else:
+            wrap.InformFirstDirection(wx.HORIZONTAL, width, -1)
+            height = wrap.CalcMin().height
         if panel.GetMinHeight() != height:
             panel.SetMinSize((-1, height))
             self.Layout()

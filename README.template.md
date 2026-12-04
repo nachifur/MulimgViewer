@@ -12,6 +12,10 @@
 
 ![两路视频同步播放，右侧显示布局参数](docs/media/parallel-playback.gif)
 
+## v4 预览版下载
+
+在 [GitHub Releases](https://github.com/nachifur/MulimgViewer/releases) 下载 `{{version}}`。Windows 可选免安装 ZIP 或 Setup 安装器：`MulimgViewer.exe` 打开桌面版，`MulimgViewer-Web.exe` 打开网页版，均无需另装 Python。网页版优先使用已有的 Edge/Chrome 独立窗口。macOS/Linux 请选对应系统和架构的软件包。预览版仅在 GitHub 发布。
+
 ## 用两段视频开始
 
 把 [Cat.mp4](docs/media/example-videos/Cat.mp4) 和 [Sunset.mp4](docs/media/example-videos/Sunset.mp4) 放进同一文件夹。勾选 **Video mode**，选择 **Parallel auto** 并打开该文件夹。将 **Page** 设为 `1,2`，**Per source** 设为 `1,1`。按 **Ctrl+R** 应用设置，点击 **▶** 播放，按 **Esc** 暂停。下面沿用录屏里的英文控件名；如需中文界面，可在 **Language** 菜单中切换。

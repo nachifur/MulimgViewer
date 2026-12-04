@@ -41,7 +41,7 @@ class AboutGui ( wx.Frame ):
 
 		about_footer_sizer = wx.BoxSizer( wx.HORIZONTAL )
 
-		about_links_sizer = wx.WrapSizer( wx.HORIZONTAL, wx.WRAPSIZER_DEFAULT_FLAGS )
+		about_links_sizer = wx.WrapSizer( wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES )
 
 		self.project_link = wx.adv.HyperlinkCtrl( self, wx.ID_ANY, u"GitHub", u"https://github.com/nachifur/MulimgViewer", wx.DefaultPosition, wx.DefaultSize, wx.adv.HL_DEFAULT_STYLE )
 		about_links_sizer.Add( self.project_link, 0, wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, 10 )

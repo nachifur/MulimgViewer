@@ -55,17 +55,23 @@ function scheduleCachePolicy(force=false){
  cachePolicyResult=null;
  const version=++cachePolicyVersion;
  clearTimeout(cachePolicyTimer);
- cachePolicyTimer=setTimeout(async()=>{
-  try{
-   const result=await request('/command',{action:'cache-policy',settings});
-   if(version===cachePolicyVersion){
-    cachePolicyResult=result;
-    presentCachePolicy(result);
-   }
-  }catch(error){
-   if(version===cachePolicyVersion){cachePolicyKey='';el('cache_format_result').textContent=uiText(error.message)}
+ cachePolicyTimer=setTimeout(()=>readCachePolicy(settings,version),75);
+}
+async function readCachePolicy(settings,version){
+ if(version!==cachePolicyVersion)return;
+ try{
+  const result=await request('/command',{action:'cache-policy',settings});
+  if(version===cachePolicyVersion){
+   cachePolicyResult=result;
+   presentCachePolicy(result);
   }
- },75);
+ }catch(error){
+  if(version!==cachePolicyVersion)return;
+  el('cache_format_result').textContent=uiText(error.message);
+  if(isTransientReadError(error)){
+   cachePolicyTimer=setTimeout(()=>readCachePolicy(settings,version),500);
+  }else cachePolicyKey='';
+ }
 }
 function presentCachePolicy(policy){
  const jpg=policy.format===0,pngLabel=uiText(policy.png_label);

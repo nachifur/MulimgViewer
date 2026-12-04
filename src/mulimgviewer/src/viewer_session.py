@@ -454,9 +454,12 @@ class ViewerSession:
     def exif_configuration(self):
         return dict(exif_display=dict(self.exif), exif_tag_mappings=copy.deepcopy(self.exif_mappings))
 
-    def update_preferences(self, changes, hotkeys, default_hotkeys, *, persist=None):
+    def prepare_preferences(self, changes, hotkeys, default_hotkeys):
+        """Validate and normalize an editor submission without changing the session."""
         from .config_values import normalize_hotkeys
 
+        if not isinstance(changes, dict):
+            raise ValueError('Invalid preferences')
         bindings = changes.get('hotkeys', {})
         fields = changes.get('exif_display', {})
         if not isinstance(bindings, dict) or any(k not in default_hotkeys or not isinstance(v, str)
@@ -464,9 +467,14 @@ class ViewerSession:
             raise ValueError('Invalid hotkeys')
         if not isinstance(fields, dict) or any(k not in self.exif or type(v) is not bool for k, v in fields.items()):
             raise ValueError('Invalid exif_display')
-        result = normalize_hotkeys({**hotkeys, **bindings}, default_hotkeys)
+        return dict(hotkeys=normalize_hotkeys({**hotkeys, **bindings}, default_hotkeys),
+                    exif_display={**self.exif, **fields})
+
+    def update_preferences(self, changes, hotkeys, default_hotkeys, *, persist=None):
+        prepared = self.prepare_preferences(changes, hotkeys, default_hotkeys)
+        result = prepared['hotkeys']
         previous_exif, previous_draft = self.exif, self._configuration_draft
-        self.exif = {**self.exif, **fields}
+        self.exif = prepared['exif_display']
         if persist is not None:
             with self.configuration_feedback():
                 try:

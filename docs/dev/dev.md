@@ -6,19 +6,23 @@
 
 以下路径相对于 `src/mulimgviewer/`。网页与桌面共用 `src/` 下的后端。维护同一功能时，可以先在两端的 `ui/` 下找同名模块。
 
+```{container} feature-entry-map
+
 | 功能 | 网页端 | 桌面端 |
 | --- | --- | --- |
 | 启动与宿主 | `browser/app.py`、`browser/browser_controls.py` | `desktop/app.py` |
-| 命令接入 | `browser/ui/client.js` 通过 HTTP 提交命令 | `desktop/ui/client.py` 在进程内提交刷新、导航和保存命令 |
+| 命令接入 | `browser/ui/client.js` (HTTP) | `desktop/ui/client.py` (Python) |
 | 主窗口与导航 | `browser/ui/main.js`、`playback_controls.js` | `desktop/ui/main.py`、`playback_controls.py` |
 | 画布与右键菜单 | `browser/ui/canvas.js`、`canvas_menu.js` | `desktop/ui/canvas.py`、`canvas_menu.py` |
-| 设置栏、配置、保存与状态 | `browser/ui/` 下的 `settings_panel.js`、`configuration.js`、`save_controls.js`、`status_bar.js` | `desktop/ui/` 下的同名 Python 模块 |
+| 设置栏、配置、保存与状态 | `browser/ui/{settings_panel,configuration,save_controls,status_bar}.js` | `desktop/ui/{settings_panel,configuration,save_controls,status_bar}.py` |
 | 来源选择、文件选择、索引与关于 | `browser/ui/dialogs/` | `desktop/ui/dialogs/` |
 | 索引表的按需列表 | `browser/ui/dialogs/virtual_index_list.js` | `desktop/ui/dialogs/virtual_index_list.py` |
-| 界面布局 | `browser/ui/layouts/` 下的 `main_gui.html`、`about_gui.html`、`index_table_gui.html`、`source_selection_gui.html` | `desktop/ui/layouts/` 下的同名 FBP 和生成的 Python |
+| 界面布局 | `browser/ui/layouts/{main,about,index_table,source_selection}_gui.html` | `desktop/ui/layouts/{main,about,index_table,source_selection}_gui.{fbp,py}` |
 | 会话接口与图像来源 | `src/viewer_session.py`、`src/viewer_backend.py`、`src/data.py` | 共用 |
 | 视频解码、缓存与播放调度 | `src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`、`src/playback_policy.py`、`src/pipeline_executor.py` | 共用 |
 | 图像处理与导出 | `src/image_pipeline.py`、`src/custom_pipeline.py`、`src/render_layout.py`、`src/cache_layout.py`、`src/export_controller.py`、`src/image_encoding.py` | 共用 |
+
+```
 
 ### 修改 GUI
 
@@ -137,7 +141,9 @@ Invoke-Item (Join-Path $reportPath 'report.html')
 python auto_test_scripts/run_tests.py --module test_frontend_parity --strict-skips
 ```
 
-该模块会启动真实的桌面窗口和 Chromium，核对控件和菜单入口、启动与重置、旧配置迁移、大配置保存和刷新，以及索引表的快速导航与过期导出。报告中的失败和跳过分别表示已发现差异和未能验证的场景。案例数量代表测试范围，不能当作整款应用所有操作的数量。
+测试使用真实桌面窗口和浏览器，比较 15 种语言、设置、菜单、索引、导出和错误恢复。只读请求可以重试；改变状态的命令通过完成记录恢复结果，不重复保存。详细场景见仓库的 `auto_test_scripts/PARITY.md`。
+
+通过结果只适用于报告记录的环境，不能证明所有操作完全一致。其他系统、浏览器、DPI 和输入法需分别验收。发布前必须运行全量回归，不能只运行一致性模块。
 
 #### 第 5 步：定位失败并重新验证
 
@@ -177,33 +183,11 @@ python auto_test_scripts/run_tests.py --failed "$reportPath/report.json"
 
 目前 CI 工作流配置为 Windows。Linux/macOS、实际 GPU 驱动与硬件、系统对话框外观及长时间运行仍应根据修改范围补充验证。详细案例和维护规则见 `auto_test_scripts/README.md`。
 
-(desktop-bundle)=
-## 构建桌面离线包
-
-**一次构建多个平台。** 在 GitHub 仓库进入 **Actions → Desktop packages → Run workflow**，选择分支并运行。矩阵分别在 Windows x64、Linux x64/ARM64、macOS Intel/Apple Silicon 上构建。每项通过解压自检后才上传自己的 artifact；在运行详情页下载，解开 GitHub 外层 ZIP 即可取得实际软件包。此操作只生成候选包，发布版本时再选择附件。
-
-**本机打包。** 在目标系统的 Git 工作副本根目录运行以下命令。Linux 需要图形桌面；无显示器时安装 Xvfb 和 xauth，并将最后一行换成 `xvfb-run -a python tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。
-
-```sh
-conda create -y -n mulimg-builder -c conda-forge python=3.11
-conda activate mulimg-builder
-python tools/package_desktop.py --compact
-```
-
-三个平台都在 `dist/desktop/` 生成带有系统和架构名称的 `.tar.xz`。省略 `--compact` 时，Windows 使用 ZIP，Linux 和 macOS 使用 tar.gz。解压后按[下载与安装](../resources/install.md)启动。macOS 产物未经签名和公证，Linux 需要兼容的系统库和图形会话。
-
-**构建与验收。** 脚本按照 `environment.yml` 创建临时 Conda 环境，禁用个人默认加装包，并在临时环境中安装 PyInstaller。PyInstaller 以目录模式收集依赖，脚本显式加入 FFmpeg、FFprobe、内置算法和资源，解压自检通过后才输出归档。
-
-新增内置算法时，请将源文件和资源加入 Git。动态导入的算法依赖需加入构建环境并确认 PyInstaller 已收集。发布前请在干净的目标机器上打开两段视频、运行实际算法、导出并重新打开结果。
-
-紧凑压缩保留相同的运行文件，以更多构建时间和临时磁盘空间换取更小的下载体积。
-
-比较打包器时，在 **Actions → Compare desktop packages** 对同一提交运行对照。每个原生平台分别生成 Conda 与 PyInstaller 目录版的 `.tar.xz`，用解压后的程序检查窗口、视频、内置算法和导出。任务摘要记录通过验证的下载字节数。请在相同系统及处理器架构下比较，并用实际要分发的自定义算法再试一次。
-
 ## 构建文档与维护翻译
 
 [多语言维护教程](localization.md)包括界面译表、完整手册、回归检查和 Read the Docs 发布流程。
 
+(desktop-bundle)=
 ## 准备发布版本
 
 维护者请按[新版本构建与发布](release.md)准备发布提交、验证安装包并推送正式标签。

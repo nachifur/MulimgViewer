@@ -39,15 +39,29 @@ def latest_release_tag(current_version):
     except ImportError:
         return None
 
+    from ..release_version import is_prerelease, version_key
+
     try:
-        response = requests.get("https://api.github.com/repos/nachifur/MulimgViewer/releases/latest", timeout=5)
+        preview = is_prerelease(current_version)
+        endpoint = "releases?per_page=30" if preview else "releases/latest"
+        response = requests.get(f"https://api.github.com/repos/nachifur/MulimgViewer/{endpoint}", timeout=5)
         if response.status_code == 200:
-            tag = response.json()["tag_name"]
-            published = tag.lstrip("v").split(".")
-            if (len(published) == 3 and all(part.isdecimal() for part in published)
-                    and tuple(map(int, published)) > tuple(map(int, current_version.split(".")))):
-                return tag
-    except (requests.exceptions.RequestException, AttributeError, KeyError, TypeError, ValueError):
+            releases = response.json() if preview else [response.json()]
+            newer = []
+            for release in releases:
+                if release.get("draft") or (release.get("prerelease") and not preview):
+                    continue
+                tag = release.get("tag_name", "")
+                try:
+                    value = tag.removeprefix("v")
+                    key = version_key(value)
+                    if (preview or not is_prerelease(value)) and key > version_key(current_version):
+                        newer.append((key, tag))
+                except (ValueError, TypeError, AttributeError):
+                    continue
+            if newer:
+                return max(newer)[1]
+    except (requests.exceptions.RequestException, OSError, AttributeError, KeyError, TypeError, ValueError):
         pass
     return None
 

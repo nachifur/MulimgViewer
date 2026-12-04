@@ -20,6 +20,50 @@ class BrowserWorkspaceTests(unittest.TestCase):
         self.session = BrowserSession()
         self.addCleanup(self.session.close)
 
+    def test_command_receipts_preserve_results_failures_and_pending_requests(self):
+        from mulimgviewer.browser.command_receipts import CommandReceipts
+
+        receipts = CommandReceipts(max_items=2, max_bytes=8)
+        self.assertEqual(receipts.read('missing'), ('unknown', None))
+        receipts.begin('loading')
+        self.assertEqual(receipts.read('loading'), ('pending', None))
+        receipts.begin('failed')
+        receipts.finish('failed', 400, b'bad', 'text/plain', True)
+        with self.assertRaises(ValueError):
+            receipts.begin('failed')
+        receipts.finish('failed', 200, b'wrong', 'text/plain')
+        self.assertEqual(receipts.read('failed'), ('complete', (400, b'bad', 'text/plain', True)))
+        receipts.begin('new')
+        self.assertEqual(receipts.read('failed'), ('unknown', None))
+        self.assertEqual(receipts.read('loading'), ('pending', None))
+        with self.assertRaises(RuntimeError):
+            receipts.begin('too-many')
+        receipts.finish('new', 200, b'12345', 'text/plain')
+        receipts.finish('loading', 204, b'', 'text/plain')
+        receipts.abandon('loading')
+        self.assertEqual(receipts.read('loading')[0], 'complete')
+        receipts.begin('large')
+        receipts.finish('large', 200, b'123456789', 'text/plain')
+        self.assertEqual(receipts.read('large')[0], 'unknown')
+        receipts.begin('aborted')
+        receipts.abandon('aborted')
+        self.assertEqual(receipts.read('aborted')[0], 'unknown')
+        other_session = CommandReceipts()
+        self.assertEqual(other_session.read('loading')[0], 'unknown')
+        with self.assertRaises(ValueError):
+            receipts.begin('x' * 65)
+
+    def test_command_receipts_evict_old_replies_when_the_byte_budget_is_reached(self):
+        from mulimgviewer.browser.command_receipts import CommandReceipts
+
+        receipts = CommandReceipts(max_items=10, max_bytes=5)
+        for identifier in ('first', 'second', 'third'):
+            receipts.begin(identifier)
+            receipts.finish(identifier, 200, b'abc', 'text/plain')
+        self.assertEqual(receipts.read('first')[0], 'unknown')
+        self.assertEqual(receipts.read('second')[0], 'unknown')
+        self.assertEqual(receipts.read('third')[0], 'complete')
+
     def test_cache_policy_returns_shared_control_state(self):
         from types import SimpleNamespace
         from unittest.mock import patch
@@ -205,6 +249,62 @@ class BrowserWorkspaceTests(unittest.TestCase):
         self.assertEqual(session.configuration_values()['row_col'], restored)
         session.configuration({**data, 'revision': 3}, tab='tab')
         self.assertEqual(session.configuration_values()['row_col'], '3,4')
+
+    def test_restore_receipt_only_confirms_the_completed_operation_for_its_tab(self):
+        from unittest.mock import patch
+
+        session = self.session
+        query = dict(action='restore-status', revision=2)
+        self.assertEqual(session.configuration(query, tab='first'), {'applied': False})
+        restored = session.configuration(dict(action='reset', revision=2), tab='first')
+        with patch.object(session, '_restore_configuration') as restore, \
+                patch.object(session, 'persist') as persist:
+            self.assertEqual(session.configuration(query, tab='first'),
+                             {'applied': True, 'configuration': restored})
+            self.assertEqual(session.configuration(query, tab='other'), {'applied': False})
+            self.assertEqual(session.configuration({**query, 'revision': 3}, tab='first'), {'applied': False})
+            restore.assert_not_called()
+            persist.assert_not_called()
+        session.configuration(dict(action='draft', revision=3, output={'row_col': '3,4'}), tab='first')
+        self.assertEqual(session.configuration(query, tab='first'), {'applied': False})
+        self.assertEqual(session.configuration({**query, 'revision': 3}, tab='first'), {'applied': False})
+        with self.assertRaises(ValueError):
+            session.configuration(query)
+        with self.assertRaises(ValueError):
+            session.configuration({**query, 'revision': True}, tab='first')
+        with patch.object(session, '_restore_configuration', side_effect=OSError('Cannot read config')):
+            with self.assertRaises(OSError):
+                session.configuration(dict(action='load', revision=4), tab='first')
+        notice = session.action_notice
+        self.assertEqual(session.configuration({**query, 'revision': 4}, tab='first'), {'applied': False})
+        self.assertIs(session.action_notice, notice, 'Readback must preserve the original failure notice')
+
+    def test_preferences_verification_is_read_only_and_uses_shared_normalization(self):
+        from unittest.mock import patch
+
+        session = self.session
+        field = next(iter(session.exif))
+        wanted = dict(hotkeys={'next_img': 'CTRL+J'}, exif_display={field: not session.exif[field]})
+        with patch.object(session, 'persist') as persist:
+            before = session.exif_configuration()
+            self.assertFalse(session.preferences({'verify': wanted})['matches'])
+            self.assertEqual(session.exif_configuration(), before)
+            persist.assert_not_called()
+            session.preferences(wanted)
+            self.assertEqual(persist.call_count, 1)
+            self.assertTrue(session.preferences({'verify': wanted})['matches'])
+            self.assertEqual(persist.call_count, 1)
+            duplicate = dict(hotkeys={'next_img': session.default_hotkeys['last_img']})
+            session.preferences(duplicate)
+            verified = session.preferences({'verify': duplicate})
+            self.assertTrue(verified['matches'])
+            self.assertEqual(verified['hotkeys'], session.default_hotkeys)
+            self.assertEqual(persist.call_count, 2)
+            for invalid in ({'verify': [],}, {'verify': wanted, 'hotkeys': {}},
+                            {'verify': {'exif_display': {field: 'yes'}}}):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    session.preferences(invalid)
+            self.assertEqual(persist.call_count, 2)
 
     def test_failed_latest_draft_blocks_older_writes_but_can_be_retried(self):
         import json

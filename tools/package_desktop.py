@@ -8,11 +8,18 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from runpy import run_path
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
 LAUNCHER = "MulimgViewer.cmd" if WINDOWS else "MulimgViewer.command"
+
+
+def package_name():
+    version = run_path(str(ROOT / "src/mulimgviewer/release_version.py"))["__version__"]
+    arch = platform.machine().lower().replace("amd64", "x86_64").replace("aarch64", "arm64")
+    return f"MulimgViewer-{version}-{'macOS' if MAC else platform.system()}-{arch}"
 
 
 def report_archive(path):
@@ -30,11 +37,15 @@ def stage(prefix):
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--", package.as_posix()], cwd=ROOT
     ).decode("utf-8").split("\0")
-    ui_sources = subprocess.check_output(
+    new_sources = subprocess.check_output(
         ["git", "ls-files", "--others", "--exclude-standard", "-z", "--",
-         (package / "browser/ui").as_posix(), (package / "desktop/ui").as_posix()], cwd=ROOT
+         package.as_posix()], cwd=ROOT
     ).decode("utf-8").split("\0")
-    resources = {Path(name) for name in (*tracked, *ui_sources) if name}
+    # New runtime modules must be testable before committing. Never include local
+    # custom algorithms or configuration files simply because they exist on disk.
+    new_sources = [name for name in new_sources if name and
+                   ('custom_func' not in Path(name).parts and 'configs' not in Path(name).parts)]
+    resources = {Path(name) for name in (*tracked, *new_sources) if name}
     resources.update(package / name for name in ("mulimgviewer.png", "mulimgviewer.svg", "browser/app.py", "desktop/app.py"))
     for path in sorted(resources):
         source = ROOT / path
@@ -58,9 +69,7 @@ def pack_and_verify(prefix, work, output, compact=False):
     shutil.copy2(ROOT / "tools/packaging" / LAUNCHER, prefix)
     (prefix / LAUNCHER).chmod(0o755)
     suffix = ".tar.xz" if compact else (".zip" if WINDOWS else ".tar.gz")
-    arch = platform.machine().lower().replace("amd64", "x86_64")
-    os_name = "macOS" if MAC else platform.system()
-    archive = work / f"MulimgViewer-{os_name}-{arch}{suffix}"
+    archive = work / f"{package_name()}{suffix}"
     env = conda_pack.CondaEnv.from_prefix(str(prefix))
     # Exclude build-time SDK files only in native SDK directories. Keep Python
     # packages intact: plugins can import modules the viewer does not import.
@@ -97,7 +106,10 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "dist/desktop")
     parser.add_argument("--compact", action="store_true", help="Build a solid-compressed tar.xz archive")
     parser.add_argument("--backend", choices=("pyinstaller", "conda"), default="pyinstaller")
+    parser.add_argument("--installer", action="store_true", help="Also build the Windows installer (requires Inno Setup)")
     args = parser.parse_args()
+    if args.installer and (not WINDOWS or args.backend != 'pyinstaller'):
+        parser.error('--installer requires Windows and the PyInstaller backend')
     conda = os.environ.get("CONDA_EXE") or shutil.which("conda")
     if not conda:
         parser.error("Activate Conda before running this script.")
@@ -126,6 +138,8 @@ def main():
                        str(ROOT / "tools/packaging/freeze_desktop.py"), "--output", str(output)]
             if args.compact:
                 command.append("--compact")
+            if args.installer:
+                command.append('--installer')
             subprocess.run(command, cwd=ROOT, env=solve_env, check=True)
             return
         if MAC:

@@ -1808,6 +1808,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
             bottom = max(item.GetPosition().y + item.GetSize().height for item in items)
             heights.append(panel.GetClientSize().height)
             self.assertEqual(heights[-1], bottom)
+            for control in (frame.flip, frame.rotation):
+                self.assertLessEqual(control.GetSize().width,
+                                     control.GetEffectiveMinSize().width + 2,
+                                     'Toolbar buttons must not stretch into unused row space')
+            for item in items:
+                self.assertGreaterEqual(item.GetSize().height, item.CalcMin().height,
+                                        'Wrapping must not clip toolbar controls')
         self.assertGreater(heights[1], heights[0])
         self.assertEqual(heights[:3], heights[2:])
 

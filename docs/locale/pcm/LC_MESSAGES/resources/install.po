@@ -116,3 +116,6 @@ msgstr ""
 "Startup logs and settings dey for `.mulimgviewer/` inside your home directory. Self-check: "
 "`MulimgViewer.exe --self-check` for Windows, `./MulimgViewer --self-check` for Linux, or "
 "`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` for macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "For Windows installation errors, see [Error wey dey happen and how to fix am](troubleshooting.md)."

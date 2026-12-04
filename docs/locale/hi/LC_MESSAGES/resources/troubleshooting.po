@@ -1,0 +1,56 @@
+# Hindi translations for MulimgViewer.
+# Copyright (C) 2026 Jiawei Liu
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-04 16:43+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: hi\n"
+"Language-Team: hi <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "常见报错与解决办法"
+msgstr "आम त्रुटियाँ और समाधान"
+
+msgid "Windows 安装失败：MoveFile failed; code 5"
+msgstr "Windows पर इंस्टॉलेशन विफल — MoveFile failed; code 5"
+
+msgid "Windows 安装器重命名 DLL 时可能提示“拒绝访问”。"
+msgstr "DLL का नाम बदलते समय Windows इंस्टॉलर “पहुँच अस्वीकृत” दिखा सकता है।"
+
+msgid "如果 360 等安全软件拦截安装，请按以下步骤处理。"
+msgstr "यदि 360 जैसा सुरक्षा सॉफ़्टवेयर इंस्टॉलेशन रोके तो ये चरण अपनाएँ।"
+
+msgid "取消本次安装，关闭正在运行的 MulimgViewer。"
+msgstr "इंस्टॉलेशन रद्द करें और चल रहे MulimgViewer को बंद करें।"
+
+msgid ""
+"确认安装包来自项目的 [GitHub "
+"Releases](https://github.com/nachifur/MulimgViewer/releases)，优先在安全软件中允许本次安装。"
+msgstr ""
+"जाँचें कि इंस्टॉलर [GitHub "
+"Releases](https://github.com/nachifur/MulimgViewer/releases) से मिला है, फिर सुरक्षा "
+"सॉफ़्टवेयर में इसकी अनुमति दें।"
+
+msgid "如果仍被拦截，临时关闭杀毒软件的相关文件防护（例如 360 的实时防护），再运行 `-Setup.exe` 完成安装。"
+msgstr ""
+"अगर रोक बनी रहे, तो 360 की रियल-टाइम सुरक्षा जैसी संबंधित फ़ाइल सुरक्षा अस्थायी रूप "
+"से रोकें और `-Setup.exe` फिर चलाएँ।"
+
+msgid "安装结束后，立即重新开启防护。"
+msgstr "इंस्टॉलेशन खत्म होते ही सुरक्षा फिर चालू करें।"
+
+msgid "如果仍提示“拒绝访问”，请恢复防护后尝试默认安装目录。单位管控的电脑请联系管理员。请勿跳过 DLL，否则程序可能无法启动。"
+msgstr ""
+"यदि पहुँच अब भी अस्वीकृत है, तो सुरक्षा चालू करें और डिफ़ॉल्ट फ़ोल्डर आज़माएँ। "
+"प्रबंधित कंप्यूटर पर व्यवस्थापक से संपर्क करें। DLL छोड़ने से ऐप शुरू नहीं हो सकता।"
+

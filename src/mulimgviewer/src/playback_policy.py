@@ -614,6 +614,8 @@ class PlaybackPacer:
             self.pending = set()
             self.samples = deque(maxlen=8)
             self.first_delays = deque(maxlen=12)
+            self.completions = deque()
+            self.first_completion = None
             self.period = None
             self.active_since = self.checkpoint = None
             self.produced = 0
@@ -644,6 +646,11 @@ class PlaybackPacer:
             if context != self.context or batch not in self.pending:
                 return
             self.pending.remove(batch)
+            if self.first_completion is None:
+                self.first_completion = now
+            now_ordered = max(now, self.completions[-1]) if self.completions else now
+            self.completions.append(now_ordered)
+            self._trim_completions(now_ordered)
             if not self.first_ready and self.active_since is not None:
                 self.first_delays.append(max(0., now - self.active_since))
                 self.first_ready = True
@@ -659,6 +666,21 @@ class PlaybackPacer:
                 self.checkpoint, self.produced = now, 0
             if not self.pending:
                 self.active_since = self.checkpoint = None
+
+    def _trim_completions(self, now):
+        while self.completions and self.completions[0] <= now - 10.:
+            self.completions.popleft()
+
+    def observed_fps(self, now):
+        """Ready pages entering the cache per wall-clock second, including idle time."""
+        with self.lock:
+            if self.first_completion is None or now <= self.first_completion:
+                return None
+            self._trim_completions(now)
+            elapsed = now - self.first_completion
+            if elapsed < 10.:
+                return (len(self.completions) - 1) / elapsed
+            return len(self.completions) / 10.
 
     def first_ready_delay(self):
         with self.lock:

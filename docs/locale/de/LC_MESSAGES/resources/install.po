@@ -116,3 +116,6 @@ msgstr ""
 "entfällt. Startprotokolle und Einstellungen liegen unter `.mulimgviewer/` im Benutzerverzeichnis."
 " Selbsttest: `MulimgViewer.exe --self-check` unter Windows, `./MulimgViewer --self-check` unter "
 "Linux oder `./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` unter macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Hilfe zu Windows-Installationsfehlern finden Sie unter [Häufige Fehler und Lösungen](troubleshooting.md)."

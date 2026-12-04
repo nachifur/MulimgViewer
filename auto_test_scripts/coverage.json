@@ -59,6 +59,7 @@
     "label": "真实视频解码、精确帧号、跳帧/VFR/倒放/旋转、内存准入",
     "modules": [
       "test_video_pipeline",
+      "test_deferred_frames",
       "test_video_conversion",
       "test_reference_assets",
       "test_memory_reclaim"
@@ -74,6 +75,7 @@
       "test_buffer_policy",
       "test_resource_monitor",
       "test_playback_pacer",
+      "test_playback_timer",
       "test_video_interval"
     ]
   },

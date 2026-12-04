@@ -216,3 +216,6 @@ msgstr ""
 "PowerShell से ये आदेश चलाएँ। `ISCC` को कंपाइलर के वास्तविक पथ से बदलें। यह आदेश ZIP और इंस्टॉलर "
 "दोनों बनाता है; ZIP अलग से बनाने की आवश्यकता नहीं है। इंस्टॉलर की स्वचालित जाँच के लिए ऐसा खाता "
 "चाहिए जिसमें MulimgViewer Preview स्थापित न हो।"
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "Windows की इंस्टॉलेशन त्रुटियों के लिए [आम त्रुटियाँ और समाधान](../resources/troubleshooting.md) देखें।"

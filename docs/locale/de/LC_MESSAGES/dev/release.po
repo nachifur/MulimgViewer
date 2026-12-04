@@ -223,3 +223,6 @@ msgstr ""
 "Befehl erstellt ZIP und Installationsprogramm; ein separater ZIP-Build ist nicht nötig. Die "
 "automatische Installationsprüfung benötigt ein Benutzerkonto ohne installiertes MulimgViewer "
 "Preview."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "Hilfe zu Windows-Installationsfehlern finden Sie unter [Häufige Fehler und Lösungen](../resources/troubleshooting.md)."

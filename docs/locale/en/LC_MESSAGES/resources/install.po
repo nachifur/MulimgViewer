@@ -177,3 +177,6 @@ msgstr ""
 " needed. Startup logs and settings live in `.mulimgviewer/` under your home directory. Run self-"
 "check with `MulimgViewer.exe --self-check` on Windows, `./MulimgViewer --self-check` on Linux, or"
 " `./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` on macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "For Windows setup errors, see [Common errors and fixes](troubleshooting.md)."

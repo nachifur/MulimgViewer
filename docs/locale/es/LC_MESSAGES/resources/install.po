@@ -116,3 +116,6 @@ msgstr ""
 "Registros y configuración se guardan en `.mulimgviewer/` dentro de su directorio personal. "
 "Autocomprobación: `MulimgViewer.exe --self-check` en Windows, `./MulimgViewer --self-check` en "
 "Linux o `./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` en macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Para resolver errores de instalación en Windows, consulta [Errores frecuentes y soluciones](troubleshooting.md)."

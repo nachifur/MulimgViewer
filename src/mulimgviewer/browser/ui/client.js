@@ -37,12 +37,12 @@ async function command(action,data={}){
    return result;
   });
  }
- if(['open','open-parallel-list','refresh','zoom-display'].includes(action)){
+ if(['open','open-dropped','open-parallel-list','refresh','zoom-display'].includes(action)){
   queuedSliderSeek=null;
   const priorControls=controlCommands, submittedInterval=intervalEditVersion;
   await flushDraft();
   await priorControls;
-  const opening=action==='open'||action==='open-parallel-list';
+  const opening=['open','open-dropped','open-parallel-list'].includes(action);
   const result=await sendCommand(action,opening?{...data,input_feedback:true}:data);
   if(opening)presentInterval(result,submittedInterval);
   return result;
@@ -65,13 +65,13 @@ async function sendCommand(action,data,pageVersion){
   if(error.inStatus)wakePlaybackStatus();
   throw error;
  }
- if(['open','open-parallel-list'].includes(action) ||
+ if(['open','open-dropped','open-parallel-list'].includes(action) ||
     (['seek','index-jump'].includes(action) && pageEditVersion===pageVersion))pageEdited=false;
  wakePlaybackStatus();
  if(res.status===200){
   const result=JSON.parse(text);
   if(result.row_col && data.settings?.row_col===el('row_col').value)el('row_col').value=result.row_col;
-  if(['open','open-parallel-list','refresh','zoom-display'].includes(action))scheduleCachePolicy(true);
+  if(['open','open-dropped','open-parallel-list','refresh','zoom-display'].includes(action))scheduleCachePolicy(true);
   return result;
  }
 }

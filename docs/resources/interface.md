@@ -35,6 +35,7 @@
 | Save / Refresh / Hidden | **Ctrl+S** 导出，**Ctrl+R** 应用修改，**Ctrl+H** 收起或恢复顶部工具栏和右侧设置区。 |
 | Pause saving / playback · Cancel saving | **Esc** 暂停正在播放的视频或图像，也暂停正在进行的批量保存；两者同时进行时会一起暂停。点播放或保存可分别继续。要结束本次保存，选择 **Edit → Cancel saving**。 |
 | Up / Down / Left / Right | **方向键**平移超出窗口的画布；在选框模式中移动选中的框。编辑参数时方向键交给文本框，点回图像区即可恢复画布操作。 |
+| Canvas acceleration（画布加速） | **Shift+S** 切换画布加速。开启时，菜单项打勾，底部状态栏显示 **Fast scroll（滚动加速）**。桌面端和网页端都可在 **Shortcuts / EXIF → Shortcuts** 中修改这个快捷键。 |
 | Delete box | **Delete** 在 **Select individual box** 模式删除选中的框；关闭该模式时会清除全部框。 |
 | Index table / About | **F2** 打开索引表；**F1** 打开关于窗口。 |
 

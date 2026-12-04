@@ -166,3 +166,11 @@ msgstr "**Rotate and flip write files.** In image mode, the app writes back to t
 
 msgid "在图像区按 **Shift+F10**，也能打开右键菜单。关闭 **Select individual box** 后，双击图像可清除放大框。指向图像时，状态栏第一栏显示坐标和颜色。把鼠标移到第一栏，可查看图像尺寸。"
 msgstr "Press **Shift+F10** in the image area to open the context menu. With **Select individual box** off, double-click the image to clear zoom boxes. Point at the image to see coordinates and color in the first status field. Point at that field for image dimensions."
+
+#: ../../resources/interface.md:38
+msgid "Canvas acceleration（画布加速）"
+msgstr "Canvas acceleration"
+
+#: ../../resources/interface.md:38
+msgid "**Shift+S** 切换画布加速。开启时，菜单项打勾，底部状态栏显示 **Fast scroll（滚动加速）**。桌面端和网页端都可在 **Shortcuts / EXIF → Shortcuts** 中修改这个快捷键。"
+msgstr "**Shift+S** toggles Canvas acceleration. When enabled, the menu item is checked and the bottom status bar shows **Fast scroll**. You can change this shortcut in **Shortcuts / EXIF → Shortcuts** in both the desktop and web apps."

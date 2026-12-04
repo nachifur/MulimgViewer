@@ -282,11 +282,11 @@ msgstr "Step 4. Open the report and check the result"
 
 #: ../../dev/dev.md:104
 msgid ""
-"每次执行生成 `auto_test_scripts/reports/<UTC时间>/`。读取 `auto_test_scripts/reports/latest.json` 的 "
+"每次执行生成 `~/.mulimgviewer/test-reports/<UTC时间>/`。读取 `~/.mulimgviewer/test-reports/latest.json` 的 "
 "`directory` 字段，即可找到最近一次执行的目录。Windows PowerShell 可执行："
 msgstr ""
-"Each run creates `auto_test_scripts/reports/<UTC timestamp>/`. Read the `directory` field in "
-"`auto_test_scripts/reports/latest.json` to locate the latest run. In Windows PowerShell, use:"
+"Each run creates `~/.mulimgviewer/test-reports/<UTC timestamp>/`. Read the `directory` field in "
+"`~/.mulimgviewer/test-reports/latest.json` to locate the latest run. In Windows PowerShell, use:"
 
 #: ../../dev/dev.md
 msgid "文件"
@@ -417,13 +417,8 @@ msgstr ""
 "artifact in the PR. For local reports, bundle the HTML, JSON, JUnit results, and module logs."
 
 #: ../../dev/dev.md:154
-msgid ""
-"自动生成的 `auto_test_scripts/reports` 已被 Git 忽略，不需要把每次日志提交到仓库。`baseline/verified.json` 是既有基线，不能替代本次 "
-"PR 的报告。代码再次修改后，需要重新运行测试并更新报告链接。"
-msgstr ""
-"Git ignores generated `auto_test_scripts/reports`. Individual run logs do not need committing. "
-"The existing `baseline/verified.json` is a historical baseline. Rerun the suite and update the "
-"report link after subsequent edits."
+msgid "`baseline/verified.json` 是既有基线，不能替代本次 PR 的报告。代码再次修改后，需要重新运行测试并更新报告链接。"
+msgstr "`baseline/verified.json` is a historical baseline. Rerun the suite and update the report link after subsequent edits."
 
 #: ../../dev/dev.md:156
 msgid ""

@@ -1,4 +1,11 @@
 {
+  "Canvas acceleration": "Ускорение холста",
+  "Fast scroll": "Быстрая прокрутка",
+  "Defer video frame writes": "Отложить запись кадров видео",
+  "The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes.": "Просмотрщик может использовать исходные кадры до сохранения в кэш. Другие программы увидят файлы после записи. Формат кэша настраивается отдельно. Обновите, чтобы применить изменения.",
+  "Full screen": "Полноэкранный режим",
+  "Use Open to select local files, or drop their full paths.": "Выберите локальные файлы через «Открыть» или перетащите их полные пути.",
+  "Drop only folders, only images, only videos, or one file list.": "Перетащите только папки, только изображения, только видео или один список файлов.",
   "JPG (lossy)": "JPG (с потерями)",
   "PNG (lossless)": "PNG (без потерь)",
   "Auto": "Автоматически",

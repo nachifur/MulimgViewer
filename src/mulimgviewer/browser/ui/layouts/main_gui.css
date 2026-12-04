@@ -28,9 +28,12 @@ header{background:Canvas;color:CanvasText}
 header,nav,aside,footer{padding:.35rem .65rem}nav,header{border-bottom:1px solid GrayText}
 main{height:auto;flex:1;min-height:0}body{height:100dvh}
 body.fit-window{min-height:0;width:min(100%,var(--fit-width));height:min(100dvh,var(--fit-height))}button,input,select,textarea,#open{background:Field;color:FieldText;border:1px solid #87909b}
+:fullscreen body.fit-window{width:100%;height:100dvh}
 #stage{padding:.4rem}#empty{color:inherit}aside{width:100%}
 #sidebarSash{display:none}
-.settings-width-probe{position:fixed;visibility:hidden;width:min-content;height:0;padding-inline:0;overflow-y:scroll}
+.settings-width-probe{position:fixed;visibility:hidden;width:min-content;height:0;overflow-y:scroll}
+#settingsSidebar .form-stack{grid-template-columns:minmax(0,1fr)}
+#settingsSidebar :is(input,select){max-inline-size:100%}
 .settings-width-probe :is(summary,small,.actions button){white-space:nowrap}
 .settings-width-probe>.actions{flex-wrap:nowrap}
 main:has(aside:not([hidden])){

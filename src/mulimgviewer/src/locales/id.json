@@ -1,4 +1,11 @@
 {
+  "Canvas acceleration": "Akselerasi kanvas",
+  "Fast scroll": "Gulir cepat",
+  "Defer video frame writes": "Tunda penulisan bingkai video",
+  "The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes.": "Penampil dapat memakai bingkai video asli sebelum menulisnya ke cache. Program lain melihat berkas setelah selesai ditulis. Format cache diatur terpisah. Muat ulang untuk menerapkan perubahan.",
+  "Full screen": "Layar penuh",
+  "Use Open to select local files, or drop their full paths.": "Gunakan Buka untuk memilih berkas lokal, atau seret jalur lengkapnya.",
+  "Drop only folders, only images, only videos, or one file list.": "Jatuhkan hanya folder, hanya gambar, hanya video, atau satu daftar berkas.",
   "JPG (lossy)": "JPG (dengan kehilangan)",
   "PNG (lossless)": "PNG (tanpa kehilangan)",
   "Auto": "Otomatis",

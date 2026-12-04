@@ -304,10 +304,13 @@ class VideoManager:
         self._fast_seek_paths = {}
         self._pending_extract = {}
         self._raw_batch_futures = {}
+        self._cache_guard = threading.RLock()
+        self._deferred = None
+        self._deferred_versions = {}
+        self._deferred_limit = 0
         self._pixel_cache = PixelCache()
         self._decoder_bank = DecoderBank()
         self._configure_video_memory()
-        self._cache_guard = threading.RLock()
         self._raw_io_locks = {}
         self._cache_io_lock = threading.RLock()
         self._cache_request_lock = threading.Lock()
@@ -420,6 +423,7 @@ class VideoManager:
             video_path,
             video_num,
             self._raw_encoding(config),
+            bool(getattr(config, 'video_defer_original_frames', False)),
             int(getattr(config, "count_per_action", 1) or 1),
             bool(getattr(config, "parallel_to_sequential", False)),
             int(getattr(config, "skip_frames", 0) or 0),
@@ -455,6 +459,8 @@ class VideoManager:
         self._window_generation = getattr(self, "_window_generation", 0) + 1
         self._window_token = None
         self._raw_ready_batches = set()
+        if self._deferred is not None:
+            self._deferred.prune(set())
         for future in self._raw_batch_futures.values():
             future.cancel()
         self._raw_batch_futures.clear()
@@ -642,12 +648,29 @@ class VideoManager:
         budget = getattr(self.shared_config, 'memory_budget', None)
         # Pixel accelerators have small byte caps, never the whole outer
         # window. Idle codecs may borrow otherwise unused working-set RAM.
-        self._pixel_cache.configure(min(1024 * 1024**2, int(budget * .08)) if budget else 0)
+        pixel_limit = min(1024 * 1024**2, int(budget * .08)) if budget else 0
+        enabled = getattr(self.shared_config, 'video_defer_original_frames', False)
+        self._deferred_enabled = enabled
+        if enabled and self._deferred is None:
+            from .deferred_frames import DeferredFrames
+            self._deferred = DeferredFrames()
+        self._deferred_limit = pixel_limit // 2 if enabled else 0
+        if self._deferred is not None:
+            with self._cache_guard:
+                if self._deferred.configure(self._deferred_limit):
+                    # Pending dependency futures may already report completion.
+                    # Retire their generation before releasing the only pixels.
+                    self._invalidate_stitch_cache_locked()
+        self._pixel_cache.configure(max(0, pixel_limit - self._deferred_reservation()))
         self._decoder_bank.configure(min(1024 * 1024**2, int(budget * .20)) if budget else 64 * 1024**2)
         self._decoder_bank.idle_policy = self._decoder_idle_allowance if budget else None
         maintenance = getattr(self, '_maintenance_executor', None)
         if maintenance is not None and not getattr(self, '_closed', False):
             maintenance.submit(self._decoder_bank.trim)
+
+    def _deferred_reservation(self):
+        # Retired page readers can temporarily outlive a lower power limit.
+        return max(getattr(self, '_deferred_limit', 0), getattr(getattr(self, '_deferred', None), 'bytes', 0))
 
     def _decoder_idle_allowance(self):
         """Borrow unused working RAM for codec state, reclaiming before decode.
@@ -661,7 +684,7 @@ class VideoManager:
         if group is not None:
             used, covered = group.memory_snapshot()
         budget = int(self.shared_config.memory_budget or 0)
-        reserve = self._pixel_cache.limit + 64 * 1024**2
+        reserve = self._pixel_cache.limit + self._deferred_reservation() + 64 * 1024**2
         return max(0, budget-reserve-used), covered
 
     def _initialize_thread_pools(self):
@@ -767,6 +790,9 @@ class VideoManager:
             self._window_generation = getattr(self, "_window_generation", 0) + 1
             self._raw_windows = {}
             self._raw_ready_batches = set()
+            self._deferred_versions.clear()
+            if self._deferred is not None:
+                self._deferred.prune(set())
             self._stitch_window = (0, -1)
             for future in list(self._window_stitches.values()):
                 future.cancel()
@@ -1124,7 +1150,12 @@ class VideoManager:
         throughput_first = (cfg.power_mode == 4 and cfg.manual_interval is not None
                             and cfg.manual_interval <= max(.005, measured_period or 0.))
         eta = None
-        if remaining > depth and 0 < depth <= (target_depth + 1) // 2 and not throughput_first:
+        # A ready page and observed supply at the requested pace are stronger
+        # evidence than a coarse estimate for a more distant queue dependency.
+        # An actual stall still raises the active supply estimate below.
+        needs_deadline_guard = measured_period is None or measured_period > max(cfg.manual_interval or 0., display_cost)
+        if (remaining > depth and 0 < depth <= (target_depth + 1) // 2
+                and needs_deadline_guard and not throughput_first):
             eta = self._next_stitch_eta(int(cfg.batch_idx) + direction * (depth + 1), now)
         fallback = self._pacing_model_period or max(display_cost,
             self.perf_monitor.service_estimates() / max(1, self._stitch_threads))
@@ -1132,9 +1163,10 @@ class VideoManager:
             producing=bool(self._pending_extract) or bool(getattr(self,'_pending_stitch_async',0))
         interval, details = pacer.recommend(self._pacing_context(), now, depth,
             target_depth, remaining, cfg.manual_interval, display_cost, fallback, eta,
-            # With nothing ready ahead, let the presentation wait wake on
-            # completion instead of delaying the request by a speculative ETA.
-            production_active=producing and depth > 0 and not throughput_first)
+            # Only a low but nonempty buffer needs the unfinished refill's
+            # speculative penalty. With enough ready pages, use measured
+            # supply. With no ready pages, let the producer wake presentation.
+            production_active=producing and 0 < depth < target_depth and not throughput_first)
         cfg.interval_recommend = max(.001, math.ceil(interval * 1000 - 1e-9) / 1000.)
         cfg.interval_prediction = details
         self._apply_interval_recommendation(cfg.interval_recommend, reschedule=reschedule)
@@ -1172,6 +1204,7 @@ class VideoManager:
         idle_reserve = getattr(bank, 'limit', 0)
         if getattr(bank, 'idle_policy', None) is not None:
             idle_reserve = min(idle_reserve, 2 * self._decoder_working_set())
+        pixels += self._deferred_reservation()
         memory = max(1, memory - pixels - idle_reserve)
         if available is None:
             return memory
@@ -1696,9 +1729,12 @@ class VideoManager:
         streaming = cfg.is_playing and self._decoder_bank.available
         decoder_residency = self._extract_memory_limit() if self._decoder_bank.available else 1
         decoder_slots = max(1, min(self._pipeline_workers.total_budget, decoder_residency))
-        heavy_refill = (streaming and not sequential and len(cfg.video_path) > decoder_residency
+        competing_decoders = streaming and not sequential and len(cfg.video_path) > decoder_slots
+        heavy_refill = (competing_decoders and len(cfg.video_path) > decoder_residency
                         and len(cfg.video_path) > 2 * decoder_slots)
-        bias = (outer - inner) // 2 if heavy_refill else 0
+        # Retain the complete reverse inner window, but spend some of the
+        # outer window on earlier forward refills whenever sources queue.
+        bias = (outer - inner) // 2 if competing_decoders else 0
         lo, hi = max(0, b - outer + direction * bias), min(total - 1, b + outer + direction * bias)
         window_policy = outer, direction * bias
 
@@ -1747,11 +1783,14 @@ class VideoManager:
                     and old_lo <= max(0, b - inner)
                     and min(total - 1, b + inner) <= old_hi):
                 lo, hi = old_lo, old_hi
-            if self._frame_renderer is None and self._presented_token != token:
-                # Plan just the requested page until the GUI has installed
-                # its bitmap. Even enumerating a large outer window here
-                # competes with decoding and presenting the first page.
-                lo = hi = b
+            if self._frame_renderer is None:
+                if not old_lo <= b <= old_hi:
+                    # A distant seek has no useful stock. Reuse the first-paint
+                    # admission rule so neighbors cannot seek the same codecs
+                    # away from the target before both frontends can present it.
+                    self._presented_token = None
+                if self._presented_token != token:
+                    lo = hi = b
             self._window_policy = window_policy
             context_changed = token != self._window_token
             if context_changed:
@@ -1807,7 +1846,13 @@ class VideoManager:
             for vid, (first, last) in self._raw_windows.items():
                 allowed_pixels.update(os.path.join(cfg.video_path[vid], self._filename_converter(i, vid, cfg))
                                       for i in range(first, last))
-            self._pixel_cache.prune(allowed_pixels)
+            with self._cache_guard:
+                if (serial != self._cache_request_serial or token != self._window_token
+                        or self._stitch_window != (lo, hi)):
+                    return
+                self._pixel_cache.prune(allowed_pixels)
+                if self._deferred is not None:
+                    self._deferred.prune({os.path.normpath(path) for path in allowed_pixels})
         # The GUI displays the previous frame while the requested one is prepared.
         direction = -1 if int(getattr(cfg, 'play_direction', 1)) < 0 else 1
         # Registration and PNG publication share the same state lock. A PNG
@@ -2250,6 +2295,11 @@ class VideoManager:
                     reservation=self._pipeline_workers.reserve_downstream)
                 processing.set_window('video',epoch,self._stitch_window,int(self.shared_config.batch_idx),active_cache_names(template))
                 flist=[path for group in groups for path in group]
+                if self._deferred is not None:
+                    deferred = self._deferred.page(flist, token, self._pixel_cache.get)
+                    if deferred is not None:
+                        template = copy.copy(template)
+                        template._video_deferred_page = deferred
                 def cancelled():return (getattr(self,'_closed',False) or token!=self._window_token
                     or not self._stitch_window[0]<=batch<=self._stitch_window[1])
                 processing_started=time.perf_counter()
@@ -2508,6 +2558,8 @@ class VideoManager:
                 self._display_delivery_pending = False
                 self._display_key = None
                 self._closed = True
+                if self._deferred is not None:
+                    self._deferred.prune(set())
                 self._decoder_bank.configure(0)
                 self._maintenance_executor.submit(self._decoder_bank.close)
         kwargs = {'wait': wait}
@@ -2729,6 +2781,75 @@ class VideoManager:
             resolution=source_resolution(sizes,params[6],mode)
         return tuple(max(1,int(v*scale)) for v,scale in zip(resolution,params[4]))
 
+    def retire_deferred_frames(self):
+        """Drop idle thumbnails. Future visits decode absent frame files again."""
+        if self._deferred is not None:
+            with self._cache_guard:
+                if self._pending_extract or self._window_stitches or self.cache_update_pending():
+                    return
+                self._deferred.prune(set())
+                self._raw_ready_batches.clear()
+
+    def _defer_preview(self, config):
+        snapshot = self._render_snapshot
+        if (not getattr(config, 'video_defer_original_frames', False) or self._deferred is None
+                or getattr(config, '_require_original', False) or snapshot is None
+                or snapshot[1] or snapshot[2] or self._frame_renderer is not None):
+            return False
+        manager = snapshot[0]
+        params = manager.layout_params
+        return (len(params) > 38 and params[16] and not params[17][1] and not params[18] and not params[20]
+                and not params[32] and not params[38] and not any(params[17][11:13])
+                and min(params[6]) > 0 and manager.img_stitch_mode != 1
+                and getattr(manager, '_custom_algorithm_registry', None) is not None)
+
+    def check_deferred_source(self, source, *, register=False):
+        """An absent original must still refer to the recorded video contents."""
+        from .deferred_frames import require_source_version, source_version
+        with self._cache_guard:
+            expected = self._deferred_versions.get(str(source))
+        if expected is None and register:
+            actual = source_version(source)
+            with self._cache_guard:
+                expected = self._deferred_versions.setdefault(str(source), actual)
+            if expected == actual:
+                return
+        require_source_version(source, expected)
+
+    def request_original(self, path, source_frame=None):
+        """Schedule full-frame materialization under the regular decoder budget."""
+        if self._deferred is None:
+            return
+        frame = self._deferred.get(path)
+        if frame is None and (source_frame is None or os.path.isfile(path)):
+            return
+        with self._cache_guard:
+            config = copy.copy(self.shared_config)
+            video, index = (frame.video, frame.index) if frame is not None else source_frame
+            token = frame.token if frame is not None else self._window_token
+            if token is None or token != self._window_token or video >= len(config.video_path):
+                raise ValueError('Video frame is no longer available on the selected page')
+            expected = os.path.join(config.video_path[video], self._filename_converter(index, video, config))
+            if os.path.normcase(os.path.abspath(expected)) != os.path.normcase(os.path.abspath(path)):
+                raise ValueError('Video frame no longer matches the selected source')
+        config._require_original = True
+        source = config.real_video_path[video]
+
+        def materialize():
+            self._worker_context.token = token
+            try:
+                self.check_deferred_source(source)
+                self._save_frame(source, index, index, video, config=config)
+                with self._cache_guard:
+                    if token != self._window_token or not os.path.isfile(path):
+                        raise ValueError('Video frame is no longer available on the selected page')
+                    self._deferred.discard(path)
+            finally:
+                del self._worker_context.token
+
+        return self.executor.submit(materialize, resource_key=str(source), cpu_cost=1,
+                                    page_span=(config.batch_idx, config.batch_idx))
+
     def _store_decoded_frame(self, index, image, vid, config, token, first, last):
         """Encode one frame and publish its immutable pixels after atomic write."""
         with self._cache_guard:
@@ -2748,6 +2869,23 @@ class VideoManager:
         if target is not None and target[0] * target[1] * 4 > self._pixel_cache.limit:
             target = None
 
+        preview = None
+        if target is not None and target != image.size:
+            reduction = (3.0 if image.width * image.height >= 1920 * 1080
+                         and min(image.width / target[0], image.height / target[1]) >= 6 else None)
+            if (reduction is None and extension == 'jpeg'
+                    and image.width >= 4 * target[0] and image.height >= 4 * target[1]):
+                reduction = 2.0
+            preview = image.resize(target, Image.BICUBIC, reducing_gap=reduction)
+        if (token is not None and preview is not None and self._defer_preview(config)
+                and preview.width * preview.height * 4 <= image.width * image.height):
+            with self._cache_guard:
+                lo, hi = self._raw_windows.get(vid, (0, 0))
+                if token != self._window_token or not lo <= index < hi:
+                    return False
+                if self._deferred.put(destination, image, preview, vid, index, token):
+                    return True
+
         try:
             descriptor = os.open(temporary, os.O_RDWR | os.O_CREAT | os.O_TRUNC |
                                  getattr(os, 'O_BINARY', 0), 0o666)
@@ -2758,14 +2896,6 @@ class VideoManager:
                     image.save(output, format='PNG', **cache_png_options(cache_png_level(config)))
                 else:
                     image.save(output, format='JPEG', quality=quality, subsampling=0)
-            preview = None
-            if target is not None and target != image.size:
-                reduction = (3.0 if image.width * image.height >= 1920 * 1080
-                             and min(image.width / target[0], image.height / target[1]) >= 6 else None)
-                if (reduction is None and extension == 'jpeg'
-                        and image.width >= 4 * target[0] and image.height >= 4 * target[1]):
-                    reduction = 2.0
-                preview = image.resize(target, Image.BICUBIC, reducing_gap=reduction)
             with self._raw_io_lock(vid, config):
                 with self._cache_guard:
                     lo, hi = self._raw_windows.get(vid, (first,last+1))
@@ -2829,6 +2959,8 @@ class VideoManager:
         missing = set(self._active_raw_indices(vid, absent, token, config))
         if not missing:
             return True
+        if self._defer_preview(config):
+            self.check_deferred_source(path, register=True)
         started = time.perf_counter()
         k, step = max(1, int(config.count_per_action)), max(1, int(config.skip_frames)+1)
         dimensions = self._video_dimensions.get(str(path), (1920, 1080))
@@ -2851,11 +2983,20 @@ class VideoManager:
             # image per writer plus the producer can be pending.
             # A foreground frame and its subsequent prefetch must retain
             # the same codec geometry, otherwise the decoder gets reopened.
-            preparation = slots > 2 and dimensions[0]*dimensions[1] >= 1280*720
-            parallel = preparation and len(missing) >= 4
+            pixels = dimensions[0] * dimensions[1]
+            jpeg = cache_extension(config) == 'jpeg'
+            multiple_sources = not config.parallel_to_sequential and len(config.real_video_path) > 1
+            preparation = (slots > 2 and pixels >= 1280 * 720
+                           or jpeg and slots == 2 and (pixels >= 3840 * 2160
+                                                      or multiple_sources and pixels >= 1280 * 720))
             codec_threads = max(1, slots//2) if preparation else slots
-            # One permit also covers the producer's RGB conversion work.
-            writers = min(8, slots-codec_threads-1) if parallel else 0
+            # Short refill runs can overlap decode of the next frame with
+            # this frame's encode and resize. A single-threaded codec runs
+            # on the producer. Keep its geometry stable across one to three
+            # permits per parallel source so admission changes do not reopen
+            # the codec and decode its GOP again.
+            writers = (min(8, len(missing) - 1, max(1, slots - codec_threads - 1))
+                       if preparation and len(missing) >= (2 if jpeg else 4) else 0)
             with ExitStack() as stack:
                 pool = stack.enter_context(ThreadPoolExecutor(writers, thread_name_prefix='frame-prepare')) if writers else None
                 decoder = stack.enter_context(bank.lease(path, float(config.video_fps_list[vid]),
@@ -2887,7 +3028,8 @@ class VideoManager:
                             self._publish_raw_ready(vid, local, token, config)
 
                 physical_frames = missing if step == 1 else {index * step for index in missing}
-                png_level = cache_png_level(config) if pool is None and cache_extension(config) == 'png' else 0
+                png_level = (cache_png_level(config) if pool is None and cache_extension(config) == 'png'
+                             and not self._defer_preview(config) else 0)
                 for physical, image in decoder.frames(min(physical_frames), max(physical_frames), step, cancelled,
                                                       buffer_images=True, encode_png=png_level, wanted=physical_frames):
                     index = physical // step
@@ -3228,6 +3370,10 @@ class VideoManager:
             for idx in range(a, b + 1):
                 filename = self._filename_converter(idx, video_idx, config)
                 path = os.path.join(cache_dir, filename)
+                if self._deferred is not None and not getattr(config, '_require_original', False):
+                    frame = self._deferred.get(os.path.join(config.video_path[video_idx], filename))
+                    if frame is not None and frame.token == self._window_token:
+                        continue
                 try:
                     size = os.path.getsize(path)
                 except OSError:

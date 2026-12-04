@@ -574,6 +574,22 @@ class DecoderAccuracyTests(unittest.TestCase):
         self.assertEqual(Fraction(stream['avg_frame_rate']), 10)
         self.assertIsNone(DecoderBank().probe_metadata(Path(self.temp.name) / 'missing.mp4'))
 
+    def test_realmedia_duration_only_header_keeps_missing_frame_count(self):
+        from types import SimpleNamespace
+        from video_source import stream_metadata
+        stream = SimpleNamespace(average_rate=Fraction(24), base_rate=Fraction(24), frames=0,
+                                 duration=12000, time_base=Fraction(1,1000), start_time=0,
+                                 codec_context=SimpleNamespace(width=1280, height=720), metadata={})
+        with patch('video_decoder.av.open') as opened:
+            container = opened.return_value.__enter__.return_value
+            container.streams.video = [stream]
+            container.format.name = 'rm'
+            metadata = DecoderBank().probe_metadata('input.mp4')
+            header, rate, count = stream_metadata(metadata)
+            self.assertEqual((rate, count, header['nb_frames']), (24, 288, 0))
+            stream.base_rate = Fraction(25)
+            self.assertIsNone(DecoderBank().probe_metadata('input.mp4'))
+
     def test_skip_indices_and_fast_seek_are_exact(self):
         session = DecoderSession(self.path,10.,True,96*64)
         try:
@@ -722,6 +738,33 @@ class DecoderAccuracyTests(unittest.TestCase):
             actual=list(decoder.frames(65,68,1,lambda:False))
             self.assertEqual([image.tobytes() for _,image in actual],expected[65:69])
         finally:decoder.close();index.close()
+
+    def test_decode_order_mp4_indexes_timing_runs_and_reuses_all_keys(self):
+        from video_decoder import mp4_keyframes
+        path = str(Path(self.temp.name) / 'decode_order.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-i', self.path, '-vf',
+                        'setpts=if(lt(N\\,40)\\,N\\,40+(N-40)*2)/(10*TB)',
+                        '-fps_mode', 'vfr', '-c:v', 'libx264', '-bf', '0', '-g', '12',
+                        '-y', path], check=True, capture_output=True)
+        with av.open(path) as container:
+            base = container.streams.video[0].time_base
+        index = PacketKeyframeIndex(path, av.open, probe_time_base=base,
+                                    index_cache_dir=Path(self.temp.name)/'decode_order_index')
+        reference = PacketKeyframeIndex(path, av.open)
+        try:
+            expected = reference.ensure(79, lambda: False)
+            # Eighty samples exceed the cap on per-frame arrays. Their two
+            # timing rates and sparse sync-sample table still fit easily.
+            with patch('video_decoder.MAX_SAMPLES', 16), \
+                    patch('video_decoder.mp4_keyframes', wraps=mp4_keyframes) as parse, \
+                    patch.object(index, '_probe_packets', side_effect=AssertionError('unexpected full scan')):
+                for target in (24, 75, 13):
+                    self.assertEqual(index.ensure(target, lambda: False),
+                                     [(i,p) for i,p in expected if i <= target])
+                self.assertEqual(parse.call_count, 1)
+        finally:
+            reference.close()
+            index.close()
 
     def test_automatic_packet_seek_preserves_mpeg4_mp4_and_h264_matroska_pixels(self):
         for codec,suffix in (('mpeg4','.mp4'),('libx264','.mkv')):

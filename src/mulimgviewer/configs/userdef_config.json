@@ -1,5 +1,5 @@
 {
-    "language": "en",
+ "language": "en",
  "output": {
   "row_col": "4,6",
   "row_col_one_img": "1,1",
@@ -54,6 +54,7 @@
   "power_mode": 4,
   "cache_frames": "4",
   "cache_multiplier": "2",
+  "video_defer_original_frames": false,
   "video_mode": true,
   "interval": "0.05",
   "skip_frames": "0",
@@ -105,7 +106,8 @@
   "move_down": "DOWN",
   "move_left": "LEFT",
   "move_right": "RIGHT",
-  "delete_box": "DELETE"
+  "delete_box": "DELETE",
+  "accelerate_canvas": "SHIFT+S"
  },
  "exif_display": {
   "Make": true,

@@ -1,4 +1,11 @@
 {
+  "Canvas acceleration": "キャンバスの加速",
+  "Fast scroll": "高速スクロール",
+  "Defer video frame writes": "動画フレームの書き込みを遅延",
+  "The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes.": "元の動画フレームはキャッシュに書き込む前からビューアーで使用できます。他のプログラムからファイルが見えるのは書き込み後です。キャッシュ形式は別に設定します。変更は更新時に適用されます。",
+  "Full screen": "全画面表示",
+  "Use Open to select local files, or drop their full paths.": "「開く」でローカルファイルを選ぶか、ファイルのフルパスをドロップしてください。",
+  "Drop only folders, only images, only videos, or one file list.": "フォルダーのみ、画像のみ、動画のみ、またはファイルリストを1つドロップしてください。",
   "JPG (lossy)": "JPG（非可逆）",
   "PNG (lossless)": "PNG（可逆）",
   "Auto": "自動",

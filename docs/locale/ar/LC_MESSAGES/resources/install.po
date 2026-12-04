@@ -115,3 +115,6 @@ msgstr ""
 "في `.mulimgviewer/` داخل مجلد المستخدم. الفحص الذاتي: `MulimgViewer.exe --self-check` في Windows،"
 " أو `./MulimgViewer --self-check` في Linux، أو `./MulimgViewer.app/Contents/MacOS/MulimgViewer "
 "--self-check` في macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "لأخطاء تثبيت Windows، راجع [الأخطاء الشائعة وحلولها](troubleshooting.md)."

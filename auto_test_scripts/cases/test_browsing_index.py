@@ -40,6 +40,25 @@ class AutoLayoutAdviceTests(unittest.TestCase):
 
 
 class TimelineTests(unittest.TestCase):
+    def test_parallel_auto_detects_flat_folder_from_directory_entries(self):
+        from unittest.mock import patch
+        from mulimgviewer.src.utils_img import ImgManager
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ('a.jpg', 'b.jpg', 'notes.txt'):
+                (root / name).touch()
+            manager = ImgManager()
+            with patch.object(Path, 'is_dir', side_effect=AssertionError('Unexpected per-entry stat')):
+                manager.init(str(root), type=0)
+                self.assertEqual(list(manager.path_list), [str(root)])
+                self.assertEqual(list(manager.name_list), ['a.jpg', 'b.jpg'])
+                for name in ('02', '01'):
+                    (root / name).mkdir()
+                    (root / name / 'item.jpg').touch()
+                manager.init(str(root), type=0)
+                self.assertEqual(list(manager.path_list), [str(root / '01'), str(root / '02')])
+                self.assertEqual(list(manager.name_list), ['item.jpg'])
+
     def test_serial_image_page_spans_empty_and_large_folders(self):
         from mulimgviewer.src.utils_img import ImgManager
         with tempfile.TemporaryDirectory() as folder:

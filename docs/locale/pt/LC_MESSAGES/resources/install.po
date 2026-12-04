@@ -116,3 +116,6 @@ msgstr ""
 "Registos de arranque e configuração ficam em `.mulimgviewer/` no diretório pessoal. Autoteste: "
 "`MulimgViewer.exe --self-check` no Windows, `./MulimgViewer --self-check` no Linux ou "
 "`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` no macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Para erros de instalação no Windows, consulte [Erros comuns e soluções](troubleshooting.md)."

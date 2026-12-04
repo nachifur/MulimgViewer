@@ -116,3 +116,6 @@ msgstr ""
 "Journaux de démarrage et réglages sont dans `.mulimgviewer/` du dossier personnel. Autotest : "
 "`MulimgViewer.exe --self-check` sous Windows, `./MulimgViewer --self-check` sous Linux ou "
 "`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` sous macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Pour les erreurs d’installation sous Windows, consultez [Erreurs courantes et solutions](troubleshooting.md)."

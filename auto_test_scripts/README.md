@@ -23,7 +23,7 @@ xvfb-run -a python auto_test_scripts/run_tests.py
 
 ## 报告与 PR 审查
 
-每次运行生成 `reports/<UTC时间>/`，`reports/latest.json` 指向最近一次运行：
+每次运行默认在仓库外的 `~/.mulimgviewer/test-reports/<UTC时间>/` 生成报告。同目录上一级的 `latest.json` 指向最近一次运行。可设置环境变量 `MULIMGVIEWER_TEST_REPORTS` 指定另一个仓库外目录，CI 使用 runner 的临时目录。
 
 | 文件 | 用途 |
 |---|---|
@@ -56,7 +56,7 @@ python auto_test_scripts/run_tests.py --module test_export_modes --module test_r
 python auto_test_scripts/run_tests.py --module test_video_gui_async --case '*background_save*'
 
 # 按失败报告重跑失败案例（属于局部验证，不替代全量运行）
-python auto_test_scripts/run_tests.py --failed auto_test_scripts/reports/<时间>/report.json
+python auto_test_scripts/run_tests.py --failed "/path/to/report.json"
 
 # 提交前要求所有案例均执行，无跳过
 python auto_test_scripts/run_tests.py --strict-skips
@@ -82,7 +82,6 @@ auto_test_scripts/
   performance/                   # FPS/CPU/100路4K等可选基准，不纳入功能通过门槛
   history/                       # 整理前的性能测试记录，仅供参考
   baseline/                      # 本次已验证的摘要
-  reports/                       # 自动生成，git忽略
 ```
 
 所有固定素材和测试源码都在本目录。会话配置、挑图、移动、旋转、EXIF 写入、缓存清理和后台导出使用私有临时副本或隔离资源路径；不把软件的真实配置和用户视频作为测试输入。临时大图/长视频场景按需生成，不提交 GitHub。
@@ -117,3 +116,7 @@ auto_test_scripts/
 python auto_test_scripts/performance/benchmark_video_playback.py --help
 python auto_test_scripts/performance/benchmark_video_stress.py --help
 ```
+
+实际显示链路可用 `visible_playback.py`（桌面视频）、`browser_delivery.py`（网页图像和视频）和 `visible_image_browsing.py`（桌面图像）。`benchmark_image_browsing.py` 测量后端导入和首图，`thumbnail_grid.py` 单独测量固定尺寸缩略图。`summarize_visible_playback.py` 接收任意命名的桌面播放 JSON，输出帧率和卡顿摘要；`verify_playback_identity.py` 用合成色块视频核对画面帧身份。各入口通过 `--help` 列出参数。比较两个版本时分别传入源码路径，使用同一批素材、画质和运行参数。
+
+原始数据、截图、调试脚本和只适用于本机素材目录的测试矩阵放在仓库外。性能工具会在运行前检查输出路径，拒绝向 Git 工作区内写入。`history/` 里的已跟踪报告用于查阅以前的基线。只把有明确输入、输出且可重复使用的工具纳入 `performance/`。

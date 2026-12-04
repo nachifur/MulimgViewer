@@ -222,3 +222,6 @@ msgstr ""
 "PowerShell na raiz do projeto. Substitua `ISCC` pelo caminho real do compilador. O comando gera o"
 " ZIP e o instalador, sem precisar criar o ZIP separadamente. A verificação automática exige uma "
 "conta sem o MulimgViewer Preview instalado."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "Para erros de instalação no Windows, consulte [Erros comuns e soluções](../resources/troubleshooting.md)."

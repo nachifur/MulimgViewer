@@ -20,7 +20,7 @@ from .canvas import CanvasTileReader, DISPLAY_TILE_SIZE, tiled_display
 from .config_values import DISPLAY_SETTINGS, PENDING_DISPLAY_SETTINGS
 from tempfile import TemporaryDirectory
 from threading import Condition, RLock, Event
-from time import monotonic
+from time import monotonic, perf_counter as presentation_clock
 from .custom_func.main import get_available_algorithms
 from .custom_func.runtime import AlgorithmSession, capture_algorithms
 from .image_pipeline import ImagePipeline
@@ -1458,11 +1458,39 @@ class ViewerSession:
                 raise ValueError('The page changed. Select the image again.')
             if self.playing:
                 self.toggle_playback()
-            path = self.edit_image(action, slot, title=title)
-            self.redraw_after_edit()
+            if self.manager is None or slot is None or not 0 <= slot < len(self.manager.flist):
+                raise ValueError('Select a source image first')
+            path = str(self.manager.flist[slot])
+            pipeline = self.video_pipeline
+            if self.cfg.video_mode and pipeline is not None:
+                future = pipeline.request_original(path, self.raw_files.get(Path(path)))
+                if future is not None:
+                    if self.asynchronous or self.frame_output == 'pixels':
+                        completion = self._canvas_edit_completion = Future()
+                        def finish(done):
+                            with self.lock:
+                                try:
+                                    if (self.closed.is_set() or self.video_pipeline is not pipeline
+                                            or revision != self.revision or self.waiting_for_page or self.replacing_input):
+                                        raise ValueError('The page changed. Select the image again.')
+                                    done.result()
+                                    self._finish_canvas_edit(action, slot, title)
+                                except Exception as error:
+                                    self._show_action_notice(str(error))
+                                    completion.set_exception(error)
+                                else:
+                                    completion.set_result(path)
+                        future.add_done_callback(lambda done: self._dispatch(finish, done))
+                        return path
+                    future.result()
+            return self._finish_canvas_edit(action, slot, title)
         except (OSError, TypeError, ValueError) as error:
             self._show_action_notice(str(error))
             raise
+
+    def _finish_canvas_edit(self, action, slot, title):
+        path = self.edit_image(action, slot, title=title)
+        self.redraw_after_edit()
         if action == 'inject':
             self._show_action_notice('Title', title=title.strip(), path=Path(path).name)
         return path
@@ -1676,6 +1704,9 @@ class ViewerSession:
         self.cfg.power_mode = policy.mode
         self.cfg.thread = policy.workers
         self.cfg.memory_budget = policy.memory
+        if (not changed and self.video_pipeline is not None and
+                getattr(self.video_pipeline, '_deferred_enabled', False) != self.cfg.video_defer_original_frames):
+            self.video_pipeline._configure_video_memory()
         if not changed:
             return False
         pipeline = self.video_pipeline
@@ -1764,6 +1795,7 @@ class ViewerSession:
             if vm is not None:
                 vm._decoder_bank.release_idle()
                 vm._pixel_cache.clear()
+                vm.retire_deferred_frames()
 
         self.memory_reclaimer.observe_idle_pressure(
             bool(limit and rss is not None and rss > limit), idle, retire, monotonic())
@@ -1832,7 +1864,7 @@ class ViewerSession:
     def request_frame_async(self, batch):
         """Submit the requested page to the bounded producers and return immediately."""
         if not self.waiting_for_page or batch != self._requested_playback_batch:
-            self._playback_started_at = monotonic()
+            self._playback_started_at = presentation_clock()
         pending = self._pending_index_selection
         if pending is not None and (batch, self.index_context()) != pending[:2]:
             self._pending_index_selection = None
@@ -2168,9 +2200,9 @@ class ViewerSession:
         gap_color = tuple(self.manager.gap_color)
 
         def prepare():
-            start = monotonic()
+            start = presentation_clock()
             pixels = vm._prepare_video_image(path, gap_color, page.state.get('_rendered_canvas_size'))
-            return pixels, monotonic() - start
+            return pixels, presentation_clock() - start
 
         def deliver(completed):
             if vm._display_future is completed:
@@ -2189,13 +2221,13 @@ class ViewerSession:
                     return
                 self._fail_pixel_page(error)
                 return
-            start = monotonic()
+            start = presentation_clock()
             original, drawable, rgba = pixels
             if self._paint_page(batch, original, drawable, rgba):
                 self.displayed_video_key = key
                 self._accept_pixel_page(
                     batch, page.state, original, video_token=page.token,
-                    display_seconds=load_cost + monotonic() - start)
+                    display_seconds=load_cost + presentation_clock() - start)
                 self._pixel_state_changed()
 
         future = vm.submit_display_preparation(prepare)
@@ -2213,11 +2245,11 @@ class ViewerSession:
         self.revision += 1
         for name, value in state.items():
             setattr(manager, name, value)
+        if self.cfg.video_mode:
+            self.raw_files = dict(zip(map(Path, state.get('flist', ())), state.get('_status_video_sources', ())))
         if image is None:
             manager.draw_points = self.boxes
             self.cfg.batch_idx = manager.action_count
-            if self.cfg.video_mode:
-                self.raw_files = dict(zip(map(Path, state['flist']), state['_status_video_sources']))
         else:
             manager.img = image
             manager.set_action_count(batch)
@@ -2431,6 +2463,10 @@ class ViewerSession:
     def canvas_viewport_step(cls, accelerated=False):
         # Viewport distances are in logical screen units. Box moves use image pixels.
         return 5 * cls.canvas_move_step(accelerated)
+
+    @staticmethod
+    def canvas_vertical_wheel_step(accelerated=False):
+        return 100 if accelerated else 40
 
     def move_canvas_box(self, dx, dy, *, accelerated=False):
         """Move the selected zoom box by one or five image pixels."""
@@ -2681,7 +2717,7 @@ class ViewerSession:
         """Time until the next page request, or None while paused or waiting."""
         if not self.playing or self.waiting_for_page or self.replacing_input:
             return None
-        now = monotonic() if now is None else now
+        now = presentation_clock() if now is None else now
         if self._playback_started_at is None:
             self._playback_started_at = now
         elapsed = max(0., now - self._playback_started_at)
@@ -2745,6 +2781,7 @@ class ViewerSession:
                      if cfg.video_mode else (int(manager.img_num) + count - 1) // count)
             manager.max_action_num = total = max(1, total)
         page = self.backend.seek(page, total)
+        self.resource_monitor.reset_playback()
         self._navigation_revision += 1
         self.action_notice = None
         return page
@@ -2752,7 +2789,7 @@ class ViewerSession:
     def toggle_playback(self):
         self.playing = not self.playing
         self.resource_monitor.reset_playback()
-        self._playback_started_at = monotonic() if self.playing else None
+        self._playback_started_at = presentation_clock() if self.playing else None
         if self.cfg.video_mode and self.video_pipeline is not None:
             self.video_pipeline.playback_changed(self.playing)
         return self.playing

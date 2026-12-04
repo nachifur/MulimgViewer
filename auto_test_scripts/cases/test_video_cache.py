@@ -958,6 +958,18 @@ class VideoCacheTests(unittest.TestCase):
             self.assertEqual(session.seeks,0)
         finally:del self.vm._worker_context.native_threads
 
+    def test_parallel_refills_keep_decoder_position_as_per_source_budget_changes(self):
+        if not self.vm._decoder_bank.available:self.skipTest('PyAV required')
+        self.cfg.memory_budget = 512 * 1024**2
+        self.vm._configure_video_memory()
+        path = self.cfg.real_video_path[0]
+        self.vm._video_dimensions[path] = (1280, 720)
+        for index, slots in enumerate((2, 3, 1, 2)):
+            self.vm._worker_context.native_threads = slots
+            self.assertTrue(self.vm._decode_incremental(path, 2*index, 2*index+1, 0, self.cfg))
+        session = self.vm._decoder_bank.sessions[path]
+        self.assertEqual((session.opens, session.seeks, session.decoded), (1, 0, 8))
+
     def test_ready_batch_bypasses_batch_waiting_for_extraction(self):
         token = ('dependency-test', 0)
         self.vm._window_token = token

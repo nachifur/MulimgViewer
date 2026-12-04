@@ -65,6 +65,32 @@ el('open').onclick=()=>run(openSources);
 el('inputMode').addEventListener('change',()=>run(()=>command('input-mode',{mode:el('inputMode').selectedIndex})));
 el('browse').onclick=()=>showPicker('manual');
 
+function acceptsDroppedSource(event){
+ const types=event.dataTransfer?.types||[];
+ return types.includes('Files')||el('stage').contains(event.target)&&
+  (types.includes('text/uri-list')||types.includes('text/plain'));
+}
+document.addEventListener('dragover',event=>{
+ if(!acceptsDroppedSource(event))return;
+ event.preventDefault();
+ event.dataTransfer.dropEffect='copy';
+});
+document.addEventListener('drop',event=>{
+ if(!acceptsDroppedSource(event))return;
+ event.preventDefault();
+ if(el('open').disabled||applyingConfiguration||document.querySelector('dialog[open]'))return;
+ const transfer=event.dataTransfer,uris=transfer.getData('text/uri-list');
+ const text=uris||transfer.getData('text/plain');
+ if(!text&&transfer.types.includes('Files')){
+  showCommandError('Use Open to select local files, or drop their full paths.');
+  return;
+ }
+ run(async()=>{
+  const result=await command('open-dropped',{text,uri_list:Boolean(uris),settings:values()});
+  presentLoadedInput(result.input_mode,result.video_mode);
+ });
+});
+
 el('removeLast').onclick=()=>{el('paths').value=sourceLines().slice(0,-1).join('\n');manualPathsChanged()};
 el('removeAll').onclick=()=>{el('paths').value='';manualPathsChanged()};
 

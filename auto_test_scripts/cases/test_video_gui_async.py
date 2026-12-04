@@ -203,12 +203,15 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_canvas_acceleration_ignores_key_repeat_and_extra_modifiers(self):
         frame = self.frame
+        self.assertIn('Shift+S', frame.menu_accelerate_canvas.GetItemLabel())
         key = Mock()
         key.GetKeyCode.return_value = ord('S')
         key.GetModifiers.return_value = wx.MOD_SHIFT
         key.IsAutoRepeat.return_value = False
         frame._handle_viewer_key(key)
         self.assertTrue(frame.accelerated_canvas)
+        self.assertTrue(frame.menu_accelerate_canvas.IsChecked())
+        self.assertTrue(frame.main_status_bar.GetStatusText(0).startswith(tr('Fast scroll')))
         key.IsAutoRepeat.return_value = True
         frame._handle_viewer_key(key)
         self.assertTrue(frame.accelerated_canvas)
@@ -219,10 +222,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
         key.GetModifiers.return_value = wx.MOD_SHIFT
         frame._handle_viewer_key(key)
         self.assertFalse(frame.accelerated_canvas)
+        self.assertFalse(frame.menu_accelerate_canvas.IsChecked())
+        self.assertNotIn(tr('Fast scroll'), frame.main_status_bar.GetStatusText(0))
+        frame.ProcessWindowEvent(wx.CommandEvent(wx.EVT_MENU.typeId, frame.menu_accelerate_canvas.GetId()))
+        self.assertTrue(frame.accelerated_canvas)
+        self.assertTrue(frame.menu_accelerate_canvas.IsChecked())
 
     def test_canvas_wheel_uses_current_modifiers_instead_of_the_previous_key_state(self):
         frame = self.frame
         frame.magnifier.SetValue(True)
+        frame.select_img_box.SetValue(True)
         event = Mock()
         event.GetWheelRotation.return_value = 120
         event.GetWheelAxis.return_value = wx.MOUSE_WHEEL_VERTICAL
@@ -230,7 +239,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         event.CmdDown.return_value = False
         event.ShiftDown.return_value = False
         with patch.object(frame, 'refresh') as zoom, patch.object(frame, 'up_img') as up, \
-                patch.object(frame, 'left_img') as left:
+                patch.object(frame, '_scroll_canvas') as scroll:
             frame.img_wheel(event)
             zoom.assert_called_once_with(event, zoom_direction=1)
             event.ControlDown.return_value = False
@@ -238,7 +247,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             up.assert_called_once_with(event)
             event.ShiftDown.return_value = True
             frame.img_wheel(event)
-            left.assert_called_once_with(event)
+            scroll.assert_called_once_with(-1, 0)
             self.assertEqual(zoom.call_count, 1)
 
     def test_consecutive_canvas_wheel_steps_are_applied_after_pending_layout_refresh(self):
@@ -413,6 +422,21 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(set(vm._batch_render_states), {20})
         frame.show_img()
         self.pump_until(lambda: self.video_page_ready() and vm._stitch_window == (0, 79))
+
+    def test_far_seek_restores_prefetch_after_target_bitmap(self):
+        self.warm_current_window()
+        frame = self.frame
+        cfg, vm = frame.session.cfg, frame.session.video_pipeline
+        with patch.object(frame.session, '_request_video_pixels', return_value=False) as display:
+            frame._seek_display_page(71)
+            self.pump_until(lambda: display.called and vm.published_page(70) is not None)
+            vm.update_cache()
+            self.pump_until(lambda: not vm.cache_update_pending())
+            self.assertEqual(vm._stitch_window, (70, 70))
+        frame.show_img()
+        radius = cfg.cache_num * cfg.cache_multiplier
+        self.pump_until(lambda: self.video_page_ready() and
+                        vm._stitch_window == (max(0, 70-radius), min(79, 70+radius)))
 
     def test_custom_playback_prioritizes_forward_stock_before_unseen_past_pages(self):
         self.frame.show_all_func.SetValue(True);self.install_test_layout()
@@ -833,7 +857,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         frame.session.waiting_for_page = False
         frame.session._playback_started_at = 10.
         with patch.object(frame.session.image_pipeline.supply_pacer, 'supply_period', return_value=.125), \
-                patch('mulimgviewer.src.viewer_session.monotonic', return_value=10.025), \
+                patch('mulimgviewer.src.viewer_session.presentation_clock', return_value=10.025), \
                 patch.object(frame, 'play_timer') as timer:
             frame._sync_page_presentation()
             self.assertEqual(frame.interval.GetValue(), '0.125')
@@ -871,11 +895,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.session.waiting_for_page = False
         self.frame.session._playback_started_at = 42.0
         with patch.object(self.frame, 'play_timer') as timer:
-            with patch('mulimgviewer.src.viewer_session.monotonic', return_value=42.012):
+            with patch('mulimgviewer.src.viewer_session.presentation_clock', return_value=42.012):
                 self.frame._schedule_playback_tick()
             timer.Start.assert_called_once_with(8, oneShot=True)
             timer.reset_mock()
-            with patch('mulimgviewer.src.viewer_session.monotonic', return_value=42.03), patch.object(wx, 'CallAfter') as dispatch:
+            with patch('mulimgviewer.src.viewer_session.presentation_clock', return_value=42.03), patch.object(wx, 'CallAfter') as dispatch:
                 self.frame._schedule_playback_tick()
             timer.Start.assert_called_once_with(1, oneShot=True)
             # A native timer yields to paint/input instead of chaining CallAfter.
@@ -1206,7 +1230,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         original = vm._update_cache_worker
         handled = []
         def blocked(serial, config, generation):
-            handled.append(config.batch_idx)
+            handled.append((config.batch_idx, vm._stitch_window, vm._presented_token))
             entered.set()
             if not release.wait(5):
                 raise TimeoutError('GUI did not release cache scheduler')
@@ -1220,7 +1244,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
                     vm.update_cache()
                 release.set()
                 self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 60)
-            self.assertEqual(handled, [20, 60])
+            # A distant page is submitted once, then its acknowledgement may
+            # schedule one expansion from the target-only window. No
+            # intermediate slider positions may reach the cache worker.
+            batches = [item[0] for item in handled]
+            self.assertIn(batches, ([20, 60], [20, 60, 60]))
+            if len(handled) == 3:
+                self.assertEqual(handled[-1][1], (60, 60))
+                self.assertEqual(handled[-1][2], vm._window_token)
         finally:
             release.set()
 
@@ -1851,6 +1882,17 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.assertEqual(toolbar_item.GetBorder(), original_border)
             self.assertEqual(settings_item.GetBorder(), settings_border)
 
+    def test_opaque_image_bitmap_preserves_rgb_and_translucent_pages_preserve_alpha(self):
+        from mulimgviewer.desktop.ui.main import _canvas_bitmap
+        for color in ((160, 18, 71, 255), (255, 0, 0, 128)):
+            with self.subTest(color=color):
+                image = Image.new('RGBA', (8, 6), color)
+                image._opaque_display = color[3] == 255
+                native = _canvas_bitmap(image, image.tobytes()).ConvertToImage()
+                self.assertEqual((native.GetRed(0, 0), native.GetGreen(0, 0), native.GetBlue(0, 0)),
+                                 color[:3])
+                self.assertEqual(native.GetAlpha(0, 0) if native.HasAlpha() else 255, color[3])
+
     def test_native_bitmap_access_failure_falls_back_to_tiles_without_losing_geometry(self):
         from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
         image=Image.new('RGBA',(160,96),(20,40,60,128))
@@ -1946,6 +1988,71 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.assertIsInstance(self.frame.img_last,wx.StaticBitmap)
                 self.assertTrue(self.frame.img_panel.IsShown())
                 self.assertIs(self.frame.img_last.GetParent(),self.frame.img_panel)
+
+    @unittest.skipUnless(wx.Platform == '__WXMSW__', 'Uses the Windows horizontal wheel message')
+    def test_horizontal_wheel_repaints_desktop_canvas_pixels(self):
+        import ctypes
+        from ctypes import wintypes
+
+        frame = self.frame
+        frame.SetSize((1000,640))
+        frame.CentreOnScreen()
+        viewport = frame.scrolledWindow_img
+        frame.Show()
+        frame.Raise()
+        frame.Layout()
+        send = ctypes.windll.user32.SendMessageW
+        send.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        send.restype = ctypes.c_ssize_t
+
+        def visible_colour():
+            wx.YieldIfNeeded()
+            canvas = frame.img_last
+            canvas.Update()
+            point = canvas.ScreenToClient(viewport.ClientToScreen((20,20)))
+            return wx.ClientDC(canvas).GetPixel(point.x, point.y).Get()[:3]
+
+        for width in (2200, 9000, 40000):
+            with self.subTest(width=width):
+                image = Image.new('RGBA', (width,120), 'blue')
+                image.paste('red',(0,0,100,120))
+                frame.display_bitmap(False, image)
+                self.assertEqual(visible_colour(), (255,0,0))
+                point = viewport.ClientToScreen((20,20))
+                position = (point.x & 0xffff) | ((point.y & 0xffff) << 16)
+                for _ in range(24):
+                    send(viewport.GetHandle(), 0x020e, 120 << 16, position)
+                self.assertGreater(viewport.GetViewStart()[0],0)
+                self.pump_until(lambda: visible_colour() == (0,0,255))
+                for _ in range(24):
+                    send(viewport.GetHandle(), 0x020e, (-120 & 0xffff) << 16, position)
+                self.assertEqual(viewport.GetViewStart()[0],0)
+                self.pump_until(lambda: visible_colour() == (255,0,0))
+
+                # Replay the Logitech wheel's WM_HSCROLL / SB_THUMBTRACK
+                # messages. There is no capture or native tracking position.
+                step = viewport.FromDIP(64) // viewport.GetScrollPixelsPerUnit()[0]
+                for direction in (1, -1):
+                    for _ in range(3):
+                        old = viewport.GetViewStart()[0]
+                        requested = max(0, old + direction * 120)
+                        send(viewport.GetHandle(), 0x0114, (requested << 16) | 5, 0)
+                        self.assertEqual(viewport.GetViewStart()[0], old + direction * step)
+                        self.assertEqual(viewport.GetScrollPos(wx.HORIZONTAL), old + direction * step)
+                    self.assertEqual(visible_colour(), (0,0,255) if direction == 1 else (255,0,0))
+                send(viewport.GetHandle(), 0x0114, (2 << 16) | 5, 0)
+                self.assertEqual(viewport.GetViewStart()[0], 2)
+                send(viewport.GetHandle(), 0x0114, 5, 0)
+                self.assertEqual(viewport.GetViewStart()[0], 0)
+                # Some drivers send horizontal scrollbar commands directly.
+                for _ in range(24):
+                    send(viewport.GetHandle(), 0x0114, 1, 0)
+                self.assertGreater(viewport.GetViewStart()[0],0)
+                self.pump_until(lambda: visible_colour() == (0,0,255))
+                for _ in range(24):
+                    send(viewport.GetHandle(), 0x0114, 0, 0)
+                self.assertEqual(viewport.GetViewStart()[0],0)
+                self.pump_until(lambda: visible_colour() == (255,0,0))
 
     def test_stale_or_cancelled_display_does_not_latch_future_requests(self):
         vm=self.frame.session.video_pipeline;cfg=self.frame.session.cfg
@@ -2489,7 +2596,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 try:
                     self.assertTrue(config.is_playing)
                     self.assertEqual(config.play_direction, direction)
-                    with patch('mulimgviewer.src.viewer_session.monotonic',
+                    with patch('mulimgviewer.src.viewer_session.presentation_clock',
                                return_value=frame.session._playback_started_at + 60):
                         frame.on_play_timer(None)
                     self.assertEqual(config.batch_idx, page + 2 * direction)
@@ -3405,6 +3512,42 @@ class VideoGuiAsyncTests(unittest.TestCase):
         frame.refresh(None)
         self.assertTrue(frame.session.manager.layout_params[17][11])
         self.assertTrue(frame.session.options['title_exif'])
+
+    def test_deferred_rotation_after_idle_eviction_keeps_wx_responsive(self):
+        frame = self.frame
+        frame.video_defer_original_frames.SetValue(True)
+        frame.img_resolution.ChangeValue('16,8')
+        frame.show_scale.ChangeValue('1,1')
+        frame.title_show.SetValue(False)
+        frame.show_magnifer.SetValue(False)
+        self.assertTrue(frame._open_input([str(Path('sample.mp4').resolve())], 2, video=True))
+        self.pump_until(self.video_page_ready)
+        session = frame.session
+        vm = session.video_pipeline
+        path = Path(session.manager.flist[0])
+        self.assertFalse(path.is_file())
+        self.assertIn(path, session.raw_files)
+        self.pump_until(lambda: not vm.cache_update_pending() and not vm._pending_extract and not vm._window_stitches)
+        vm.retire_deferred_frames()
+        self.assertIsNone(vm._deferred.get(path))
+        gate = threading.Event()
+        entered = threading.Event()
+        save = vm._save_frame
+        def slow(*args, **kwargs):
+            entered.set()
+            gate.wait(5)
+            return save(*args, **kwargs)
+        with patch.object(vm, '_save_frame', slow):
+            try:
+                session.commit_canvas_image_edit('rotate', 0, revision=session.revision)
+                self.pump_until(entered.is_set)
+                self.assertFalse(session._canvas_edit_completion.done())
+            finally:
+                gate.set()
+            self.pump_until(session._canvas_edit_completion.done)
+        self.assertEqual(session._canvas_edit_completion.result(), str(path))
+        with Image.open(path) as source:
+            self.assertEqual(source.size, (48, 80))
 
     def test_desktop_rotation_pauses_and_writes_without_confirmation(self):
         self._use_image_input()

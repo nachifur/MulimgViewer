@@ -116,3 +116,6 @@ msgstr ""
 " запуска и настройки находятся в `.mulimgviewer/` домашнего каталога. Самопроверка: "
 "`MulimgViewer.exe --self-check` в Windows, `./MulimgViewer --self-check` в Linux или "
 "`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` в macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "При ошибках установки в Windows см. [Частые ошибки и способы их устранения](troubleshooting.md)."

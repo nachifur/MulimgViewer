@@ -15,6 +15,8 @@ class ImageSourceIndex:
     """Read-only dataset metadata, shared by render snapshots without copying."""
     def __init__(self, manager):
         self.folders, self.names, self.files = {}, {}, {}
+        self._reverse_names = {}
+        self._folder_starts = {}
         self.source_folders = {}  # Original spelling for exported paths and metadata.
         self.file_paths = manager.path_list
         paths = list(manager.path_list)
@@ -28,18 +30,16 @@ class ImageSourceIndex:
                 self.files.setdefault(key(path), offset)
             self.total = len(paths)
         else:
-            common = None
+            start = 0
             for offset, path in enumerate(paths):
-                self.folders[key(path)] = offset
+                folder = key(path)
+                self.folders[folder] = offset
                 self.source_folders[Path(path)] = offset
+                values = names[offset] if manager.parallel_to_sequential else names
+                self.names[folder] = values
+                self._folder_starts[folder] = start
                 if manager.parallel_to_sequential:
-                    values = names[offset]
-                    index = {str(name): i for i, name in enumerate(values)}
-                else:
-                    if common is None:
-                        common = {str(name): i for i, name in enumerate(names)}
-                    index = common
-                self.names[key(path)] = index
+                    start += len(values)
             self.total = 0
 
     def locate(self, path, hint=None):
@@ -51,9 +51,17 @@ class ImageSourceIndex:
                 position = hint
             total = self.total
         else:
-            names = self.names.get(folder, {})
-            position = names.get(Path(path).name)
+            names = self.names.get(folder, ())
             total = len(names)
+            name = Path(path).name
+            position = hint - self._folder_starts.get(folder, 0) if hint is not None else None
+            if position is None or not (0 <= position < total and names[position] == name):
+                # Normal page selections have an exact logical offset. Only
+                # an out-of-order lookup needs a full reverse mapping.
+                identity = id(names)
+                if identity not in self._reverse_names:
+                    self._reverse_names[identity] = {str(value): i for i, value in enumerate(names)}
+                position = self._reverse_names[identity].get(name)
         return position, total, directory, len(self.folders)
 
 
@@ -145,7 +153,9 @@ def selection_info(manager, cfg, grid=0, translate=tr):
     index = getattr(manager, '_status_source_index', None)
     if index is None:
         return None
-    hint = int(getattr(manager, 'action_count', 0)) * max(1, int(manager.count_per_action)) + slot
+    count = max(1, int(manager.count_per_action))
+    within = slot % count if manager.type in (0, 1) and not manager.parallel_to_sequential else slot
+    hint = int(getattr(manager, 'action_count', 0)) * count + within
     position, total, folder, folders = index.locate(paths[slot], hint)
     if position is None or folder is None:
         return None

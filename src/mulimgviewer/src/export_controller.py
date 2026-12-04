@@ -20,6 +20,7 @@ from .image_encoding import (
     JPG,
     PNG,
     cache_extension,
+    cache_png_level,
     ffmpeg_jpeg_args,
     jpeg_quality,
     lossless_export,
@@ -475,6 +476,7 @@ class ExportDecoder:
         self.working=working
         self.bank=DecoderBank(decoder_budget)
         self.dimensions={}
+        self.source_versions = {}
 
     def working_bytes(self,path):
         key=str(path)
@@ -509,7 +511,8 @@ class ExportDecoder:
                             self.checkpoint()
                             if self.cancelled():raise CancelledError()
                             target=Path(config.video_path[video])/self._filename_converter(physical//step,video,config)
-                            save_cache_image(image,target,cache_extension(config),jpeg_quality=jpeg_quality(config))
+                            save_cache_image(image,target,cache_extension(config),jpeg_quality=jpeg_quality(config),
+                                             png_level=cache_png_level(config))
                             count+=1
                         finally:image.close()
                 finally:frames.close()
@@ -535,9 +538,30 @@ class ExportDecoder:
         if self.cancelled():raise CancelledError()
         self.checkpoint()
         folder=Path(config.video_path[video])
-        if self.cache is not None:
-            copied=[self.cache(index,video,folder/self._filename_converter(index,video,config)) for index in range(first,last+1)]
-            if all(copied):return
+        if self.cache is None:
+            self._decode_range(path, first, last, video, config)
+            return
+        # Preserve individually edited, materialized frames in mixed windows.
+        # A missing neighbor may require decoding from the source video.
+        missing = None
+        for index in range(first, last + 1):
+            destination = folder / self._filename_converter(index, video, config)
+            if self.cache(index, video, destination):
+                if missing is not None:
+                    self._decode_range(path, missing, index - 1, video, config)
+                    missing = None
+            elif missing is None:
+                missing = index
+        if missing is not None:
+            self._decode_range(path, missing, last, video, config)
+
+    def _decode_range(self, path, first, last, video, config):
+        if self.cancelled():raise CancelledError()
+        expected = self.source_versions.get(str(path))
+        if expected is not None:
+            from .deferred_frames import require_source_version
+            require_source_version(path, expected)
+        folder = Path(config.video_path[video])
         if self._decode_native(path,first,last,video,config):return
         tools,env=resolve_video_tools()
         step=config.skip_frames+1
@@ -547,7 +571,7 @@ class ExportDecoder:
         command=[tools['ffmpeg'],'-nostdin','-hide_banner','-loglevel','error','-threads','1',
             '-i',str(path),'-vf',f'select={expression.replace(chr(44),chr(92)+chr(44))}',
             '-fps_mode','passthrough','-threads','1','-frames:v',str(last-first+1),'-start_number',str(first),
-            *(['-c:v','png','-pix_fmt','rgb24','-compression_level','1'] if extension=='png' else ffmpeg_jpeg_args(config)),str(pattern)]
+            *(['-c:v','png','-pix_fmt','rgb24','-compression_level',str(cache_png_level(config))] if extension=='png' else ffmpeg_jpeg_args(config)),str(pattern)]
         flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
         with TemporaryFile() as errors:
             process=subprocess.Popen(command,stdout=subprocess.DEVNULL,stderr=errors,env=env,creationflags=flags)
@@ -653,6 +677,8 @@ def prepare_export(session, settings, boxes, control, presentation=None):
     if config.is_playing:config.thread=max(1,config.thread//4)  # Prioritize playback while it runs.
     vm=session.video_pipeline
     token=vm._window_token if vm else None
+    if config.video_mode and getattr(vm, '_deferred', None) is not None:
+        manager._export_deferred_page = lambda paths: vm._deferred.page(paths, token, vm._pixel_cache.get)
     def cached(index,video,target):
         if control.cancel.is_set():raise CancelledError()
         if vm is None or token!=vm._window_token or jpeg_quality(config)!=jpeg_quality(session.cfg):return False
@@ -676,6 +702,9 @@ def prepare_export(session, settings, boxes, control, presentation=None):
         manager._export_reservation=processing.budget.reservation
     manager.cache_save_format = config.cache_save_format
     decoder = ExportDecoder(control.cancel.is_set, cached, decoder_budget, control.checkpoint, control.working)
+    if getattr(vm, '_deferred', None) is not None:
+        with vm._cache_guard:
+            decoder.source_versions = dict(vm._deferred_versions)
     return manager, config, decoder
 
 

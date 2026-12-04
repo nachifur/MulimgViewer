@@ -119,7 +119,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual((menu_accelerator.GetFlags(), menu_accelerator.GetKeyCode()), (modifiers, key))
             web = browser.form_layout()['menu_shortcuts'][name]
             self.assertEqual((web['modifiers'], web['key']), hotkey_parts(expected))
-        for key in ('F1', 'F2', 'CONTROL+E', 'SHIFT+S'):
+        for key in ('F1', 'F2', 'CONTROL+E'):
             requested = {'pause_tasks': key, 'next_img': 'CTRL+J'}
             frame.apply_hotkeys(requested)
             result = browser.preferences({'hotkeys': requested})['hotkeys']

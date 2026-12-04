@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from string import Template
 from tempfile import SpooledTemporaryFile, TemporaryDirectory
-from time import monotonic
+from time import monotonic, sleep
 import json
 import os
 import shutil
@@ -15,8 +15,11 @@ import webbrowser
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from ..src.waitable_timer import WaitableTimer
+
 from .. import __version__
 from ..src.index_model import index_export_path
+from ..src.source_drop import dropped_path_text, dropped_source
 from ..src.utils import get_resource_path, latest_release_tag, startup_image_source
 
 
@@ -215,6 +218,30 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
+        deadline_timer = None
+        deadline_timer_unavailable = False
+
+        def handle(self):
+            try:
+                super().handle()
+            except ConnectionError:
+                # A closed tab can reset an idle keep-alive socket between requests.
+                self.close_connection = True
+            finally:
+                if self.deadline_timer is not None:
+                    self.deadline_timer.release()
+
+        def wait_until_playback_deadline(self, seconds):
+            if os.name != 'nt':
+                sleep(seconds)
+                return True
+            if not self.deadline_timer_unavailable and self.deadline_timer is None:
+                try:
+                    self.deadline_timer = WaitableTimer()
+                except (AttributeError, OSError):
+                    self.deadline_timer_unavailable = True
+            # Older Windows versions can keep using the browser's timer.
+            return self.deadline_timer is not None and self.deadline_timer.wait_for(seconds)
         disable_nagle_algorithm = True
         timeout = 15
 
@@ -307,6 +334,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                         # Recheck after clearing the signal so a completed
                         # frame cannot be lost between the poll and the wait.
                         session.video_notice.clear()
+                        session.image_notice.clear()
 
                     def read_state(display_seconds=None):
                         state = session.presented_state(revision, display_seconds=display_seconds)
@@ -319,10 +347,19 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                         return state
 
                     state = session.call(lambda: read_state(duration))
-                    if wait_for_frame and state['playing'] and state['mode'] == 'Video' and state['waiting']:
+                    if (wait_for_frame and state['playing'] and not state['waiting']
+                            and not state['awaiting_presentation'] and str(state['revision']) == revision
+                            and 0 < state['wait'] <= .040):
+                        # The acknowledgement arrived before the next deadline.
+                        # Keep this request open until that deadline, avoiding a
+                        # browser timer and another HTTP round trip per page.
+                        if self.wait_until_playback_deadline(state['wait']):
+                            state = session.call(read_state)
+                    if wait_for_frame and state['waiting']:
                         # Keep the GUI and command handlers independent of
                         # this bounded wait by releasing the session lock.
-                        if session.video_notice.wait(.040):
+                        notice = session.video_notice if state['mode'] == 'Video' else session.image_notice
+                        if notice.wait(.040):
                             state = session.call(read_state)
                     state['available_update'] = self.server.available_update
                     return self.reply(200, json.dumps(state).encode(), 'application/json')
@@ -398,7 +435,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                 declared_action = self.headers.get('X-Viewer-Action')
                 extended_actions = {
                     '/configuration': ('draft', 'save', 'export-file'),
-                    '/command': ('open', 'open-parallel-list', 'refresh', 'zoom-display', 'export-button', 'inject'),
+                    '/command': ('open', 'open-dropped', 'open-parallel-list', 'refresh', 'zoom-display', 'export-button', 'inject'),
                 }
                 streaming = size > size_limit and declared_action in extended_actions.get(self.path, ())
                 if not source_list and size > size_limit and not streaming:
@@ -423,7 +460,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                         (self.path == '/configuration' and action in ('draft', 'save', 'export-file')
                          and isinstance(data.get('output'), dict))
                         or (self.path == '/command'
-                            and ((action in ('open-parallel-list', 'refresh', 'zoom-display', 'export-button')
+                            and ((action in ('open-dropped', 'open-parallel-list', 'refresh', 'zoom-display', 'export-button')
                                   and isinstance(data.get('settings'), dict))
                                  or (action == 'inject' and isinstance(data.get('title'), str))))
                     )
@@ -475,13 +512,21 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                 if identifier is not None:
                     session.command_receipts.begin(identifier)
                     self._command_receipt = session.command_receipts, identifier
-                if action in ('open', 'open-parallel-list'):
+                if action in ('open', 'open-dropped', 'open-parallel-list'):
                     listing = data['path'] if action == 'open-parallel-list' else None
-                    pending = session.submit_load(data.get('paths'), data.get('settings', {}),
+                    settings, paths = data.get('settings', {}), data.get('paths')
+                    if action == 'open-dropped':
+                        paths = dropped_path_text(data['text'], uri_list=data.get('uri_list') is True)
+                        mode, video, sources = dropped_source(paths, settings['choice_input_mode'], settings['video_mode'])
+                        paths = [str(path) for path in sources]
+                        settings = {**settings, 'choice_input_mode': mode, 'video_mode': video}
+                    pending = session.submit_load(paths, settings,
                                                   parallel_list=listing, manual_text=data.get('manual_text'),
                                                   include_playback=data.get('input_feedback') is True)
                     try:
                         result = pending.result()
+                        if action == 'open-dropped':
+                            result = {**(result or {}), 'input_mode': mode}
                     except CancelledError:
                         raise RuntimeError('Source selection is no longer active') from None
                 elif action in ('refresh', 'zoom-display'):
@@ -491,7 +536,14 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                     except CancelledError:
                         raise RuntimeError('Refresh is no longer active') from None
                 else:
-                    result = session.call(lambda: session.handle(data))
+                    def command():
+                        previous = getattr(session, '_canvas_edit_completion', None)
+                        result = session.handle(data)
+                        pending = getattr(session, '_canvas_edit_completion', None)
+                        return result, pending if pending is not previous else None
+                    result, pending = session.call(command)
+                    if pending is not None:
+                        pending.result()  # Wait outside the session lock until the edit actually commits.
                 if result is not None:
                     return self.reply(200, json.dumps(result).encode(), 'application/json')
                 return self.reply(204)
@@ -517,7 +569,7 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
 
         def command_error(self, session, status, action, error):
             reports_status = self.path in ('/configuration', '/language', '/preferences') or action in (
-                'open', 'open-parallel-list', 'refresh', 'zoom-display', 'save-parallel-list', 'inject',
+                'open', 'open-dropped', 'open-parallel-list', 'refresh', 'zoom-display', 'save-parallel-list', 'inject',
                 'canvas-press', 'rotate', 'flip', 'move-box', 'create-box', 'delete-context-box', 'clear-context-boxes')
             in_status = reports_status and session is not None and session.call(lambda: session.has_status_error(error))
             return self.reply(status, str(error).encode(), 'text/plain; charset=utf-8', in_status=in_status)

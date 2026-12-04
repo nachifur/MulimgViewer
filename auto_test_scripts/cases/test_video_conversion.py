@@ -57,12 +57,13 @@ class ConversionTests(unittest.TestCase):
 
     def test_native_plane_path_does_not_silently_use_old_conversion(self):
         frame=self.frame(97)
-        with patch('video_decoder.Image.frombytes',wraps=Image.frombytes) as convert:
+        with patch.object(Image.Image, 'frombytes', autospec=True,
+                          side_effect=Image.Image.frombytes) as convert:
             image=self.decoder._buffered_image(frame)
         # The native path passes the decoder plane directly. The old fallback
         # copies it into Python bytes first, which would fail this assertion.
         convert.assert_called_once()
-        self.assertIsInstance(convert.call_args.args[2],av.video.plane.VideoPlane)
+        self.assertIsInstance(convert.call_args.args[1],av.video.plane.VideoPlane)
         self.assertEqual(image.mode,'RGB')
         self.assertEqual(image.tobytes(),frame.to_image().tobytes())
 

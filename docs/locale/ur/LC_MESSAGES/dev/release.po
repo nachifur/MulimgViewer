@@ -215,3 +215,6 @@ msgstr ""
 "PowerShell سے یہ کمانڈز چلائیں۔ `ISCC` کو کمپائلر کے اصل راستے سے بدلیں۔ یہ کمانڈ ZIP اور انسٹالر"
 " دونوں بناتی ہے؛ الگ ZIP بنانے کی ضرورت نہیں۔ انسٹالر کی خودکار جانچ کے لیے ایسا اکاؤنٹ درکار ہے "
 "جس میں MulimgViewer Preview نصب نہ ہو۔"
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "Windows پر انسٹالیشن کی خرابیوں کے لیے [عام خرابیاں اور ان کے حل](../resources/troubleshooting.md) دیکھیں۔"

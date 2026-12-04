@@ -141,8 +141,8 @@ msgstr "Instalações `auto_test_scripts/assets` Incluem pequenas imagens, víde
 msgid "第 4 步：打开报告并确认结果"
 msgstr "Passo 4. Abre o relatório e verifique o resultado"
 
-msgid "每次执行生成 `auto_test_scripts/reports/<UTC时间>/`。读取 `auto_test_scripts/reports/latest.json` 的 `directory` 字段，即可找到最近一次执行的目录。Windows PowerShell 可执行："
-msgstr "Cada corrida cria `auto_test_scripts/reports/<UTC timestamp>/`. Leia o `directory` campo em `auto_test_scripts/reports/latest.json` Para localizar a última fuga. Em Windows PowerShell, use:"
+msgid "每次执行生成 `~/.mulimgviewer/test-reports/<UTC时间>/`。读取 `~/.mulimgviewer/test-reports/latest.json` 的 `directory` 字段，即可找到最近一次执行的目录。Windows PowerShell 可执行："
+msgstr "Cada corrida cria `~/.mulimgviewer/test-reports/<UTC timestamp>/`. Leia o `directory` campo em `~/.mulimgviewer/test-reports/latest.json` Para localizar a última fuga. Em Windows PowerShell, use:"
 
 msgid "文件"
 msgstr "Arquivo"
@@ -216,8 +216,8 @@ msgstr "Conclui o código e as alterações de teste, depois execute a suíte co
 msgid "提交 PR 后，在 GitHub Actions 中打开 **Functional regression report** 工作流，确认 `windows-regression` 任务通过，并下载对应提交的报告产物。把该次 CI 执行或产物的链接附在 PR 中；如果提供本地报告，应将 HTML、JSON、JUnit 和模块日志打包附上。"
 msgstr "Abre o **Relatório de regressão funcional** fluxo de trabalho em Ações do GitHub após a submissão. Verifica isso. `windows-regression` O relatório relativo ao compromisso em causa foi aprovado e descarregado. Ligue a execução de dados ou artefato na comunicação social. Para relatórios locais, agrupar os resultados do HTML, JSON, JUnit e logs de módulos."
 
-msgid "自动生成的 `auto_test_scripts/reports` 已被 Git 忽略，不需要把每次日志提交到仓库。`baseline/verified.json` 是既有基线，不能替代本次 PR 的报告。代码再次修改后，需要重新运行测试并更新报告链接。"
-msgstr "Git ignora gerado `auto_test_scripts/reports`. Os registos de execução individuais não precisam ser comprometidos. A situação existente `baseline/verified.json` É uma linha de base histórica. Reinicie a suíte e atualize o link de relatório após edições posteriores."
+msgid "`baseline/verified.json` 是既有基线，不能替代本次 PR 的报告。代码再次修改后，需要重新运行测试并更新报告链接。"
+msgstr "`baseline/verified.json` É uma linha de base histórica. Reinicie a suíte e atualize o link de relatório após edições posteriores."
 
 msgid "维护者审查时，依次核对报告是否对应 PR 的最新提交、是否完成全量检查、失败和跳过是否得到解释，以及本次修改是否补充了相关案例。仓库管理员可在分支保护或仓库规则中，将 `windows-regression` 设为必需检查，从而阻止测试失败的 PR 合并。"
 msgstr "Os revisores devem verificar se o relatório corresponde ao último compromisso de relações públicas, abrange toda a série, explica quaisquer falhas ou saltos e inclui casos para a alteração. Os administradores de repositório podem fazer `windows-regression` Uma verificação necessária das regras de proteção dos ramos ou do repositório."

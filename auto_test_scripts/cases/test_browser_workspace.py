@@ -932,7 +932,10 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
         self.assertEqual(len(layout['panes']), 9)
         from mulimgviewer.src.config_values import FIT_WINDOW_MINIMUM
         self.assertEqual(layout['fit_window_minimum'], FIT_WINDOW_MINIMUM)
-        self.assertEqual(layout['viewport_steps'], {'normal': 5, 'accelerated': 25})
+        self.assertEqual(layout['viewport_steps'], {
+            'normal': 5, 'accelerated': 25,
+            'vertical_wheel': {'normal': 40, 'accelerated': 100},
+        })
         shortcuts = layout['menu_shortcuts']
         self.assertEqual(shortcuts['menu_open_manual'], {'modifiers': ('CTRL',), 'key': 'M'})
         self.assertEqual(shortcuts['index_table'], {'modifiers': (), 'key': 'F2'})
@@ -1530,7 +1533,7 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
         }))
         session.asynchronous = True
         revision = str(session.revision)
-        with patch('mulimgviewer.src.viewer_session.monotonic', return_value=10.0), \
+        with patch('mulimgviewer.src.viewer_session.presentation_clock', return_value=10.0), \
                 patch.object(session.image_pipeline.supply_pacer, 'supply_period', return_value=.1):
             session.handle(dict(action='play', interval='0.5'))
             self.assertFalse(session.tick(now=15))
@@ -1551,6 +1554,7 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
         state,_ = s.snapshot()
         self.assertEqual((state['manual_interval'],state['interval'],state['interval_text']),('0.001',.125,'0.125'))
         self.assertIn('Supply: 8.00 FPS',s.resource_tip())
+        self.assertIn('Requested: 1000.0 FPS',s.resource_tip())
         s.handle(dict(action='interval',interval='0.5'))
         self.assertEqual(s.play_interval(),.5)
         self.assertTrue(s.playing)

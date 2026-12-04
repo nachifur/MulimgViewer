@@ -98,6 +98,7 @@ Per source 设为 1,3。点中 B/02.png，按 Ctrl+S，再打开输出目录核�
 :caption: 安装与上手
 
 resources/install
+resources/troubleshooting
 resources/usage
 ```
 

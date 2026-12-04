@@ -83,18 +83,17 @@ function wakePlaybackStatus(){
 }
 async function update(){
  updatingStatus=true;
- let delay=0;
+ let delay=0,waitingForPage=false;
  const pageVersion=pageEditVersion;
  try{
  if(document.hidden)return;
  if(submittingSave){delay=32;return}
- const stateHeaders={...headers,'X-Presented':String(revision)};
- if(playing&&displayVideo)stateHeaders['X-Wait-Frame']='1';
+ const stateHeaders={...headers,'X-Presented':String(revision),'X-Wait-Frame':'1'};
  if(displaySeconds!==undefined)stateHeaders['X-Display-Seconds']=String(displaySeconds);
  const response=await fetch('/state',{headers:stateHeaders});
  if(!response.ok)throw Error(response.statusText);
  displaySeconds=undefined;
- const s=await response.json();playing=s.playing;pageCount=s.total;
+ const s=await response.json();playing=s.playing;pageCount=s.total;waitingForPage=s.waiting;
  if(startupControlsPending&&!s.startup_pending){
   startupControlsPending=false;
   if(s.startup_controls&&el('inputMode').selectedIndex===initial.choice_input_mode
@@ -175,14 +174,17 @@ async function update(){
   const [mode,tip]=s.status_fields[0];
   modeText=mode;
   modeDetail=tip.startsWith(mode+'\n')?tip.slice(mode.length+1):'';
-  showModeText(hoverPoint?statusPathText.get(el('mode'))??modeText:modeText);
+  showModeText(hoverPoint?modeStatusText:modeText);
   presentStatusPath(el('pageStatus'),...s.status_fields[1]);
   presentStatusPath(el('status'),...s.status_fields[2]);
  }
- delay=s.waiting||s.awaiting_presentation?(s.waiting&&stateHeaders['X-Wait-Frame']?1:16):Math.max(0,Math.min(100,s.wait*1000-(performance.now()-received)));
+ delay=s.waiting?1:s.awaiting_presentation?16:Math.max(0,Math.min(100,s.wait*1000-(performance.now()-received)));
  }catch(error){presentStatusPath(el('status'),error.message);delay=160}finally{
   updatingStatus=false;
-  statusTimer=setTimeout(update,statusRequested?0:document.hidden?900:playing?delay:160);
+  // A freshly committed canvas can acknowledge immediately. Repeated zero
+  // timers are clamped by browsers and cost part of every playback interval.
+  if(statusRequested&&!document.hidden)queueMicrotask(update);
+  else statusTimer=setTimeout(update,document.hidden?900:(playing||waitingForPage)?delay:160);
   statusRequested=false;
  }
 }

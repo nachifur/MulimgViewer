@@ -166,3 +166,11 @@ msgstr "**Drehen und Spiegeln ändern Dateien.** Im Bildmodus wird die ausgewäh
 
 msgid "在图像区按 **Shift+F10**，也能打开右键菜单。关闭 **Select individual box** 后，双击图像可清除放大框。指向图像时，状态栏第一栏显示坐标和颜色。把鼠标移到第一栏，可查看图像尺寸。"
 msgstr "**Shift+F10** öffnet das Kontextmenü im Bildbereich. Bei deaktiviertem **Select individual box** löscht ein Doppelklick die Lupenrahmen. Zeigen Sie auf das Bild, um Koordinaten und Farbe im ersten Statusfeld zu sehen. Zeigen Sie auf dieses Feld, um die Bildgröße zu sehen."
+
+#: ../../resources/interface.md:38
+msgid "Canvas acceleration（画布加速）"
+msgstr "Leinwandbeschleunigung"
+
+#: ../../resources/interface.md:38
+msgid "**Shift+S** 切换画布加速。开启时，菜单项打勾，底部状态栏显示 **Fast scroll（滚动加速）**。桌面端和网页端都可在 **Shortcuts / EXIF → Shortcuts** 中修改这个快捷键。"
+msgstr "**Shift+S** schaltet Leinwandbeschleunigung um. Ist die Funktion aktiv, erscheint ein Häkchen im Menü und die untere Statusleiste zeigt **Schnelles Scrollen**. Das Kürzel lässt sich in der Desktop- und Web-App unter **Tastenkürzel / EXIF → Tastenkürzel** ändern."

@@ -71,7 +71,8 @@ class ReportingTests(unittest.TestCase):
     def test_missing_dependencies_produce_a_failed_report_and_nonzero_exit(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);(root/'cases').mkdir();(root/'cases/test_probe.py').write_text('',encoding='utf-8')
-            with patch.object(run_tests,'HOME',root),patch.object(sys,'argv',['run_tests.py']),\
+            with patch.dict(os.environ, {'MULIMGVIEWER_TEST_REPORTS': str(root/'reports')}),\
+                 patch.object(run_tests,'HOME',root),patch.object(sys,'argv',['run_tests.py']),\
                  patch.object(run_tests,'preflight',side_effect=RuntimeError('missing codec')),\
                  patch.object(run_tests,'revision',return_value={'commit':'probe'}),patch('sys.stdout',io.StringIO()):
                 self.assertEqual(run_tests.main(),1)
@@ -79,6 +80,26 @@ class ReportingTests(unittest.TestCase):
             self.assertEqual(report['status'],'FAILED');self.assertIn('missing codec',report['modules'][0]['infrastructure_error'])
             xml=ET.parse(next((root/'reports').glob('*/junit.xml')))
             self.assertEqual(xml.getroot().get('errors'),'1')
+            self.assertTrue((root/'reports/latest.json').is_file())
+
+    def test_report_root_rejects_paths_in_the_checkout(self):
+        with patch.dict(os.environ, {'MULIMGVIEWER_TEST_REPORTS': str(HOME/'reports')}):
+            with self.assertRaisesRegex(ValueError, 'outside the repository'):
+                run_tests.report_root()
+
+    def test_benchmark_cli_rejects_another_worktree_as_output(self):
+        script = HOME / 'performance' / 'verify_playback_identity.py'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            worktree = root / 'worktree'
+            worktree.mkdir()
+            (worktree / '.git').write_text('gitdir: ../metadata', encoding='utf-8')
+            blocked = worktree / 'benchmark'
+            invalid = subprocess.run([sys.executable, str(script), '--generate', str(blocked), '--seconds', '1'],
+                                     capture_output=True, text=True)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertIn('outside the repository', invalid.stderr)
+            self.assertFalse(blocked.exists())
 
     def test_empty_selection_is_an_error_not_a_passing_run(self):
         with patch.object(sys,'argv',['run_tests.py','--module','does_not_exist']),patch('sys.stderr',io.StringIO()):

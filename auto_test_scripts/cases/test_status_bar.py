@@ -66,6 +66,23 @@ class StatusInfoTests(unittest.TestCase):
         self.assertEqual(selection_info(model, SimpleNamespace(video_mode=False))['position'],
                          'Image 2/2 | Folder 1/1')
 
+    def test_page_selection_in_large_directory_uses_only_the_displayed_offset(self):
+        class Names:
+            def __len__(self):
+                return 200000
+
+            def __getitem__(self, index):
+                return f'{index}.png'
+
+            def __iter__(self):
+                raise AssertionError('Opening a directory must not index every name twice')
+
+        model = self.image(2, ['faces'], Names(), ['faces/199999.png'])
+        model.xy_grids_id_list = [0]
+        model.action_count = 199999
+        self.assertEqual(selection_info(model, SimpleNamespace(video_mode=False))['position'],
+                         'Image 200000/200000 | Folder 1/1')
+
     def test_video_modes_skips_clamped_short_video_and_layout_order(self):
         model = SimpleNamespace(flist=['cache/a.jpeg', 'cache/b.jpeg'], xy_grids_id_list=[1, 0],
             _status_video_sources=((0, 7), (1, 2)), _status_video_paths=('a/one.mp4', 'b/two.mp4'),

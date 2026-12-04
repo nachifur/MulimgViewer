@@ -37,7 +37,7 @@ STAGED_VIEW_CONTROLS = {
 # Editor values that can change the canvas when Refresh applies them.
 DISPLAY_SETTINGS = frozenset({
     'cache_save_format', 'cache_quality_follow_save', 'cache_jpg_quality',
-    'cache_png_compression_follow_save', 'cache_png_compression',
+    'cache_png_compression_follow_save', 'cache_png_compression', 'video_defer_original_frames',
     'skip_frames', 'parallel_sequential', 'parallel_to_sequential',
     'choice_normalized_size', 'image_interp', 'auto_layout_check',
     'show_all_func_layout', 'func_layout_vertical', 'row_col', 'img_vertical',
@@ -105,6 +105,7 @@ EDIT_MENU_ACTIONS = {
     "pause_tasks": ("menu_pause_tasks", "Pause saving / playback"),
     "refresh": ("menu_refresh", "Refresh"),
     "hidden": ("menu_hidden", "Hidden"),
+    "accelerate_canvas": ("menu_accelerate_canvas", "Canvas acceleration"),
     "move_up": ("menu_up", "Up"),
     "move_down": ("menu_down", "Down"),
     "move_left": ("menu_left", "Left"),
@@ -123,6 +124,7 @@ STATIC_MENU_HOTKEYS = {
     'save_parallel_file_list_menu_item': 'CTRL+P',
     'index_table': 'F2',
     'menu_about': 'F1',
+    'menu_fullscreen': 'F11',
 }
 
 
@@ -158,7 +160,7 @@ def shortcut_editor_scope(modifiers, key):
 
 def normalize_hotkeys(hotkeys, defaults):
     candidate = dict(defaults)
-    reserved = {hotkey_parts(key) for key in (*STATIC_MENU_HOTKEYS.values(), 'SHIFT+S')}
+    reserved = {hotkey_parts(key) for key in STATIC_MENU_HOTKEYS.values()}
     if isinstance(hotkeys, dict):
         for action in defaults:
             value = hotkeys.get(action)
@@ -235,7 +237,7 @@ def read_config(path):
 
 
 FIT_WINDOW_MINIMUM = (1000, 600)
-SIDEBAR_AUTO_WIDTH = dict(minimum=260, maximum=300, window_share=.45, padding=8)
+SIDEBAR_AUTO_WIDTH = dict(minimum=290, maximum=300, window_share=.45, padding=8)
 SIDEBAR_KEYBOARD_STEP_DIP = 16
 SIDEBAR_RESIZE_MODIFIERS = ('ALT', 'SHIFT')
 SIDEBAR_RESIZE_KEYS = ('LEFT', 'RIGHT', 'HOME')

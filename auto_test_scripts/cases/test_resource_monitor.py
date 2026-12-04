@@ -48,6 +48,7 @@ class ResourceMonitorTests(unittest.TestCase):
         self.monitor.frame_presented(20, now=1.1)
         self.monitor.frame_presented(21, now=1.5)
         self.assertEqual(self.monitor.snapshot(now=1.5)['fps'], 2.)
+        self.assertEqual(self.monitor.snapshot(now=1.5)['frame_gap_p95'], .5)
         self.monitor.reset_playback()
         self.monitor.frame_presented(21, direction=-1, now=2)
         self.monitor.frame_presented(20, direction=-1, now=2.25)
@@ -68,6 +69,14 @@ class ResourceMonitorTests(unittest.TestCase):
         self.monitor.frame_presented(21, now=1.5)
         self.assertEqual(self.monitor.snapshot(now=2)['fps'], 1.)
         self.assertEqual(self.monitor.snapshot(now=12)['fps'], 0.)
+
+    def test_fps_counts_the_whole_completion_even_if_wait_crossed_the_window(self):
+        self.monitor.frame_presented(20, now=1)
+        self.monitor.frame_presented(21, now=21)
+        self.assertEqual(self.monitor.snapshot(now=21)['fps'], .1)
+        self.assertEqual(self.monitor.snapshot(now=21)['frame_gap_p95'], 20.)
+        self.monitor.reset_playback()
+        self.assertIsNone(self.monitor.snapshot(now=21)['fps'])
 
     def test_short_lived_child_cpu_is_counted_after_exit(self):
         before = CHILD_CPU.total([])

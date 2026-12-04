@@ -3,7 +3,7 @@
 function buildMenus(menuLayout) {
  const menuIcons={file_menu:'file',edit_menu:'edit',help_menu:'help',open_menu:'folder',menu_open_sequential:'file',menu_open_auto:'grid',menu_open_manual:'folder',menu_open_filelist:'list',menu_output:'folder',load_parallel_file_list_menu_item:'list',save_parallel_file_list_menu_item:'save',menu_next:'next',menu_last:'previous',menu_save:'save',menu_pause_tasks:'pause',menu_cancel_save:'close',menu_refresh:'refresh',menu_hidden:'panel',menu_up:'up',menu_down:'down',menu_right:'next',menu_left:'previous',menu_delete_box:'delete',index_table:'grid',menu_about:'info'};
  function addMenuIcon(control,name){
-  const iconName=menuIcons[name];if(!iconName)return;
+  const iconName=name==='menu_fullscreen'?'fullscreen':menuIcons[name];if(!iconName)return;
   const svg=el('open').querySelector('svg').cloneNode(true);
   svg.querySelector('use').setAttribute('href','#icon-'+iconName);control.prepend(svg);
  }
@@ -18,7 +18,13 @@ function buildMenus(menuLayout) {
    closeMenusExcept(null);
    if(event.detail===0)heading.focus();
    menuAction(node.name);
-  };return button;
+  };
+  if(node.name==='menu_fullscreen'){
+   button.setAttribute('aria-pressed',String(Boolean(document.fullscreenElement)));
+   button.disabled=!document.fullscreenEnabled;
+  }
+  if(node.name==='menu_accelerate_canvas')button.setAttribute('aria-pressed',String(acceleratedCanvas));
+  return button;
  };
  const languages=document.createElement('details'),heading=document.createElement('summary'),choices=document.createElement('div');
  languages.className='menu';languages.id='languageMenu';heading.textContent='Language';
@@ -43,6 +49,13 @@ function menuAction(id){
  if(id==='index_table'){openIndex();return}
  if(click[id]){el(click[id]).click();return}
  if(id==='menu_about'){showAbout();return}
+ if(id==='menu_fullscreen'){run(toggleFullscreen);return}
+ if(id==='menu_accelerate_canvas'){
+  acceleratedCanvas=!acceleratedCanvas;
+  el(id).setAttribute('aria-pressed',String(acceleratedCanvas));
+  showModeText(modeStatusText);
+  return;
+ }
  if(id==='menu_hidden'){
   const panel=el('settingsSidebar');
   const hiding=!panel.hidden;
@@ -55,15 +68,22 @@ function menuAction(id){
  if(directions[id]){
   const [dx,dy]=directions[id];
   if(el('select_img_box').checked)run(()=>command('nudge-box',{dx,dy,accelerated:acceleratedCanvas}));
-  else{
-   const step=viewportSteps?.[acceleratedCanvas?'accelerated':'normal'];
-   if(step)el('stage').scrollBy(dx*step,dy*step);
-  }
+  else scrollCanvas(dx,dy);
   return;
  }
  const action={menu_pause_tasks:'pause',menu_cancel_save:'cancel-save',menu_delete_box:'delete-box'}[id];
  if(action)run(()=>command(action,action==='delete-box'?{select_box:el('select_img_box').checked}:{}));
 }
+
+async function toggleFullscreen(){
+ cancelCanvasDrag();
+ if(document.fullscreenElement)await document.exitFullscreen();
+ else if(document.fullscreenEnabled)await document.documentElement.requestFullscreen();
+}
+document.addEventListener('fullscreenchange',()=>{
+ const button=el('menu_fullscreen');
+ if(button)button.setAttribute('aria-pressed',String(Boolean(document.fullscreenElement)));
+});
 
 function closeMenusExcept(branch){
  for(const menu of el('menus').querySelectorAll('details[open]')){
@@ -188,14 +208,16 @@ document.addEventListener('keydown',e=>{
   return;
  }
  const focused=shortcutFocus(document.activeElement);
- if(!isShortcutEditor(focused)&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.toUpperCase()==='S'&&!e.repeat){
-  acceleratedCanvas=!acceleratedCanvas;return;
- }
  const binding=Object.entries({...staticMenuShortcuts,...prefs.edit_menu}).find(([,item])=>
   item.key===key && item.modifiers.includes('CTRL')===primary
   && item.modifiers.includes('ALT')===e.altKey && item.modifiers.includes('SHIFT')===e.shiftKey);
+ if(key==='ESC'&&!primary&&!e.altKey&&!e.shiftKey&&document.fullscreenElement&&
+  (binding?.[0]!=='menu_pause_tasks'||!(playing||!exportCanPress))){
+  e.preventDefault();run(toggleFullscreen);return;
+ }
  if(binding){
   if(editorKeepsShortcut(binding[1],focused))return;
+  if(e.repeat&&['menu_fullscreen','menu_accelerate_canvas'].includes(binding[0])){e.preventDefault();return}
   e.preventDefault();menuAction(binding[0]);
  }else if(browserSaveOrRefresh){
   // An old Save or Refresh binding can otherwise trigger the browser's action.

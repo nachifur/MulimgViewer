@@ -116,3 +116,6 @@ msgstr ""
 "सेटिंग होम निर्देशिका के `.mulimgviewer/` में हैं। स्व-जाँच: Windows पर `MulimgViewer.exe --self-"
 "check`, Linux पर `./MulimgViewer --self-check`, macOS पर "
 "`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check`।"
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Windows की इंस्टॉलेशन त्रुटियों के लिए [आम त्रुटियाँ और समाधान](troubleshooting.md) देखें।"

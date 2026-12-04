@@ -302,6 +302,11 @@ class MulimgViewerGui ( wx.Frame ):
 
 		performance_settings_pane_sizer.Add( self.cache_format_result, 0, wx.EXPAND|wx.LEFT|wx.RIGHT, 3 )
 
+		self.video_defer_original_frames = wx.CheckBox( self.performance_settings_pane_content, wx.ID_ANY, u"Defer video frame writes", wx.DefaultPosition, wx.DefaultSize, 0 )
+		self.video_defer_original_frames.SetToolTip( u"The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes." )
+
+		performance_settings_pane_sizer.Add( self.video_defer_original_frames, 0, wx.EXPAND, 0 )
+
 		cache_quality_fields = wx.BoxSizer( wx.VERTICAL )
 
 		self.cache_quality_follow_save = wx.CheckBox( self.performance_settings_pane_content, wx.ID_ANY, u"Use saved JPG quality", wx.DefaultPosition, wx.DefaultSize, 0 )
@@ -1280,7 +1285,7 @@ class MulimgViewerGui ( wx.Frame ):
 		self.menu_open_manual = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Parallel manual"+ u"\t" + u"Ctrl+M", u"one dir mul dir", wx.ITEM_NORMAL )
 		self.open_menu.Append( self.menu_open_manual )
 
-		self.menu_open_filelist = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Image File List"+ u"\t" + u"Ctrl+F", u"one dir mul dir", wx.ITEM_NORMAL )
+		self.menu_open_filelist = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Image/Video File List"+ u"\t" + u"Ctrl+F", u"one dir mul dir", wx.ITEM_NORMAL )
 		self.open_menu.Append( self.menu_open_filelist )
 
 		self.file_menu.AppendSubMenu( self.open_menu, u"Open" )
@@ -1317,6 +1322,12 @@ class MulimgViewerGui ( wx.Frame ):
 
 		self.menu_hidden = wx.MenuItem( self.edit_menu, wx.ID_ANY, u"hidden"+ u"\t" + u"Ctrl+H", wx.EmptyString, wx.ITEM_NORMAL )
 		self.edit_menu.Append( self.menu_hidden )
+
+		self.menu_fullscreen = wx.MenuItem( self.edit_menu, wx.ID_ANY, u"Full screen"+ u"\t" + u"F11", wx.EmptyString, wx.ITEM_CHECK )
+		self.edit_menu.Append( self.menu_fullscreen )
+
+		self.menu_accelerate_canvas = wx.MenuItem( self.edit_menu, wx.ID_ANY, u"Canvas acceleration"+ u"\t" + u"Shift+S", wx.EmptyString, wx.ITEM_CHECK )
+		self.edit_menu.Append( self.menu_accelerate_canvas )
 
 		self.menu_up = wx.MenuItem( self.edit_menu, wx.ID_ANY, u"Up", wx.EmptyString, wx.ITEM_NORMAL )
 		self.edit_menu.Append( self.menu_up )
@@ -1402,6 +1413,8 @@ class MulimgViewerGui ( wx.Frame ):
 		self.Bind( wx.EVT_MENU, self.cancel_save_task, id = self.menu_cancel_save.GetId() )
 		self.Bind( wx.EVT_MENU, self.refresh, id = self.menu_refresh.GetId() )
 		self.Bind( wx.EVT_MENU, self.hidden, id = self.menu_hidden.GetId() )
+		self.Bind( wx.EVT_MENU, self.toggle_fullscreen, id = self.menu_fullscreen.GetId() )
+		self.Bind( wx.EVT_MENU, self.toggle_canvas_acceleration, id = self.menu_accelerate_canvas.GetId() )
 		self.Bind( wx.EVT_MENU, self.up_img, id = self.menu_up.GetId() )
 		self.Bind( wx.EVT_MENU, self.down_img, id = self.menu_down.GetId() )
 		self.Bind( wx.EVT_MENU, self.right_img, id = self.menu_right.GetId() )
@@ -1543,6 +1556,12 @@ class MulimgViewerGui ( wx.Frame ):
 
 
 	def hidden( self, event ):
+		event.Skip()
+
+	def toggle_fullscreen( self, event ):
+		event.Skip()
+
+	def toggle_canvas_acceleration( self, event ):
 		event.Skip()
 
 	def up_img( self, event ):

@@ -1,4 +1,11 @@
 {
+  "Canvas acceleration": "Canvas acceleration",
+  "Fast scroll": "Fast scroll",
+  "Defer video frame writes": "Write video frames later",
+  "The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes.": "The viewer fit use original video frames before e write dem to cache. Other programs fit see the files after dem don write. Cache format get separate setting. Refresh to apply changes.",
+  "Full screen": "Full screen",
+  "Use Open to select local files, or drop their full paths.": "Use Open choose files for your device, or drag and drop their full paths.",
+  "Drop only folders, only images, only videos, or one file list.": "Drop only folders, only pictures, only videos, or one file list.",
   "JPG (lossy)": "JPG (e dey lose detail)",
   "PNG (lossless)": "PNG (e no dey lose detail)",
   "Auto": "Automatic",

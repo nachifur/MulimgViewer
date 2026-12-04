@@ -173,7 +173,8 @@ def run_video_process(command, **kwargs):
     return result
 
 
-def power_tooltip(tr, workers, admitted, memory_budget, decode, stages, save, stats, playing, period):
+def power_tooltip(tr, workers, admitted, memory_budget, decode, stages, save, stats, playing, period,
+                  requested_interval, ready_fps):
     text=tr("Budget: {n} CPU slots").format(n=workers)
     if admitted!=workers:text+=tr(" (limit: {n})").format(n=admitted)
     if memory_budget is not None:text+=f" | RAM: {memory_budget/1024**3:.2f} GiB"
@@ -193,6 +194,11 @@ def power_tooltip(tr, workers, admitted, memory_budget, decode, stages, save, st
     if playing:
         text+=(" | "+tr("Supply: {fps:.2f} FPS").format(fps=1/period) if period is not None and period>0
                else " | "+tr("Supply: sampling..."))
+        if ready_fps is not None:
+            text += " | " + tr("Ready (10s): {fps:.1f} FPS").format(fps=ready_fps)
+        text += " | " + tr("Requested: {fps:.1f} FPS").format(fps=1/requested_interval)
+        if stats.get('frame_gap_p95') is not None:
+            text += " | " + tr("Page gap p95: {ms:.0f} ms").format(ms=1000*stats['frame_gap_p95'])
     return text
 
 
@@ -233,9 +239,10 @@ class ResourceMonitor:
             self.last_frame = None
             if hasattr(self, 'latest'):
                 self.latest['fps'] = None
+                self.latest['frame_gap_p95'] = None
 
     def frame_presented(self, batch, direction=1, now=None):
-        now = time.monotonic() if now is None else now
+        now = time.perf_counter() if now is None else now
         with self.lock:
             if self.last_frame is not None:
                 previous, timestamp = self.last_frame
@@ -244,7 +251,7 @@ class ResourceMonitor:
                 if batch == previous + (1 if direction >= 0 else -1) and now > timestamp:
                     self.frames.append((timestamp, now))
                 else:
-                    self.frames.clear()
+                    self.reset_playback()
             self.last_frame = batch, now
 
     def record(self, now, cpu_seconds, rss, epoch=None):
@@ -260,7 +267,7 @@ class ResourceMonitor:
                 self.samples.append((previous[0], now, cpu_seconds - previous[1], rss))
 
     def snapshot(self, now=None):
-        now = time.monotonic() if now is None else now
+        now = time.perf_counter() if now is None else now
         with self.lock:
             cutoff = now - self.window
             while self.samples and self.samples[0][1] <= cutoff:
@@ -274,11 +281,13 @@ class ResourceMonitor:
             rss = sum(rss * (end - max(start, cutoff)) for start, end, _, rss in samples)
             frame_start = self.frames[0][0] if self.frames else self.last_frame[1] if self.last_frame else None
             frame_time = now - max(frame_start, cutoff) if frame_start is not None else 0.
-            frame_count = sum((end - max(start, cutoff)) / (end - start) for start, end in self.frames)
+            frame_count = len(self.frames)
+            gaps = sorted(end - start for start, end in self.frames)
             return dict(cpu=min(100., cpu / elapsed / self.cpu_count * 100) if elapsed else None,
                         memory=rss / elapsed if elapsed else None,
                         memory_now=samples[-1][3] if samples else None,
                         fps=frame_count / frame_time if frame_time else None,
+                        frame_gap_p95=gaps[math.ceil(.95*len(gaps))-1] if gaps else None,
                         seconds=elapsed, available=self.process is not None)
 
     def read_snapshot(self):
@@ -300,7 +309,7 @@ class ResourceMonitor:
                             rss += child.memory_info().rss
                         except (psutil.NoSuchProcess, psutil.AccessDenied):
                             pass
-                    self.record(time.monotonic(), cpu, rss, epoch)
+                    self.record(time.perf_counter(), cpu, rss, epoch)
                 except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
                     pass
             with self.lock:

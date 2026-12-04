@@ -114,3 +114,6 @@ msgstr ""
 "Python、wxPython、FFmpeg、FFprobe を同梱しており、Python の別途インストールは不要です。起動ログと設定はホームディレクトリの `.mulimgviewer/` "
 "に保存します。自動確認は Windows で `MulimgViewer.exe --self-check`、Linux で `./MulimgViewer --self-"
 "check`、macOS で `./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` を実行します。"
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Windows のインストール時にエラーが出た場合は、[よくあるエラーと対処法](troubleshooting.md)を参照してください。"

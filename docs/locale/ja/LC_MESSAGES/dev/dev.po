@@ -141,8 +141,8 @@ msgstr "固定装置 `auto_test_scripts/assets` 小さい画像,ビデオ,相対
 msgid "第 4 步：打开报告并确认结果"
 msgstr "4 ステップ 報告書を開いて結果を確認する"
 
-msgid "每次执行生成 `auto_test_scripts/reports/<UTC时间>/`。读取 `auto_test_scripts/reports/latest.json` 的 `directory` 字段，即可找到最近一次执行的目录。Windows PowerShell 可执行："
-msgstr "走るたびに `auto_test_scripts/reports/<UTC timestamp>/`. 読み `directory` フィールド `auto_test_scripts/reports/latest.json` 追跡を目的とした Windows PowerShell で,使用する:"
+msgid "每次执行生成 `~/.mulimgviewer/test-reports/<UTC时间>/`。读取 `~/.mulimgviewer/test-reports/latest.json` 的 `directory` 字段，即可找到最近一次执行的目录。Windows PowerShell 可执行："
+msgstr "走るたびに `~/.mulimgviewer/test-reports/<UTC timestamp>/`. 読み `directory` フィールド `~/.mulimgviewer/test-reports/latest.json` 追跡を目的とした Windows PowerShell で,使用する:"
 
 msgid "文件"
 msgstr "ファイル"
@@ -216,8 +216,8 @@ msgstr "コードやテストの変更を完了して 完全な厳格なセッ�
 msgid "提交 PR 后，在 GitHub Actions 中打开 **Functional regression report** 工作流，确认 `windows-regression` 任务通过，并下载对应提交的报告产物。把该次 CI 执行或产物的链接附在 PR 中；如果提供本地报告，应将 HTML、JSON、JUnit 和模块日志打包附上。"
 msgstr "開け **機能回帰報告** 送信後 GitHub アクションのワークフロー チェック `windows-regression` 関連コミットメントに関する報告書を通過しダウンロードする. 情報を公開する情報や文物を PRにリンクします ローカルレポートでは,HTML,JSON,JUnit結果とモジュールログをまとめてください."
 
-msgid "自动生成的 `auto_test_scripts/reports` 已被 Git 忽略，不需要把每次日志提交到仓库。`baseline/verified.json` 是既有基线，不能替代本次 PR 的报告。代码再次修改后，需要重新运行测试并更新报告链接。"
-msgstr "Gitは生成されたことを無視する `auto_test_scripts/reports`. 単独の実行記録は,コミットする必要はありません. 既存の `baseline/verified.json` 基本は歴史上 セットを再開して,次回の編集後にレポートリンクを更新します."
+msgid "`baseline/verified.json` 是既有基线，不能替代本次 PR 的报告。代码再次修改后，需要重新运行测试并更新报告链接。"
+msgstr "`baseline/verified.json` 基本は歴史上 セットを再開して,次回の編集後にレポートリンクを更新します."
 
 msgid "维护者审查时，依次核对报告是否对应 PR 的最新提交、是否完成全量检查、失败和跳过是否得到解释，以及本次修改是否补充了相关案例。仓库管理员可在分支保护或仓库规则中，将 `windows-regression` 设为必需检查，从而阻止测试失败的 PR 合并。"
 msgstr "審査者は,報告書が最新のPRコミットメントに一致し,全套をカバーし,失敗やスキップを説明し,変更のケースを含んでいるかどうかを確認すべきである. データベース管理者は `windows-regression` 支店保護または保管規則の必要チェック."

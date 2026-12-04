@@ -210,3 +210,6 @@ msgstr ""
 "بعد تثبيت [Inno Setup](https://jrsoftware.org/isdl.php)، شغّل الأوامر دي في PowerShell من المجلد "
 "الرئيسي للمشروع. بدّل `ISCC` بمسار المترجم الفعلي. الأمر بيعمل ZIP والمثبّت مع بعض، ومش محتاج "
 "تعمل ZIP لوحده الأول. الفحص التلقائي للمثبّت محتاج حساب مش متثبت عليه MulimgViewer Preview."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "لو حصل خطأ في التثبيت على Windows، راجع [الأخطاء الشائعة وحلّها](../resources/troubleshooting.md)."

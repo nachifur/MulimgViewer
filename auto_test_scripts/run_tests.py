@@ -20,6 +20,15 @@ sys.path[:0] = [str(HOME), str(ROOT/'src')]
 from support.reporting import write_reports
 
 
+def report_root():
+    override = os.environ.get('MULIMGVIEWER_TEST_REPORTS')
+    directory = Path(override).expanduser() if override else Path.home() / '.mulimgviewer' / 'test-reports'
+    directory = directory.resolve()
+    if directory.is_relative_to(ROOT.resolve()):
+        raise ValueError('MULIMGVIEWER_TEST_REPORTS must point outside the repository')
+    return directory
+
+
 def revision():
     def git(*args):
         result = subprocess.run(['git', '-C', str(ROOT), *args], capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -102,7 +111,10 @@ def main():
         print('\n'.join(modules));return 0
     if not modules:parser.error('No test modules matched')
     timestamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
-    output=HOME/'reports'/timestamp
+    try:
+        output = report_root() / timestamp
+    except ValueError as error:
+        parser.error(str(error))
     output.mkdir(parents=True)
     started=time.monotonic()
     report=dict(status='RUNNING', started_utc=timestamp, seconds=0., python=sys.version,
@@ -167,7 +179,7 @@ def main():
                 'PASSED_WITH_SKIPS' if any(r['status'] in ('skipped','expected_failure') for m in present for r in m['cases']) else 'PASSED')
         report['features']=features
     write_reports(output,report)
-    (HOME/'reports/latest.json').write_text(json.dumps(dict(directory=timestamp,status=report['status']),indent=2),encoding='utf-8')
+    (output.parent / 'latest.json').write_text(json.dumps(dict(directory=timestamp,status=report['status']),indent=2),encoding='utf-8')
     print(report['status']+' — '+str(output/'report.html'))
     return 1 if failed else 0
 

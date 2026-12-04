@@ -69,9 +69,13 @@ def save_cache_image(image,path,extension,checkpoint=None,jpeg_quality=100,png_l
         # CachedCanvas already has this policy's encoding; keep the link fast path.
         image.save(path)
         return
+    # For ordinary preview pages Pillow's native JPEG file encoder releases
+    # the GIL across compression and writes. Keep mid-encode cancellation
+    # for larger canvases, whose compression can take appreciably longer.
+    short_jpeg = extension != 'png' and image.width * image.height <= 2 * 1024**2
     if checkpoint is not None:
         checkpoint()
-        if hasattr(path,'write'):
+        if hasattr(path,'write') and not short_jpeg:
             original=path
             class Writer:
                 def write(self,data):checkpoint();return original.write(data)
@@ -87,7 +91,12 @@ def save_cache_image(image,path,extension,checkpoint=None,jpeg_quality=100,png_l
     converted=None
     try:
         if image.mode not in ('RGB', 'RGBX'):
-            if image.mode in ('RGBA','LA') or 'transparency' in image.info:
+            if (image.mode == 'RGBA' and not isinstance(image, DiskCanvas)
+                    and not disk_backed(image.size) and image.getextrema()[3][0] == 255):
+                # For opaque video grids the white matte would reproduce the
+                # same pixels. Avoid allocating and blending RGBA stripes.
+                converted = image.convert('RGB')
+            elif image.mode in ('RGBA','LA') or 'transparency' in image.info:
                 mapped=isinstance(image,DiskCanvas) or disk_backed(image.size)
                 converted=new_canvas('RGBX' if mapped else 'RGB',image.size,None if mapped else 'white',mapped=mapped)
                 # Flatten bounded strips instead of duplicating a huge RGBA
@@ -110,6 +119,8 @@ def save_cache_image(image,path,extension,checkpoint=None,jpeg_quality=100,png_l
                             if rgba is not strip:rgba.close()
             else:converted=image.convert('RGB')
         (converted if converted is not None else image).save(path,format='JPEG',quality=jpeg_quality,subsampling=0)
+        if checkpoint is not None and short_jpeg:
+            checkpoint()
     finally:
         if converted is not None:converted.close()
 
@@ -234,8 +245,20 @@ def write_source_catalog(manager, root, split_media=False):
         target=root/(name+'.json') if split_media else root/name/'source.json'
         target.parent.mkdir(parents=True,exist_ok=True)
         value=source_record(manager,number,path)
+        serialized = json.dumps(value, ensure_ascii=False, indent=2)
+        if not video:
+            # Layout refreshes normally keep the source descriptions. Check the
+            # actual file so missing or externally modified catalogs still heal.
+            try:
+                if stat.S_ISREG(target.lstat().st_mode):
+                    with target.open(encoding='utf-8') as existing:
+                        if existing.read(len(serialized) + 1) == serialized:
+                            published.add(target.name)
+                            continue
+            except (OSError, UnicodeError):
+                pass
         temporary=target.with_name('__tmp_'+uuid.uuid4().hex)
-        temporary.write_text(json.dumps(value,ensure_ascii=False,indent=2),encoding='utf-8')
+        temporary.write_text(serialized, encoding='utf-8')
         os.replace(temporary,target)
         published.add(target.name)
     if split_media:

@@ -46,7 +46,13 @@ def mosaic_request_key(manager,index,inputs,points,batch):
     if len(params)>41:params[41]=manager_cache_format(manager)
     params[32]=False;params[37]=0;params[38]=False;params[39]='1,1';params[40]=False;params[33]='';params[36]=False;params[35]=1
     signature = []
+    deferred = getattr(manager, '_video_deferred_page', None)
     for path in inputs:
+        if deferred is not None:
+            version = deferred.signature(path)
+            if version is not None:
+                signature.append((str(path), version))
+                continue
         info = os.stat(path)
         signature.append((str(path), info.st_size, info.st_mtime_ns))
     key='mosaic:'+hashlib.sha256(repr((params,cache_quality(manager),cache_png_level(manager),tuple(manager.gap_color),int(getattr(manager,'img_alpha',255)),signature,points,batch,
@@ -163,7 +169,11 @@ class MosaicPlan:
             params[6] = list(self.reference_geometry.result())
         manager._video_lazy_frames=True
         pixel_cache=getattr(self.cache,'pixel_cache',None)
-        if pixel_cache is not None:manager._video_pixel_provider=pixel_cache.get
+        deferred = getattr(manager, '_video_deferred_page', None)
+        if deferred is not None:
+            manager._video_pixel_provider = deferred.pixel
+        elif pixel_cache is not None:
+            manager._video_pixel_provider = pixel_cache.get
         manager._custom_results={} if index is None else {0:inputs}
         manager.set_action_count(self.batch)
         params[32]=index is not None
@@ -359,6 +369,7 @@ class ImagePipeline:
         self._pump_queued = False
         self._legacy_cleaned = False
         self._published_files = {}
+        self._jumped = False
         self.processing = CustomPipeline(self.cache_root/'.work'/'processed',public_root=self.cache_root/'algorithms')
         self.processing.mosaic_stage=MosaicStage(self.processing)
 
@@ -397,10 +408,15 @@ class ImagePipeline:
             self.window = cache_window(batch, total, radius, multiplier, previous)
             self.settings = settings
             self.template, self.points, self.custom = template, points, custom
+            self._jumped = abs(batch - getattr(self, 'batch', batch)) > 1
             self.batch, self.direction = batch, direction
             self.failed.discard(batch)  # A fresh user request can retry a failed page.
             self.budget, self.memory = budget, memory
-            self.desired_workers = min(self.window[1] - self.window[0] + 1,
+            # The actual edge window may shrink by one at every keypress.
+            # Size the pool for its configured capacity, and submit only the
+            # valid pages below, so edge navigation never has to drain a pool.
+            self.window_capacity = max(1, min(int(total), 2 * max(1, int(radius)) * max(1, int(multiplier)) + 1))
+            self.desired_workers = min(self.window_capacity,
                 composition_workers(budget, memory, self.output_pixels, self.input_pixels))
             # Until a first batch gives a measured size, launch only one costly
             # composition. Otherwise a 10x10 native-resolution layout can OOM.
@@ -427,6 +443,7 @@ class ImagePipeline:
             if self.closed:
                 return
             completed = [(key, f) for key, f in self.running.items() if f.done()]
+            completed.sort(key=lambda item: item[0][1] != self.batch)
             notices = []
             for key, future in completed:
                 self.running.pop(key, None)
@@ -443,7 +460,6 @@ class ImagePipeline:
                 valid = (not self.closed and generation == self.generation and self.window is not None
                          and self.window[0] <= batch <= self.window[1])
                 # File operations below intentionally do not hold the state lock.
-                notices.append((batch, generation, None)) if valid else None
                 if valid:
                     self.output_pixels = max(self.output_pixels, pixels)
                     self.input_pixels = max(self.input_pixels, inputs)
@@ -472,6 +488,14 @@ class ImagePipeline:
                         and self.window is not None and self.window[0] <= batch <= self.window[1]):
                     self.cache[batch] = (str(path), state, duration)
                     self.supply_pacer.publish(generation, batch, time.perf_counter())
+                    if batch == self.batch:
+                        # Deliver the interactive page before pruning files or
+                        # launching neighbours that contend for the disk.
+                        self.lock.release()
+                        try:
+                            self.dispatch(self.notify, batch, generation, None)
+                        finally:
+                            self.lock.acquire()
             if self.window is not None:
                 lo, hi = self.window
                 self.failed = {batch for batch in self.failed if lo <= batch <= hi}
@@ -481,7 +505,7 @@ class ImagePipeline:
                 memory = self.memory
                 if available is not None:
                     memory = min(memory, int(available * .9)) if memory is not None else int(available * .9)
-                self.desired_workers = min(hi - lo + 1, composition_workers(
+                self.desired_workers = min(self.window_capacity, composition_workers(
                     self.budget, memory, self.output_pixels, self.input_pixels)) if self.output_pixels else 1
             keep = {entry[0] for entry in self.cache.values()}
             # Holding a state lock over directory scanning would block requests.
@@ -545,6 +569,10 @@ class ImagePipeline:
                          for distance in range(max(self.batch - lo, hi - self.batch) + 1)
                          for sign in ((self.direction, -self.direction) if distance else (1,))
                          if lo <= self.batch + sign * distance <= hi)
+                # A jump invalidates most existing prefetch work. Let the
+                # missing visible page use the render and disk bandwidth first.
+                if self._jumped and self.batch not in self.cache and self.batch not in self.failed:
+                    order = (self.batch,)
                 for batch in order:
                     if current_only(self.template) and batch!=self.batch:continue
                     if len(self.running) >= self.workers:
@@ -657,7 +685,11 @@ class ImagePipeline:
 
             def prepare():
                 with open_rendered_canvas(entry[0], entry[1].get('_rendered_canvas_size')) as source:
-                    return rgba_display(source)
+                    image, rgba = rgba_display(source)
+                    # RGB caches are known to have no transparency. The
+                    # desktop can use a plain native bitmap for these pages.
+                    image._opaque_display = source.mode == 'RGB' and 'transparency' not in source.info
+                    return image, rgba
 
             future = self.display.submit(prepare)
             self.display_future = future

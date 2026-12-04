@@ -72,10 +72,11 @@ class ConfigurationMixin:
 
     def _save_window_state(self):
         try:
-            if self.IsMaximized():
+            fullscreen, maximized = self.IsFullScreen(), self.IsMaximized()
+            if fullscreen or maximized:
                 x, y = self._normal_window_pos
                 w, h = self._normal_window_size
-                maximized = True
+                maximized = getattr(self, '_maximized_before_fullscreen', False) if fullscreen else True
             else:
                 pos = self.GetPosition()
                 size = self.GetSize()

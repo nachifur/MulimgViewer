@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'auto_test_scripts'))
-from run_tests import revision
+from run_tests import report_root, revision
 from support.reporting import write_reports
 
 
@@ -49,8 +49,8 @@ def merge(paths):
     if len(case_ids) != len(set(case_ids)):
         raise ValueError('Duplicate test cases in the combined report')
     timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ') + '-resumed'
-    output = ROOT / 'auto_test_scripts/reports' / timestamp
-    output.mkdir()
+    output = report_root() / timestamp
+    output.mkdir(parents=True)
     for name, origin in origins.items():
         for suffix in ('.json', '.log'):
             shutil.copy2(origin / (name + suffix), output / (name + suffix))

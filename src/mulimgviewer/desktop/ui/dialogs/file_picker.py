@@ -4,10 +4,35 @@ from pathlib import Path
 import wx
 
 from ....src.localization import tr
+from ....src.source_drop import dropped_source
 from ....src.video_source import VIDEO_EXTENSIONS
 
 
+class SourceDropTarget(wx.FileDropTarget):
+    def __init__(self, open_sources):
+        super().__init__()
+        self.open_sources = open_sources
+
+    def OnDropFiles(self, x, y, filenames):
+        return self.open_sources(filenames)
+
+
 class FilePickerMixin:
+    def _open_dropped_sources(self, paths):
+        if self._is_closing:
+            return False
+        mode = self.choice_input_mode.GetSelection()
+        video = self.video_mode.GetValue()
+        try:
+            mode, video, sources = dropped_source(paths, mode, video)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.session.report_input_failure(
+                tr('Unable to open input: {error}').format(error=tr(str(error))),
+                mode=mode, video=video, path=', '.join(paths))
+            self.update_status_bar_for_current_page()
+            return False
+        return self._open_input(sources, mode, video=video, asynchronous=True)
+
     def _select_video(self, mode, *, asynchronous=False):
         locations = self.session.picker_locations
         directory = locations.initial('open', mode, True)

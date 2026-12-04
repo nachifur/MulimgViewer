@@ -55,6 +55,8 @@ class StatusBarMixin:
                     if state['active']:
                         text = state['message']
                 text = output_status_text(str(text), tr) if field == 3 else tr(str(text))
+                if field == 0 and self.accelerated_canvas:
+                    text = f"{tr('Fast scroll')} | {text}"
                 if self.main_status_bar.GetStatusText(field) != str(text):
                     self.main_status_bar.SetStatusText(str(text), field)
                     changed = True

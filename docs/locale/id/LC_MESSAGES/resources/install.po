@@ -116,3 +116,6 @@ msgstr ""
 " startup dan konfigurasi berada di `.mulimgviewer/` dalam direktori pengguna. Uji mandiri: "
 "`MulimgViewer.exe --self-check` pada Windows, `./MulimgViewer --self-check` pada Linux atau "
 "`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check` pada macOS."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Untuk kesalahan instalasi Windows, lihat [Kesalahan umum dan solusinya](troubleshooting.md)."

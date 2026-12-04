@@ -219,3 +219,6 @@ msgstr ""
 "PowerShell dari direktori utama proyek. Ganti `ISCC` dengan jalur kompiler yang sebenarnya. "
 "Perintah ini membuat ZIP dan penginstal sekaligus; ZIP tidak perlu dibuat terpisah. Verifikasi "
 "otomatis memerlukan akun yang belum memasang MulimgViewer Preview."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "Untuk kesalahan instalasi Windows, lihat [Kesalahan umum dan solusinya](../resources/troubleshooting.md)."

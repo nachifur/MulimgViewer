@@ -209,3 +209,6 @@ msgstr ""
 "المجلد الرئيسي للمشروع. استبدل `ISCC` بالمسار الفعلي للمترجم. ينشئ الأمر ملف ZIP والمثبّت معًا؛ "
 "لا حاجة لإنشاء ZIP منفصل. يتطلب التحقق التلقائي من المثبّت حسابًا لم يُثبّت فيه MulimgViewer "
 "Preview."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "لأخطاء تثبيت Windows، راجع [الأخطاء الشائعة وحلولها](../resources/troubleshooting.md)."

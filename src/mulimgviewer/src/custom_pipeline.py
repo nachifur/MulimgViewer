@@ -4,6 +4,7 @@ Only metadata is queued. User pixels exist while a task holds a resource permit;
 completed results are disk-backed JPG/PNG paths. Waiters never hold a pixel/CPU permit.
 """
 from .image_encoding import cache_png_level, cache_quality
+import copy
 import hashlib
 import json
 import re
@@ -364,8 +365,9 @@ class CustomPipeline:
         """
         entries=[];results={}
         try:
-            inputs=self._input_signature(paths)
-            for index in processing_indices(manager._custom_algorithm_registry,manager.layout_params):
+            indices=processing_indices(manager._custom_algorithm_registry,manager.layout_params)
+            inputs=self._input_signature(paths) if indices else None
+            for index in indices:
                 key,spec,_=self._descriptor(manager,paths,index,'export','page',batch,inputs)
                 if spec['identity'] or not spec['cacheable'] or spec['ordered']:continue
                 with self.lock:
@@ -378,6 +380,10 @@ class CustomPipeline:
             # A preview mosaic is an export mosaic only when BOTH scales
             # match. Use the production render key, not its public filename.
             if list(manager.layout_params[4])==list(manager.layout_params[5]):
+                capture = getattr(manager, '_export_deferred_page', None)
+                if capture is not None:
+                    manager = copy.copy(manager)
+                    manager._video_deferred_page = capture(paths)
                 from .image_pipeline import mosaic_request_key
                 from .custom_func.contract import original_index,display_indices
                 original=original_index(manager._custom_algorithm_registry)

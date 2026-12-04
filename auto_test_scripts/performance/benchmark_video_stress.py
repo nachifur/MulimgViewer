@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from artifact_path import external_output
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'src'))
@@ -14,7 +15,7 @@ from mulimgviewer.src.video_source import resolve_video_tools
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--output',type=external_output,required=True)
     parser.add_argument('--reference',type=Path,required=True)
     parser.add_argument('--streams',type=int,default=100)
     parser.add_argument('--mode',type=int,choices=(1,2,3,4),default=1)

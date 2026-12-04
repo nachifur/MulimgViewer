@@ -1,4 +1,11 @@
 {
+  "Canvas acceleration": "Accélération du canevas",
+  "Fast scroll": "Défilement rapide",
+  "Defer video frame writes": "Différer l’écriture des images vidéo",
+  "The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes.": "Le visualiseur peut utiliser les images vidéo d’origine avant leur écriture dans le cache. Les autres programmes voient les fichiers une fois écrits. Le format du cache se règle séparément. Actualisez pour appliquer les modifications.",
+  "Full screen": "Plein écran",
+  "Use Open to select local files, or drop their full paths.": "Utilisez « Ouvrir » pour choisir des fichiers locaux ou déposez leurs chemins complets.",
+  "Drop only folders, only images, only videos, or one file list.": "Déposez uniquement des dossiers, uniquement des images, uniquement des vidéos ou une liste de fichiers.",
   "JPG (lossy)": "JPG (avec perte)",
   "PNG (lossless)": "PNG (sans perte)",
   "Auto": "Automatique",

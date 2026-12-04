@@ -35,14 +35,20 @@ for(const [id,tool] of Object.entries(tools))el(id).onclick=()=>{
 };
 
 let wheelZoom=Promise.resolve(), acceleratedCanvas=false;
-el('frame').addEventListener('wheel',event=>{
+function scrollCanvas(dx,dy,steps=viewportSteps){
+ const step=steps?.[acceleratedCanvas?'accelerated':'normal'];
+ if(step)stage.scrollBy(dx*step,dy*step);
+}
+el('stage').addEventListener('wheel',event=>{
  if(drag){event.preventDefault();return}
  const horizontal=Math.abs(event.deltaX)>Math.abs(event.deltaY);
  const delta=horizontal?event.deltaX:event.deltaY;
  if(!delta)return;
  event.preventDefault();
  if(!(event.ctrlKey||event.metaKey)){
-  menuAction(horizontal||event.shiftKey?(delta<0?'menu_left':'menu_right'):(delta<0?'menu_up':'menu_down'));
+  if(horizontal||event.shiftKey)scrollCanvas(Math.sign(delta),0);
+  else if(el('select_img_box').checked)menuAction(delta<0?'menu_up':'menu_down');
+  else scrollCanvas(0,Math.sign(delta),viewportSteps?.vertical_wheel);
   return;
  }
  if(surface.dataset.tool!=='magnifier')return;
@@ -98,6 +104,7 @@ surface.onpointerdown=e=>{
  });
 };
 let gridOrigins=[],hoverPoint=null,hoverJob=0,hoverRetryTimer=0,hoverPixelPending=false,lastPixelSample=null,modeText='',modeDetail='';
+let modeStatusText='';
 surface.addEventListener('pointermove',e=>{
  if(publishingCanvas||(!tileScene&&(!img.complete||!img.naturalWidth)))return;
  const next=point(e);
@@ -127,6 +134,8 @@ function scheduleHoverSample(){
  });
 }
 function showModeText(text){
+ modeStatusText=text;
+ if(acceleratedCanvas)text=uiText('Fast scroll')+' | '+text;
  const node=el('mode'),tip=modeDetail?text+'\n'+modeDetail:text;
  presentStatusPath(node,text,tip);
 }
@@ -186,6 +195,8 @@ surface.onpointercancel=event=>{
 surface.onlostpointercapture=event=>{
  if(drag?.pointerId===event.pointerId&&!surface.hasPointerCapture(event.pointerId))cancelCanvasDrag();
 };
+window.addEventListener('blur',cancelCanvasDrag);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelCanvasDrag()});
 surface.onpointerup=e=>{
  if(drag?.pointerId!==e.pointerId)return;
  const points=drag.point.concat(point(e)),colour=values().colourPicker_draw,press=drag.press;
@@ -344,6 +355,7 @@ let lastFitTicket=null,fitWindowMinimum;
 function fitViewer(state){
  const body=document.body;
  if(!state.fit){body.classList.remove('fit-window');lastFitTicket=null;return}
+ if(document.fullscreenElement)return;
  if(!fitWindowMinimum || !state.fit_ticket || state.fit_ticket===lastFitTicket || !el('empty').hidden || revision!==state.revision)return;
  const image=surface.getBoundingClientRect();
  if(!image.width||!image.height)return;

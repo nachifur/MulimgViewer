@@ -1,4 +1,11 @@
 {
+  "Canvas acceleration": "कैनवास त्वरण",
+  "Fast scroll": "तेज़ स्क्रॉल",
+  "Defer video frame writes": "वीडियो फ़्रेम बाद में लिखें",
+  "The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes.": "व्यूअर मूल वीडियो फ़्रेम को कैश में लिखने से पहले उपयोग कर सकता है। अन्य प्रोग्राम फ़ाइलें लिखे जाने के बाद देख सकते हैं। कैश का फ़ॉर्मेट अलग से चुना जाता है। बदलाव लागू करने के लिए रिफ़्रेश करें।",
+  "Full screen": "पूर्ण स्क्रीन",
+  "Use Open to select local files, or drop their full paths.": "स्थानीय फ़ाइलें चुनने के लिए खोलें का उपयोग करें या उनके पूरे पथ खींचकर छोड़ें।",
+  "Drop only folders, only images, only videos, or one file list.": "केवल फ़ोल्डर, केवल चित्र, केवल वीडियो या एक फ़ाइल सूची छोड़ें।",
   "JPG (lossy)": "JPG (हानिपूर्ण)",
   "PNG (lossless)": "PNG (हानिरहित)",
   "Auto": "स्वचालित",

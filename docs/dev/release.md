@@ -56,7 +56,7 @@ python tools/package_desktop.py --installer
 
 提交前，在目标系统检查安装、两端启动、多视频播放、保存、退出和卸载；不要用源码环境的通过结果代替安装包验收。未签名的 Windows/macOS 包可能出现系统提示；正式分发前应确认签名条件。
 
-安装时遇到 DLL 写入失败或“拒绝访问”，参见[Windows 安装故障处理](../resources/install.md#windows-安装时提示拒绝访问)。安全软件拦截尚未确认时，不应把关闭杀毒软件作为安装前提，也不要删除必需运行库来绕过错误。
+遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。
 
 ## 创建 GitHub 预发布
 

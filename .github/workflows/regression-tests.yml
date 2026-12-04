@@ -34,12 +34,16 @@ jobs:
           python -m pip install -r auto_test_scripts/requirements.txt
           choco install ffmpeg -y --no-progress
       - name: Run all functional regressions
-        run: python auto_test_scripts/run_tests.py --strict-skips
+        shell: pwsh
+        run: |
+          $env:MULIMGVIEWER_TEST_REPORTS = Join-Path $env:RUNNER_TEMP 'mulimgviewer-test-reports'
+          "MULIMGVIEWER_TEST_REPORTS=$env:MULIMGVIEWER_TEST_REPORTS" >> $env:GITHUB_ENV
+          python auto_test_scripts/run_tests.py --strict-skips
       - name: Add test summary to this run
         if: always()
         shell: pwsh
         run: |
-          $reportRoot = 'auto_test_scripts/reports'
+          $reportRoot = $env:MULIMGVIEWER_TEST_REPORTS
           $latestPath = Join-Path $reportRoot 'latest.json'
           if (Test-Path $latestPath) {
             $latest = Get-Content $latestPath -Raw | ConvertFrom-Json
@@ -54,10 +58,10 @@ jobs:
         with:
           name: regression-report-windows-${{ github.sha }}
           path: |
-            auto_test_scripts/reports/**/*.html
-            auto_test_scripts/reports/**/*.json
-            auto_test_scripts/reports/**/*.xml
-            auto_test_scripts/reports/**/*.md
-            auto_test_scripts/reports/**/*.log
+            ${{ env.MULIMGVIEWER_TEST_REPORTS }}/**/*.html
+            ${{ env.MULIMGVIEWER_TEST_REPORTS }}/**/*.json
+            ${{ env.MULIMGVIEWER_TEST_REPORTS }}/**/*.xml
+            ${{ env.MULIMGVIEWER_TEST_REPORTS }}/**/*.md
+            ${{ env.MULIMGVIEWER_TEST_REPORTS }}/**/*.log
           if-no-files-found: warn
           retention-days: 14

@@ -287,7 +287,11 @@ class BrowserSession(ViewerSession):
                     fit_window_minimum=FIT_WINDOW_MINIMUM,
                     status_width_policy=STATUS_WIDTH_POLICY,
                     viewport_steps={'normal': ViewerSession.canvas_viewport_step(),
-                                    'accelerated': ViewerSession.canvas_viewport_step(True)},
+                                    'accelerated': ViewerSession.canvas_viewport_step(True),
+                                    'vertical_wheel': {
+                                        'normal': ViewerSession.canvas_vertical_wheel_step(),
+                                        'accelerated': ViewerSession.canvas_vertical_wheel_step(True),
+                                    }},
                     about=dict(details=about_details(__version__), links=form['links']))
 
     def fields(self):

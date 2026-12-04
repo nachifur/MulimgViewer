@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from artifact_path import external_output
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -539,7 +540,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--folder', type=Path)
     parser.add_argument('--manifest')
-    parser.add_argument('--output', required=True)
+    parser.add_argument('--output', type=external_output, required=True)
     parser.add_argument('--policy', choices=['current', 'previous-policy'], default='current')
     parser.add_argument('--mode', type=int, choices=[1, 2, 3, 4], default=3)
     parser.add_argument('--timeout', type=float, default=120)
@@ -547,7 +548,7 @@ def main():
     parser.add_argument('--dump-stacks-after',type=float,default=0)
     parser.add_argument('--comparison-module', help='Benchmark-only previous converter and cleanup methods')
     parser.add_argument('--baseline-hotpath', help='Benchmark-only archived pre-change pixel-cache module')
-    parser.add_argument('--profile-ready-file')
+    parser.add_argument('--profile-ready-file', type=external_output)
     parser.add_argument('--probe', action='store_true')
     parser.add_argument('--profile-mosaic',action='store_true',help='Benchmark-only per-worker cProfile diagnostics')
     parser.add_argument('--unpaced',action='store_true',help='Diagnostic only: consume ready frames immediately at the manual floor')

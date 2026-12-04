@@ -219,3 +219,6 @@ msgstr ""
 "at the project root. Replace `ISCC` with your installed compiler path. This command creates both "
 "the ZIP and installer; no separate ZIP build is needed. Automatic installer verification requires"
 " an account without MulimgViewer Preview installed."
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "For Windows setup errors, see [Common errors and fixes](../resources/troubleshooting.md)."

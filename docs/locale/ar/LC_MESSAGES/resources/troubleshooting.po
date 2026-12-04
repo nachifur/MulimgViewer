@@ -1,0 +1,57 @@
+# Arabic translations for MulimgViewer.
+# Copyright (C) 2026 Jiawei Liu
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-04 16:43+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ar\n"
+"Language-Team: ar <LL@li.org>\n"
+"Plural-Forms: nplurals=6; plural=(n == 0 ? 0 : n == 1 ? 1 : n == 2 ? 2 : n % 100 >= 3"
+" && n % 100 <= 10 ? 3 : n % 100 >= 11 && n % 100 <= 99 ? 4 : 5);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "常见报错与解决办法"
+msgstr "الأخطاء الشائعة وحلولها"
+
+msgid "Windows 安装失败：MoveFile failed; code 5"
+msgstr "فشل تثبيت Windows — MoveFile failed; code 5"
+
+msgid "Windows 安装器重命名 DLL 时可能提示“拒绝访问”。"
+msgstr "قد يرفض مثبّت Windows الوصول عند إعادة تسمية ملف DLL."
+
+msgid "如果 360 等安全软件拦截安装，请按以下步骤处理。"
+msgstr "اتبع الخطوات التالية إذا حظر برنامج أمان مثل 360 التثبيت."
+
+msgid "取消本次安装，关闭正在运行的 MulimgViewer。"
+msgstr "ألغِ التثبيت وأغلق MulimgViewer إذا كان قيد التشغيل."
+
+msgid ""
+"确认安装包来自项目的 [GitHub "
+"Releases](https://github.com/nachifur/MulimgViewer/releases)，优先在安全软件中允许本次安装。"
+msgstr ""
+"تحقق من أن المثبّت من [GitHub "
+"Releases](https://github.com/nachifur/MulimgViewer/releases) ثم اسمح بتشغيله في "
+"برنامج الأمان."
+
+msgid "如果仍被拦截，临时关闭杀毒软件的相关文件防护（例如 360 的实时防护），再运行 `-Setup.exe` 完成安装。"
+msgstr ""
+"إذا استمر الحظر، أوقف مؤقتًا حماية الملفات المعنية، مثل الحماية الفورية في 360، وأعد "
+"تشغيل `-Setup.exe`."
+
+msgid "安装结束后，立即重新开启防护。"
+msgstr "أعد تفعيل الحماية فور انتهاء التثبيت."
+
+msgid "如果仍提示“拒绝访问”，请恢复防护后尝试默认安装目录。单位管控的电脑请联系管理员。请勿跳过 DLL，否则程序可能无法启动。"
+msgstr ""
+"إذا استمر رفض الوصول، فأعد تفعيل الحماية وجرّب المجلد الافتراضي. اتصل بمسؤول الجهاز "
+"المُدار. قد يمنع تخطي DLL تشغيل التطبيق."
+

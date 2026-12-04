@@ -185,7 +185,7 @@ def _simple_edits(stream,trak):
         raise ValueError('Repeated or trimmed MP4 edit sequence')
 
 
-def mp4_keyframes(path,opener,time_base,target):
+def mp4_keyframes(path,opener,time_base,target,*,complete=False):
     """Return (indexed ordinal, sparse anchors), or None for packet fallback."""
     try:
         with open(path,'rb') as stream:
@@ -213,12 +213,15 @@ def mp4_keyframes(path,opener,time_base,target):
                     b'avc1',b'avc3',b'hvc1',b'hev1',b'mp4v'):return None
             timing=_entries(stream,tables[b'stts'],2).astype(np.int64)
             count=int(timing[:,0].sum())
-            if not 0<count<=MAX_SAMPLES or np.any(timing<=0):return None
+            if count<=0 or np.any(timing<=0):return None
             size_data=_read(stream,tables[b'stsz'],12)
             if struct.unpack_from('>I',size_data,8)[0]!=count:return None
-            durations=np.repeat(timing[:,1],timing[:,0])
-            pts=np.cumsum(durations)-durations
+            keys=_entries(stream,tables[b'stss'])[:,0].astype(np.int64)-1
+            if not len(keys) or keys[0]!=0 or keys[-1]>=count or np.any(np.diff(keys)<=0):return None
             if b'ctts' in tables:
+                if count>MAX_SAMPLES:return None
+                durations=np.repeat(timing[:,1],timing[:,0])
+                pts=np.cumsum(durations)-durations
                 data=_read(stream,tables[b'ctts'])
                 if data[0] not in (0,1):return None
                 composition=_entries(stream,tables[b'ctts'],2,version=data[0])
@@ -227,14 +230,25 @@ def mp4_keyframes(path,opener,time_base,target):
                 offsets=composition[:,1].astype(np.int64)
                 if data[0]:offsets=np.where(offsets>=2**31,offsets-2**32,offsets)
                 pts+=np.repeat(offsets,repeats)
-            ordered=np.sort(pts)
-            if np.any(np.diff(ordered)<=0) or pts[0]!=ordered[0]:return None
-            keys=_entries(stream,tables[b'stss'])[:,0].astype(np.int64)-1
-            if not len(keys) or keys[0]!=0 or keys[-1]>=count or np.any(np.diff(keys)<=0):return None
-            chunks=_entries(stream,tables[b'stco']) if b'stco' in tables else _entries(
-                stream,tables[b'co64'],dtype='>u8')
-            if not len(chunks):return None
-            first_position=int(chunks[0,0])
+                ordered=np.sort(pts)
+                if np.any(np.diff(ordered)<=0) or pts[0]!=ordered[0]:return None
+                indices=np.searchsorted(ordered,pts[keys])
+                key_pts=pts[keys]
+            else:
+                # With no composition offsets, presentation is decode order.
+                # Locate only sync samples in the run-length timing table.
+                # This also handles long clips without allocating per frame.
+                if count * int(timing[:,1].max()) > np.iinfo(np.int64).max:return None
+                indices = keys
+                ends = np.cumsum(timing[:,0])
+                times = np.cumsum(timing[:,0] * timing[:,1])
+                runs = np.searchsorted(ends, keys, side='right')
+                key_pts = times[runs] - (ends[runs] - keys) * timing[runs,1]
+            chunk_table, width = (tables[b'stco'], 4) if b'stco' in tables else (tables[b'co64'], 8)
+            header = _read(stream, chunk_table, 8 + width)
+            chunks = struct.unpack_from('>I', header, 4)[0]
+            if header[0] or not chunks or chunk_table[1]-chunk_table[0] != 8 + chunks*width:return None
+            first_position = int.from_bytes(header[8:], 'big')
         # Edit lists may offset timestamps. Check the actual first sample,
         # including its file position and discard flag, before applying one
         # constant shift. Complex trim/repeat edits use the established scan.
@@ -245,13 +259,13 @@ def mp4_keyframes(path,opener,time_base,target):
                 if not packet.size:continue
                 if (packet.pts is None or packet.pos!=first_position or not packet.is_keyframe
                         or getattr(packet,'is_discard',False) or packet.pts!=video.start_time):return None
-                shift=int(packet.pts)-int(pts[0])
+                shift=int(packet.pts)-int(key_pts[0])
                 break
             else:return None
-        indices=np.searchsorted(ordered,pts[keys])
-        selected=np.flatnonzero(indices<=target)[-4096:]
-        anchors=sorted((int(indices[i]),int(pts[keys[i]])+shift) for i in selected)
-        return min(target,count-1),anchors
+        through = count-1 if complete and len(indices)<=4096 else min(target,count-1)
+        selected=np.flatnonzero(indices<=through)[-4096:]
+        anchors=sorted((int(indices[i]),int(key_pts[i])+shift) for i in selected)
+        return through,anchors
     except (OSError,ValueError,KeyError,IndexError,struct.error,OverflowError):
         return None
 
@@ -368,14 +382,14 @@ class PacketKeyframeIndex:
             self._probe_through = -1
         if target <= self._probe_through:
             return [(i,p) for i,p in self.anchors.items() if i<=target]
-        tables=mp4_keyframes(self.path,self.opener,self.probe_time_base,target)
+        tables=mp4_keyframes(self.path,self.opener,self.probe_time_base,target,complete=True)
         if cancelled():raise CancelledError()
         if tables is not None:
             self._probe_through,anchors=tables
             self.anchors=OrderedDict(anchors)
             self.count=self._probe_through+1
             if self._store is not None:self._store.save(self._probe_through,anchors)
-            return anchors
+            return [(i,p) for i,p in anchors if i<=target]
         known = [(i,p) for i,p in self.anchors.items() if i<=target]
         start = max(known) if known else None
         self.count = start[0] if start else 0
@@ -632,8 +646,10 @@ class DecoderSession:
             plane = rgb.planes[0]
             if plane.line_size < rgb.width * 3 or plane.buffer_size < plane.line_size * rgb.height:
                 raise ValueError('Unsupported video buffer stride')
-            image = Image.frombytes('RGB', (rgb.width, rgb.height), plane,
-                                    'raw', 'RGB', plane.line_size, 1)
+            # The raw decoder overwrites every pixel. Image.frombytes first
+            # fills the entire destination black, an extra pass over each frame.
+            image = Image.new('RGB', (rgb.width, rgb.height), None)
+            image.frombytes(plane, 'raw', 'RGB', plane.line_size, 1)
         except (AttributeError, TypeError, ValueError, NotImplementedError):
             # Keep the established conversion for older buffer APIs/formats.
             # Do not catch MemoryError and allocate another full-size image.
@@ -720,15 +736,20 @@ class DecoderBank:
                 rate, frames = stream.average_rate, stream.frames
                 duration = (stream.duration or 0) * (stream.time_base or 0)
                 width, height = stream.codec_context.width, stream.codec_context.height
-                if not rate or min(frames, duration, width, height) <= 0:
+                if not rate or min(duration, width, height) <= 0:
                     return None
-                # Fall back for guessed, incomplete or inconsistent metadata.
-                if abs(frames / rate - duration) > max(.1, 2 / rate):
+                # RealMedia headers carry duration and rate, generally no
+                # frame count. ffprobe returns the same fields; preserve the
+                # missing count so it cannot enable ordinal-by-timestamp seeks.
+                if not frames:
+                    if container.format.name != 'rm' or rate != stream.base_rate:
+                        return None
+                elif abs(frames / rate - duration) > max(.1, 2 / rate):
                     return None
                 return {'streams': [{
                     'codec_type': 'video', 'width': width, 'height': height,
                     'avg_frame_rate': str(rate), 'r_frame_rate': str(stream.base_rate or '0/1'),
-                    'nb_frames': frames, 'duration': float(duration),
+                    'nb_frames': frames, 'duration': float(duration), 'tags': stream.metadata,
                     'start_time': float((stream.start_time or 0) * stream.time_base),
                 }]}
         except (av.FFmpegError, OSError, ValueError, AttributeError):

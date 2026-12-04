@@ -427,7 +427,7 @@ class IndexColumn:
 def view_columns(view, video):
     C = IndexColumn
     if view == 2:
-        columns = [C(0,'Visual ID',75), C(1,'Page',65), C(2,'Video' if video else 'Folder',100),
+        columns = [C(0,'Visual ID',94), C(1,'Page',65), C(2,'Video' if video else 'Folder',100),
                    C(3,'Frame / time' if video else 'Image',170),
                    C(4,'Original video' if video else 'Image path',330), C(5,'Position',115)]
         columns.append(C(6,'Frame path' if video else 'Image / cache path',340))

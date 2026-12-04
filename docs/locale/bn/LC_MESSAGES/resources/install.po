@@ -116,3 +116,6 @@ msgstr ""
 "ফোল্ডারের `.mulimgviewer/`-এ থাকে। স্ব-পরীক্ষা: Windows-এ `MulimgViewer.exe --self-check`, "
 "Linux-এ `./MulimgViewer --self-check`, macOS-এ `./MulimgViewer.app/Contents/MacOS/MulimgViewer "
 "--self-check`।"
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Windows-এ ইনস্টলেশনের ত্রুটির জন্য [সাধারণ ত্রুটি ও সমাধান](troubleshooting.md) দেখুন।"

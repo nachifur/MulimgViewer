@@ -1,4 +1,11 @@
 {
+  "Canvas acceleration": "تسريع اللوحة",
+  "Fast scroll": "تمرير سريع",
+  "Defer video frame writes": "تأجيل كتابة إطارات الفيديو",
+  "The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes.": "يمكن للعارض استخدام إطارات الفيديو الأصلية قبل كتابتها في ذاكرة التخزين المؤقت. تظهر هذه الملفات للبرامج الأخرى بعد كتابتها. يُضبط تنسيق التخزين المؤقت بشكل منفصل. طبّق التغييرات بالتحديث.",
+  "Full screen": "ملء الشاشة",
+  "Use Open to select local files, or drop their full paths.": "استخدم «فتح» لاختيار الملفات المحلية، أو اسحب مساراتها الكاملة.",
+  "Drop only folders, only images, only videos, or one file list.": "أسقط مجلدات فقط، أو صورًا فقط، أو مقاطع فيديو فقط، أو قائمة ملفات واحدة.",
   "JPG (lossy)": "JPG (مع فقدان)",
   "PNG (lossless)": "PNG (دون فقدان)",
   "Auto": "تلقائي",

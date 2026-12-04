@@ -141,8 +141,8 @@ msgstr "ইনস্টলেশনের জন্য `auto_test_scripts/assets
 msgid "第 4 步：打开报告并确认结果"
 msgstr "চতুর্থ ধাপ। রিপোর্ট খুলুন এবং ফলাফলটি পরীক্ষা করুন"
 
-msgid "每次执行生成 `auto_test_scripts/reports/<UTC时间>/`。读取 `auto_test_scripts/reports/latest.json` 的 `directory` 字段，即可找到最近一次执行的目录。Windows PowerShell 可执行："
-msgstr "প্রতিটি রান সৃষ্টি করে `auto_test_scripts/reports/<UTC timestamp>/`. পড়ুন `directory` ক্ষেত্র `auto_test_scripts/reports/latest.json` সর্বশেষ রান খুঁজে বের করতে। উইন্ডোজ পাওয়ারশেল ব্যবহার করুনঃ"
+msgid "每次执行生成 `~/.mulimgviewer/test-reports/<UTC时间>/`。读取 `~/.mulimgviewer/test-reports/latest.json` 的 `directory` 字段，即可找到最近一次执行的目录。Windows PowerShell 可执行："
+msgstr "প্রতিটি রান সৃষ্টি করে `~/.mulimgviewer/test-reports/<UTC timestamp>/`. পড়ুন `directory` ক্ষেত্র `~/.mulimgviewer/test-reports/latest.json` সর্বশেষ রান খুঁজে বের করতে। উইন্ডোজ পাওয়ারশেল ব্যবহার করুনঃ"
 
 msgid "文件"
 msgstr "ফাইল"
@@ -216,8 +216,8 @@ msgstr "কোড শেষ করুন এবং পরীক্ষা পর�
 msgid "提交 PR 后，在 GitHub Actions 中打开 **Functional regression report** 工作流，确认 `windows-regression` 任务通过，并下载对应提交的报告产物。把该次 CI 执行或产物的链接附在 PR 中；如果提供本地报告，应将 HTML、JSON、JUnit 和模块日志打包附上。"
 msgstr "খুলুন **কার্যকরী রিগ্রেশন প্রতিবেদন** জমা দেওয়ার পরে GitHub Actions-এ ওয়ার্কফ্লো। এটা পরীক্ষা করে দেখুন `windows-regression` সংশ্লিষ্ট কমিটির প্রতিবেদনটি পাস এবং ডাউনলোড করা হয়েছে। PR-এ আইসি চালান বা আর্টিফ্যাক্ট লিঙ্ক করুন। স্থানীয় প্রতিবেদনের জন্য, এইচটিএমএল, জেএসএন, জিনাইট ফলাফল এবং মডিউল লগগুলিকে একত্রিত করুন।"
 
-msgid "自动生成的 `auto_test_scripts/reports` 已被 Git 忽略，不需要把每次日志提交到仓库。`baseline/verified.json` 是既有基线，不能替代本次 PR 的报告。代码再次修改后，需要重新运行测试并更新报告链接。"
-msgstr "Git ignores generated `auto_test_scripts/reports`. পৃথক রান লগগুলির জন্য কোনও প্রতিশ্রুতির প্রয়োজন নেই। বিদ্যমান `baseline/verified.json` এটি একটি ঐতিহাসিক ভিত্তি। পরবর্তী সম্পাদনা করার পর স্যুইটটি পুনরায় চালু করুন এবং রিপোর্ট লিঙ্ক আপডেট করুন।"
+msgid "`baseline/verified.json` 是既有基线，不能替代本次 PR 的报告。代码再次修改后，需要重新运行测试并更新报告链接。"
+msgstr "`baseline/verified.json` এটি একটি ঐতিহাসিক ভিত্তি। পরবর্তী সম্পাদনা করার পর স্যুইটটি পুনরায় চালু করুন এবং রিপোর্ট লিঙ্ক আপডেট করুন।"
 
 msgid "维护者审查时，依次核对报告是否对应 PR 的最新提交、是否完成全量检查、失败和跳过是否得到解释，以及本次修改是否补充了相关案例。仓库管理员可在分支保护或仓库规则中，将 `windows-regression` 设为必需检查，从而阻止测试失败的 PR 合并。"
 msgstr "পর্যালোচকদের পরীক্ষা করা উচিত যে প্রতিবেদনে সর্বশেষ PR কমিটমেন্টের সাথে মিল রয়েছে, পুরো প্যাকেজটি অন্তর্ভুক্ত রয়েছে, কোনও ব্যর্থতা বা skip ব্যাখ্যা করে এবং পরিবর্তনের ক্ষেত্রে অন্তর্ভুক্ত। রিপোজিটরি প্রশাসক তৈরি করতে পারেন `windows-regression` শাখা সুরক্ষা বা রিপোজিটরি নিয়মের প্রয়োজনীয় চেক।"

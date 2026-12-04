@@ -12,7 +12,7 @@ class TiledImageCanvas(wx.Panel):
     tile_size=DISPLAY_TILE_SIZE
     cache_limit=8*1024**2
 
-    def __init__(self,parent,viewport,image,scale=1.0):
+    def __init__(self,parent,viewport,image,scale=1.0, *, viewport_backed=None):
         super().__init__(parent)
         self.viewport=viewport
         self.tiles=OrderedDict()
@@ -20,7 +20,9 @@ class TiledImageCanvas(wx.Panel):
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         self.Bind(wx.EVT_PAINT,self._paint)
         self.display_scale=scale
-        self.viewport_backed=round(max(image.size)*scale)>32767
+        self.viewport_backed=(round(max(image.size)*scale)>32767
+                              if viewport_backed is None else viewport_backed)
+        self._synced_origin = None
         self.SetImage(image)
         if self.viewport_backed:
             viewport.Bind(wx.EVT_SCROLLWIN,self._viewport_changed)
@@ -41,12 +43,15 @@ class TiledImageCanvas(wx.Panel):
         event.Skip()
 
     def _viewport_painted(self,event):
-        # Programmatic Scroll() (keyboard/panning) does not emit EVT_SCROLLWIN.
-        if self.GetPosition()!=(0,0):wx.CallAfter(self._sync_viewport)
+        # The scroll position may change without wx moving this child or
+        # sending EVT_SCROLLWIN (for example when analog wheel input pans).
+        if self.image_origin() != self._synced_origin or self.GetPosition() != (0,0):
+            wx.CallAfter(self._sync_viewport)
         event.Skip()
 
     def _sync_viewport(self):
         if not self or not self.viewport:return
+        self._synced_origin = self.image_origin()
         self.SetPosition((0,0))
         self.SetSize(self.viewport.GetClientSize())
         self.Refresh(False)
@@ -149,10 +154,24 @@ class CanvasControlsMixin:
             if self.session.move_canvas_box(dx, dy, accelerated=accelerated):
                 self.show_img(submitted=True)
         else:
-            speed = self.session.canvas_move_step(accelerated)
-            viewport = self.scrolledWindow_img
-            x, y = viewport.GetViewStart()
-            viewport.Scroll(max(0, x + dx * speed), max(0, y + dy * speed))
+            self._scroll_canvas(dx, dy)
+
+    def _scroll_canvas(self, dx, dy):
+        speed = self.session.canvas_move_step(self.accelerated_canvas)
+        x, y = self.scrolledWindow_img.GetViewStart()
+        self._scroll_canvas_to(max(0, x + dx * speed), max(0, y + dy * speed))
+
+    def _scroll_canvas_to(self, x, y):
+        viewport = self.scrolledWindow_img
+        previous = viewport.GetViewStart()
+        viewport.Scroll(x, y)
+        if viewport.GetViewStart() == previous:
+            return
+        canvas = getattr(self, 'img_last', None)
+        if isinstance(canvas, TiledImageCanvas) and canvas.viewport_backed:
+            canvas._sync_viewport()
+        elif canvas:
+            canvas.Refresh(False)
 
     def up_img(self, event):
         self._move_view(0, -1)
@@ -303,10 +322,27 @@ class CanvasControlsMixin:
                 self.refresh(event, zoom_direction=1 if toward_start else -1)
             return
         if horizontal or event.ShiftDown():
-            move = self.left_img if toward_start else self.right_img
-        else:
+            self._scroll_canvas(-1 if toward_start else 1, 0)
+        elif self.select_img_box.Value:
             move = self.up_img if toward_start else self.down_img
-        move(event)
+            move(event)
+        else:
+            viewport = self.scrolledWindow_img
+            x, y = viewport.GetViewStart()
+            pixels = self.session.canvas_vertical_wheel_step(self.accelerated_canvas)
+            step = max(1, pixels // max(1, viewport.GetScrollPixelsPerUnit()[1]))
+            dy = -step if toward_start else step
+            self._scroll_canvas_to(x, max(0, y + dy))
+
+    def _frame_canvas_wheel(self, event):
+        # A native horizontal wheel message may reach the frame itself.
+        point = self.ClientToScreen(event.GetPosition())
+        viewport = self.scrolledWindow_img
+        if (event.GetWheelAxis() == wx.MOUSE_WHEEL_HORIZONTAL
+                and viewport.GetClientRect().Contains(viewport.ScreenToClient(point))):
+            self.img_wheel(event)
+        else:
+            event.Skip()
 
     def _toggle_canvas_tool(self, control, cursor):
         self._cancel_canvas_drag()

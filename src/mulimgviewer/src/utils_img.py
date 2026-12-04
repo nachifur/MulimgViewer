@@ -967,7 +967,8 @@ class ImgManager(ImgData):
             if cached_paths is not None:path=Path(cached_paths[i])
             name_list.append(path.name)
             provider=getattr(self,'_video_pixel_provider',None)
-            header=provider(('header',str(path))) if provider and cached_paths is not None else None
+            use_header = cached_paths is not None or getattr(self, '_video_deferred_page', None) is not None
+            header=provider(('header',str(path))) if provider and use_header else None
             if (header is not None or path.is_file()) and path.suffix.lower() in self.format_group:
                 if path.suffix.lower() in [".tiff", ".tif"]:
                     img = imageio.imread(path)

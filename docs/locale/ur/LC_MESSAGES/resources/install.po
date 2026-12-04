@@ -116,3 +116,6 @@ msgstr ""
 "لاگ اور ترتیبات ہوم فولڈر کے `.mulimgviewer/` میں ہیں۔ خود جانچ: Windows پر `MulimgViewer.exe "
 "--self-check`، Linux پر `./MulimgViewer --self-check`، macOS پر "
 "`./MulimgViewer.app/Contents/MacOS/MulimgViewer --self-check`۔"
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
+msgstr "Windows پر انسٹالیشن کی خرابیوں کے لیے [عام خرابیاں اور ان کے حل](troubleshooting.md) دیکھیں۔"

@@ -8,6 +8,21 @@ from playback_policy import PlaybackPacer, ProductionJob, completion_estimates, 
 
 
 class PacerTests(unittest.TestCase):
+    def test_wall_clock_supply_counts_completions_and_exposes_idle_time(self):
+        pacer = PlaybackPacer()
+        pacer.request('view', [1, 2, 3], (0, 3), 0, 1, 10.)
+        pacer.publish('view', 1, 11.)
+        self.assertIsNone(pacer.observed_fps(11.))
+        pacer.publish('view', 2, 12.)
+        pacer.publish('view', 2, 12.1)  # Repeated publication is ignored.
+        pacer.publish('view', 3, 13.)
+        self.assertEqual(pacer.observed_fps(13.), 1.)
+        self.assertEqual(pacer.observed_fps(15.), .5)
+        self.assertEqual(pacer.observed_fps(21.), .2)
+        self.assertEqual(pacer.observed_fps(23.), 0.)
+        pacer.request('seek', [17], (17, 18), 17, 1, 24.)
+        self.assertIsNone(pacer.observed_fps(24.))
+
     def test_refill_lead_starts_production_earlier_but_keeps_large_batches(self):
         self.assertEqual(refill_guard(2, 1, .001, 2.), 2)
         self.assertEqual(refill_guard(2, 2, .001, 2.), 2)

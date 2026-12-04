@@ -144,6 +144,12 @@
                 "children": []
               },
               {
+                "kind": "checkbox",
+                "name": "video_defer_original_frames",
+                "label": "Defer video frame writes",
+                "children": []
+              },
+              {
                 "kind": "group",
                 "name": "cache_quality_fields",
                 "label": "",
@@ -1191,7 +1197,7 @@
             {
               "kind": "group",
               "name": "menu_open_filelist",
-              "label": "Image File List",
+              "label": "Image/Video File List",
               "children": [],
               "shortcut": "Ctrl+F"
             }
@@ -1272,6 +1278,20 @@
           "label": "hidden",
           "children": [],
           "shortcut": "Ctrl+H"
+        },
+        {
+          "kind": "group",
+          "name": "menu_fullscreen",
+          "label": "Full screen",
+          "children": [],
+          "shortcut": "F11"
+        },
+        {
+          "kind": "group",
+          "name": "menu_accelerate_canvas",
+          "label": "Canvas acceleration",
+          "children": [],
+          "shortcut": "Shift+S"
         },
         {
           "kind": "group",
@@ -1429,6 +1449,13 @@
         "Auto"
       ],
       "hint": "Choose the cache encoding. Auto estimates space on the cache drive."
+    },
+    {
+      "name": "video_defer_original_frames",
+      "group": "Performance & Cache",
+      "label": "Defer video frame writes",
+      "choices": [],
+      "hint": "The viewer can use original video frames before writing them to cache. Other programs see those files after they are written. Cache format is set separately. Refresh applies changes."
     },
     {
       "name": "cache_quality_follow_save",

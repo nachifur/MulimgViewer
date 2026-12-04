@@ -195,3 +195,6 @@ msgstr ""
 "[Inno Setup](https://jrsoftware.org/isdl.php) をインストール後、プロジェクトのルートで PowerShell から実行します。`ISCC` "
 "を実際のコンパイラーのパスに置き換えてください。このコマンドは ZIP とインストーラーの両方を生成するため、ZIP "
 "を先に個別に作成する必要はありません。インストーラーの自動検証には、MulimgViewer Preview が未インストールのアカウントが必要です。"
+
+msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](../resources/troubleshooting.md)。"
+msgstr "Windows のインストール時にエラーが出た場合は、[よくあるエラーと対処法](../resources/troubleshooting.md)を参照してください。"

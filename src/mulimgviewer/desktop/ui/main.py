@@ -20,9 +20,10 @@ from ...src.canvas import tiled_display
 from ...src.cache_layout import clear_cache_on_startup
 
 
-from .dialogs.file_picker import FilePickerMixin
+from .dialogs.file_picker import FilePickerMixin, SourceDropTarget
 from .dialogs.source_selection import ManualSourcesMixin
 from .playback_controls import NavigationMixin, PerformanceTooltip, VideoPlaybackMixin
+from .playback_timer import playback_timer
 from .status_bar import StatusBarMixin
 from .configuration import ConfigurationMixin, WX_KEY_EDITORS, control_value
 from .dialogs.dialogs import confirm_viewer_action
@@ -30,6 +31,8 @@ from .settings_panel import SettingsPanelMixin, SettingsSection
 
 
 def _canvas_bitmap(image, prepared_rgba):
+    if wx.Platform == '__WXMSW__' and getattr(image, '_opaque_display', False):
+        return wx.Bitmap.FromBuffer(*image.size, image.tobytes('raw', 'RGB'))
     pixels = prepared_rgba if prepared_rgba is not None else image.tobytes()
     return wx.Bitmap.FromBufferRGBA(*image.size, pixels)
 
@@ -77,6 +80,12 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
                                           self.playback_interval_changed)
         step = self.session.canvas_viewport_step()
         self.scrolledWindow_img.SetScrollRate(step, step)
+        if wx.Platform == '__WXMSW__':
+            from .windows_scroll import bind_horizontal_scroll
+            bind_horizontal_scroll(self.scrolledWindow_img, self._scroll_canvas_to)
+        self.scrolledWindow_img.Bind(wx.EVT_MOUSEWHEEL, self.img_wheel)
+        self.img_panel.Bind(wx.EVT_MOUSEWHEEL, self.img_wheel)
+        self.Bind(wx.EVT_MOUSEWHEEL, self._frame_canvas_wheel)
         self._initialize_configuration_paths(session_profile)
         pos = self.GetPosition()
         size = self.GetSize()
@@ -88,6 +97,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
 
         self._initialize_hotkeys()
         self.Bind(wx.EVT_CHAR_HOOK, self._handle_viewer_key)
+        self.Bind(wx.EVT_ACTIVATE, self._on_viewer_activation)
         self.Bind(wx.EVT_CLOSE, self.close)
 
         # parameter
@@ -114,8 +124,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         self.rotation.SetToolTip("Rotate")
         self.flip.SetToolTip("Flip")
         self._initialize_sidebar_layout()
-        self.play_timer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.on_play_timer, self.play_timer)
+        self.play_timer = playback_timer(self, self.on_play_timer)
         self.Bind(wx.EVT_ICONIZE, self.on_playback_visibility_changed)
 
         # Draw color to box
@@ -134,6 +143,8 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         self._apply_display_scale()
         self.Bind(wx.EVT_CONTEXT_MENU, self.on_right_click)
         self._bind_control_events()
+        self.SetDropTarget(SourceDropTarget(self._open_dropped_sources))
+        self.scrolledWindow_img.SetDropTarget(SourceDropTarget(self._open_dropped_sources))
         if not self.session.has_source:self.update_status_bar_for_current_page()
         self._bind_settings_wheel_guard()
 
@@ -376,12 +387,17 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
     def frame_resize(self, event):
         if getattr(self, '_power_tip_visible', False):
             self._hide_power_tooltip()
-        if not self.IsMaximized() and not self.IsIconized():
+        if not self.IsMaximized() and not self.IsIconized() and not self.IsFullScreen():
             pos = self.GetPosition()
             size = self.GetSize()
             self._normal_window_pos = (pos[0], pos[1])
             self._normal_window_size = (size[0], size[1])
         self.auto_layout(frame_resize=True)
+
+    def _on_viewer_activation(self, event):
+        if not event.GetActive() and self.start_flag:
+            self._cancel_canvas_drag()
+        event.Skip()
 
     def _open_input(self, paths, mode, *, video, asynchronous=False, completed=None, parallel_list=None):
         paths = [str(path) for path in paths]
@@ -806,7 +822,14 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         except Exception:
             pass
 
-        viewport_backed=tiled and max(logical_size)>32767
+        viewport_size = self.scrolledWindow_img.GetClientSize()
+        viewport_backed = tiled and (tiled_display(pil_img.size) or max(logical_size) > 32767
+                                    or logical_size.width > viewport_size.width
+                                    or logical_size.height > viewport_size.height)
+        previous = getattr(self, 'img_last', None)
+        if getattr(previous, 'viewport_backed', False) != viewport_backed:
+            # Fixed tile canvases render the scrolled origin themselves.
+            self.scrolledWindow_img.EnableScrolling(not viewport_backed, not viewport_backed)
         if viewport_backed:
             sizer=self.scrolledWindow_img.GetSizer()
             if sizer is not None:
@@ -816,7 +839,6 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             self.scrolledWindow_img.SetSizer(self._image_native_sizer)
         self._set_placeholder_visible(False)
 
-        previous=getattr(self,'img_last',None)
         if (previous and isinstance(previous,TiledImageCanvas)==tiled
                 and getattr(previous,'viewport_backed',False)==viewport_backed
                 and getattr(previous,'display_scale',1)==scale):
@@ -826,7 +848,9 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             if previous:
                 if hasattr(self,'img_panel_sizer'):self.img_panel_sizer.Detach(previous)
                 previous.Destroy()
-            self.img_last = (TiledImageCanvas(self.scrolledWindow_img if viewport_backed else self.img_panel,self.scrolledWindow_img,pil_img,scale)
+            self.img_last = (TiledImageCanvas(self.scrolledWindow_img if viewport_backed else self.img_panel,
+                                             self.scrolledWindow_img,pil_img,scale,
+                                             viewport_backed=viewport_backed)
                              if tiled else wx.StaticBitmap(self.img_panel,bitmap=bmp))
             size_changed = True  # 新控件必须走一次完整 layout
         self._ensure_img_bindings()
@@ -892,7 +916,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         if not hasattr(self,'width_setting') or getattr(self,'_auto_layout_busy',False):return
         self._auto_layout_busy=True
         try:
-            if not frame_resize and (fit_image is not None or self.auto_layout_check.Value):
+            if not frame_resize and not self.IsFullScreen() and (fit_image is not None or self.auto_layout_check.Value):
                 image=fit_image if fit_image is not None else self.img_size
                 if min(image)>0 and not self.IsIconized() and wx.Display.GetCount():
                     display=wx.Display.GetFromWindow(self)
@@ -920,7 +944,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             canvas=getattr(self,'img_last',None)
             if isinstance(canvas,TiledImageCanvas) and canvas.viewport_backed:
                 # Its native window is only a viewport, not the virtual canvas.
-                self.scrolledWindow_img.SetVirtualSize(canvas.image.size)
+                self.scrolledWindow_img.SetVirtualSize(self._last_display_logical_size)
             else:self.scrolledWindow_img.FitInside()
             self.scrolledWindow_set.FitInside()
             self.Layout()
@@ -1177,7 +1201,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         self.img_last.Bind(wx.EVT_LEAVE_WINDOW, self._clear_canvas_hover)
         self.img_last.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._cancel_canvas_drag)
         bind_mouse(wx.EVT_LEFT_UP, self.img_left_release)
-        bind_mouse(wx.EVT_MOUSEWHEEL, self.img_wheel)
+        self.img_last.Bind(wx.EVT_MOUSEWHEEL, self.img_wheel)
         self.img_last.SetCursor(getattr(self, '_canvas_cursor', wx.NullCursor))
         self._img_bindings_target = self.img_last
 

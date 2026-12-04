@@ -1,0 +1,55 @@
+# arz translations for MulimgViewer.
+# Copyright (C) 2026 Jiawei Liu
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-04 16:43+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: arz\n"
+"Language-Team: arz <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "常见报错与解决办法"
+msgstr "الأخطاء الشائعة وحلّها"
+
+msgid "Windows 安装失败：MoveFile failed; code 5"
+msgstr "التثبيت على Windows فشل — MoveFile failed; code 5"
+
+msgid "Windows 安装器重命名 DLL 时可能提示“拒绝访问”。"
+msgstr "مثبّت Windows ممكن يطلع «تم رفض الوصول» وهو بيغير اسم DLL."
+
+msgid "如果 360 等安全软件拦截安装，请按以下步骤处理。"
+msgstr "لو برنامج حماية زي 360 منع التثبيت، اتبع الخطوات دي."
+
+msgid "取消本次安装，关闭正在运行的 MulimgViewer。"
+msgstr "الغي التثبيت واقفل MulimgViewer لو شغّال."
+
+msgid ""
+"确认安装包来自项目的 [GitHub "
+"Releases](https://github.com/nachifur/MulimgViewer/releases)，优先在安全软件中允许本次安装。"
+msgstr ""
+"اتأكد إن المثبّت من [GitHub "
+"Releases](https://github.com/nachifur/MulimgViewer/releases) واسمح بتشغيله في برنامج "
+"الحماية."
+
+msgid "如果仍被拦截，临时关闭杀毒软件的相关文件防护（例如 360 的实时防护），再运行 `-Setup.exe` 完成安装。"
+msgstr ""
+"لو لسه بيتمنع، وقّف حماية الملفات مؤقتًا، زي الحماية الفورية في 360، وشغّل "
+"`-Setup.exe` تاني."
+
+msgid "安装结束后，立即重新开启防护。"
+msgstr "شغّل الحماية أول ما التثبيت يخلص."
+
+msgid "如果仍提示“拒绝访问”，请恢复防护后尝试默认安装目录。单位管控的电脑请联系管理员。请勿跳过 DLL，否则程序可能无法启动。"
+msgstr ""
+"لو الوصول لسه مرفوض، شغّل الحماية وجرّب المجلد الافتراضي. لو الجهاز مُدار، كلّم "
+"المسؤول. تخطي DLL ممكن يمنع التطبيق من التشغيل."
+

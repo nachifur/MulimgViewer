@@ -147,13 +147,14 @@ debug.txt
 Video_frames/
 cache_frames/
 
-# Generated per-run playback benchmark outputs (keep summaries and inputs)
-/auto_test_scripts/history/**/mode_*/
-/auto_test_scripts/history/**/current_*/
-/auto_test_scripts/history/**/previous_*/
-
-# Generated video stress-test fixtures
-/auto_test_scripts/history/**/inputs/
+# Local benchmark history (already tracked records remain available)
+/auto_test_scripts/history/*
+/auto_test_scripts/performance/*.json
+/auto_test_scripts/performance/*.csv
+/auto_test_scripts/performance/*.html
+/auto_test_scripts/performance/*.log
+/auto_test_scripts/performance/*.patch
+/auto_test_scripts/performance/*.png
 
 # Local state restored on startup, independent of the Save/Load snapshot
 /src/mulimgviewer/configs/session_config.json

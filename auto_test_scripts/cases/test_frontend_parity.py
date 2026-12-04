@@ -1,11 +1,12 @@
 ﻿"""Exercise the same workflows in the wx desktop and real Chromium frontends."""
 from contextlib import contextmanager
+import os
 import json
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 
 from PIL import Image
@@ -86,6 +87,194 @@ class FrontendParityTests(unittest.TestCase):
         browser.evaluate('openIndex()')
         eventually(lambda: browser.evaluate('indexDialog.open && indexRows?.total>0'), 'Index did not open')
 
+    @unittest.skipUnless(os.name == 'nt', 'Uses native Windows horizontal wheel messages')
+    def test_horizontal_and_vertical_wheel_pan_with_matching_desktop_and_web_steps(self):
+        import ctypes
+        from ctypes import wintypes
+
+        frame = self.native()
+        frame.SetSize((1000, 640))
+        frame.Layout()
+        frame.display_bitmap(False, Image.new('RGBA', (2200, 1800), (0, 0, 0, 255)))
+        frame.select_img_box.SetValue(True)
+        viewport = frame.scrolledWindow_img
+        point = viewport.ClientToScreen((12, 12))
+        position = (point.x & 0xffff) | ((point.y & 0xffff) << 16)
+        send = ctypes.windll.user32.SendMessageW
+        send.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        send.restype = ctypes.c_ssize_t
+        original = tuple(viewport.GetViewStart())
+        with patch.object(frame.session, 'move_canvas_box') as move_box:
+            for receiver, delta, direction in ((viewport, 120, 1), (frame, -120, -1)):
+                before = tuple(viewport.GetViewStart())
+                send(receiver.GetHandle(), 0x020E, (delta & 0xffff) << 16, position)
+                after = tuple(viewport.GetViewStart())
+                self.assertGreater(direction * (after[0] - before[0]), 0)
+                self.assertEqual(after[1], original[1])
+            move_box.assert_not_called()
+        self.assertEqual(tuple(viewport.GetViewStart()), original)
+
+        frame.select_img_box.SetValue(False)
+        for accelerated, expected in ((False, 40), (True, 100)):
+            frame.accelerated_canvas = accelerated
+            for delta, offset in ((-120, expected), (120, 0)):
+                send(viewport.GetHandle(), 0x020A, (delta & 0xffff) << 16, position)
+                self.assertEqual(tuple(viewport.CalcUnscrolledPosition((0, 0))), (0, offset))
+
+        source = self.root / 'wide'
+        source.mkdir()
+        Image.new('RGB', (2200, 1800)).save(source / 'wide.png')
+        with self.browser() as browser:
+            self.open_web(browser, source, 1)
+            self.assertTrue(browser.evaluate("""(()=>{
+                el('select_img_box').checked=true;
+                return stage.scrollWidth>stage.clientWidth;
+            })()"""))
+            step = browser.evaluate('viewportSteps.normal')
+            # Scroll right over the image, then left over the viewport padding.
+            for target, delta, direction in (('canvas', 120, 1), ('stage', -120, -1)):
+                x, y = browser.evaluate(f"""(()=>{{
+                    const r=el('{target}').getBoundingClientRect();
+                    return [r.left+2,r.top+2];
+                }})()""")
+                before = browser.evaluate('stage.scrollLeft')
+                browser.call('Input.dispatchMouseEvent', dict(
+                    type='mouseWheel', x=x, y=y, deltaX=delta, deltaY=0))
+                eventually(lambda: browser.evaluate('stage.scrollLeft') == before + direction * step,
+                           'Horizontal wheel did not move the viewport')
+            self.assertEqual(browser.evaluate('[stage.scrollLeft,stage.scrollTop]'), [0, 0])
+
+            browser.evaluate("el('select_img_box').checked=false")
+            for accelerated, expected in ((False, 40), (True, 100)):
+                browser.evaluate('acceleratedCanvas=' + json.dumps(accelerated))
+                for delta, offset in ((120, expected), (-120, 0)):
+                    browser.call('Input.dispatchMouseEvent', dict(
+                        type='mouseWheel', x=x, y=y, deltaX=0, deltaY=delta))
+                    eventually(lambda: browser.evaluate('stage.scrollTop') == offset,
+                               'Vertical wheel did not move by the expected distance')
+            self.assertEqual(browser.evaluate('stage.scrollLeft'), 0)
+
+    def test_canvas_acceleration_menu_status_and_editable_shortcut(self):
+        frame = self.native()
+        frame._set_accelerator_focus(frame)
+
+        def inspect_preferences(dialog):
+            tabs = next(child for child in dialog.GetChildren() if isinstance(child, wx.Notebook))
+            self.assertTrue(any(isinstance(field, wx.TextCtrl) and field.GetValue() == 'SHIFT+S'
+                                and field.IsEditable() for field in tabs.GetPage(0).GetChildren()))
+            return wx.ID_CANCEL
+
+        with patch.object(wx.Dialog, 'ShowModal', inspect_preferences):
+            frame.show_preferences(None)
+        frame.apply_hotkeys({'accelerate_canvas': 'ALT+J'})
+        self.assertIn('Alt+J', frame.menu_accelerate_canvas.GetItemLabel())
+        event = Mock()
+        event.GetKeyCode.return_value = ord('J')
+        event.GetModifiers.return_value = wx.MOD_ALT
+        event.IsAutoRepeat.return_value = False
+        frame._handle_viewer_key(event)
+        self.assertTrue(frame.menu_accelerate_canvas.IsChecked())
+
+        with self.browser() as browser:
+            def key(letter, options):
+                browser.evaluate(
+                    "el('stage').focus();el('stage').dispatchEvent(new KeyboardEvent('keydown',"
+                    + json.dumps(dict(key=letter, bubbles=True, **options)) + "))")
+
+            self.assertEqual(browser.evaluate("el('menu_accelerate_canvas').querySelector('kbd').textContent"), 'Shift+S')
+            key('S', {'shiftKey': True})
+            self.assertEqual(browser.evaluate("el('menu_accelerate_canvas').getAttribute('aria-pressed')"), 'true')
+            self.assertIn('Fast scroll', browser.evaluate("el('mode').title"))
+            browser.evaluate("el('menu_accelerate_canvas').click()")
+            self.assertNotIn('Fast scroll', browser.evaluate("el('mode').title"))
+            browser.evaluate("el('preferences_button').click()")
+            selector = "document.querySelector('#prefFields [data-key=accelerate_canvas]')"
+            self.assertEqual(browser.evaluate(selector + '.value'), 'SHIFT+S')
+            browser.evaluate(selector + ".value='ALT+J';el('prefOK').click();void 0")
+            eventually(lambda: browser.evaluate("!el('preferences').open"), 'Preferences did not save')
+            self.assertEqual(browser.evaluate("el('menu_accelerate_canvas').querySelector('kbd').textContent"), 'Alt+J')
+            key('S', {'shiftKey': True})
+            self.assertEqual(browser.evaluate("el('menu_accelerate_canvas').getAttribute('aria-pressed')"), 'false')
+            key('J', {'altKey': True})
+            self.assertEqual(browser.evaluate("el('menu_accelerate_canvas').getAttribute('aria-pressed')"), 'true')
+            self.assertIn('Fast scroll', browser.evaluate("el('mode').title"))
+
+    def test_file_drop_routes_the_same_local_sources_and_keeps_unavailable_paths_safe(self):
+        first = self.images('first folder', 2)
+        second = self.images('second folder', 2)
+        frame = self.native()
+        frame.video_mode.SetValue(False)
+        frame.row_col.ChangeValue('1,2')
+        target = frame.scrolledWindow_img.GetDropTarget()
+        self.assertTrue(target.OnDropFiles(0, 0, [str(second), str(first)]))
+
+        def desktop_sources():
+            wx.YieldIfNeeded()
+            return list(frame.session.sources) == [str(second), str(first)]
+
+        eventually(desktop_sources, 'Desktop dropped sources did not load in drop order')
+        self.assertEqual(frame.choice_input_mode.GetSelection(), 2)
+        with self.browser() as browser:
+            browser.evaluate("""el('video_mode').checked=false;el('row_col').value='1,2';
+            window.dropOnStage=(mime,text)=>{
+                const dataTransfer=new DataTransfer();
+                if(mime)dataTransfer.setData(mime,text);
+                else dataTransfer.items.add(new File(['image'], '01.png', {type:'image/png'}));
+                return !el('stage').dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+            };void 0""")
+            paths = '# Paths copied from a local file manager\r\n' + second.as_uri() + '\r\n' + first.as_uri()
+            self.assertTrue(browser.evaluate('dropOnStage("text/uri-list",' + json.dumps(paths) + ')'))
+            eventually(lambda: browser.evaluate('revision>0 && el("inputMode").selectedIndex===2'),
+                       'Browser did not open the dropped URIs')
+            self.assertEqual(browser.evaluate("command('manual-sources',{video:false}).then(result=>result.paths)"),
+                             list(frame.session.sources))
+
+            previous_revision = browser.evaluate('revision')
+            browser.evaluate("el('row_col').value='1,1';void 0")
+            self.assertTrue(browser.evaluate('dropOnStage("text/plain",' +
+                                             json.dumps(str(first / '01.png')) + ')'))
+            eventually(lambda: browser.evaluate(f'revision>{previous_revision} && '
+                                                'el("inputMode").selectedIndex===0 && pageCount===2'),
+                       'Browser did not open the containing folder of the dropped image')
+            before = browser.evaluate('revision')
+            self.assertTrue(browser.evaluate('dropOnStage(null)'))
+            self.assertEqual(browser.evaluate('revision'), before)
+            self.assertTrue(browser.evaluate("el('error').title===uiText("
+                                             "'Use Open to select local files, or drop their full paths.')"))
+
+    def test_fullscreen_shortcut_and_escape_priorities(self):
+        frame = self.native()
+        frame.Show()
+        frame.ProcessWindowEvent(wx.CommandEvent(wx.EVT_MENU.typeId, frame.menu_fullscreen.GetId()))
+        self.assertTrue(frame.IsFullScreen())
+        self.assertTrue(frame.menu_fullscreen.IsChecked())
+        escape = Mock()
+        escape.GetModifiers.return_value = wx.MOD_NONE
+        escape.GetKeyCode.return_value = wx.WXK_ESCAPE
+        escape.ControlDown.return_value = escape.CmdDown.return_value = False
+        escape.AltDown.return_value = escape.ShiftDown.return_value = False
+        frame.start_flag = 1
+        frame._handle_viewer_key(escape)
+        self.assertEqual(frame.start_flag, 0)
+        self.assertTrue(frame.IsFullScreen())
+        frame._handle_viewer_key(escape)
+        self.assertFalse(frame.IsFullScreen())
+        self.assertFalse(frame.menu_fullscreen.IsChecked())
+
+        with self.browser() as browser:
+            key = {'key': 'F11', 'code': 'F11', 'windowsVirtualKeyCode': 122}
+            browser.call('Input.dispatchKeyEvent', {**key, 'type': 'keyDown'})
+            browser.call('Input.dispatchKeyEvent', {**key, 'type': 'keyUp'})
+            eventually(lambda: browser.evaluate('Boolean(document.fullscreenElement)'),
+                       'F11 did not enter browser fullscreen')
+            browser.evaluate("""window.sendEscape=()=>el('stage').dispatchEvent(new KeyboardEvent('keydown',
+                {key:'Escape',bubbles:true,cancelable:true}));
+                drag={};sendEscape();void 0""")
+            self.assertTrue(browser.evaluate('drag===null && Boolean(document.fullscreenElement)'))
+            browser.evaluate('sendEscape()')
+            eventually(lambda: browser.evaluate("!document.fullscreenElement && el('menu_fullscreen').getAttribute('aria-pressed')==='false'"),
+                       'Escape did not exit browser fullscreen')
+
     def test_settings_menu_and_language_entry_points(self):
         layout = json.loads((PACKAGE / 'browser/ui/layouts/main_gui.json').read_text(encoding='utf-8'))
         frame = self.native()
@@ -109,6 +298,41 @@ class FrontendParityTests(unittest.TestCase):
             self.assertEqual(browser.evaluate(json.dumps(fields + menus) + '.filter(name=>!el(name))'), [])
             self.assertEqual(browser.evaluate("Array.from(el('languageChoices').querySelectorAll('input'),node=>node.value)"),
                              list(LANGUAGE_INFO))
+
+    def test_deferred_video_frame_writes_are_opt_in_and_round_trip_in_both_clients(self):
+        frame = self.native()
+        field = frame.video_defer_original_frames
+        self.assertFalse(field.GetValue())
+        self.assertFalse(frame.session.cfg.video_defer_original_frames)
+        self.assertIn('Other programs see those files', field.GetToolTipText())
+        source = self.images('deferred-frame-setting', 1)
+        frame.video_mode.SetValue(False)
+        frame._open_input([str(source)], 0, video=False)
+        encoding = frame.cache_save_format.GetSelection()
+        field.SetValue(True)
+        self.assertFalse(frame.session.cfg.video_defer_original_frames)
+        frame.refresh(None)
+        self.assertTrue(frame.session.cfg.video_defer_original_frames)
+        self.assertEqual(frame.cache_save_format.GetSelection(), encoding)
+        frame.save_configuration(None)
+        field.SetValue(False)
+        frame.load_configuration(None)
+        self.assertTrue(field.GetValue())
+
+        with self.browser() as browser:
+            self.assertFalse(browser.evaluate("el('video_defer_original_frames').checked"))
+            self.assertIn('Other programs see those files',
+                          browser.evaluate("el('video_defer_original_frames').title"))
+            encoding = browser.evaluate("el('cache_save_format').value")
+            browser.evaluate("el('video_defer_original_frames').click();void 0")
+            browser.evaluate("configActions.save_config_button()")
+            saved = json.loads((self.web_configs / 'userdef_config.json').read_text(encoding='utf-8'))
+            self.assertTrue(saved['output']['video_defer_original_frames'])
+            browser.evaluate("loadConfig('reset')")
+            self.assertFalse(browser.evaluate("el('video_defer_original_frames').checked"))
+            browser.evaluate("loadConfig('load')")
+            self.assertTrue(browser.evaluate("el('video_defer_original_frames').checked"))
+            self.assertEqual(browser.evaluate("el('cache_save_format').value"), encoding)
 
     def test_startup_and_reset_use_the_same_settings_and_font(self):
         frame = self.native()

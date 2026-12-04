@@ -21,6 +21,7 @@ class SharedConfig:
         self.cache_png_compression_level = 1
         self.cache_num = 2 #Number of caches
         self.cache_multiplier = 1 # Outer video cache radius / priority radius
+        self.video_defer_original_frames = False
         self.skip_frames = 0 #Number of frames to skip
         self.power_mode = 2 # 1 Eco, 2 Balanced, 3 Performance, 4 Maximum
         self.memory_budget = None # Soft budget for concurrent pixel working sets
@@ -135,9 +136,8 @@ class ImgData():
         self.csv_flag = 0
         if self.type == 0:
             # one_dir_mul_dir_auto
-            cwd = Path(self.input_path)
-            self.path_list = [str(path)
-                            for path in cwd.iterdir() if cwd.is_dir() and path.is_dir()]
+            with os.scandir(self.input_path) as entries:
+                self.path_list = [entry.path for entry in entries if entry.is_dir()]
             if len(self.path_list) == 0:
                 self.path_list = [self.input_path]
             self.path_list = np.sort(self.path_list)

@@ -15,6 +15,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from math import prod
 from pathlib import Path
+from time import perf_counter
 from types import MappingProxyType
 from typing import Mapping, NamedTuple
 
@@ -229,11 +230,14 @@ class ViewerBackend:
             if group is not None:
                 with group.lock:
                     admitted, decode = group.total_budget, group.active[0]
-        period = None
+        period = ready_fps = None
         if playing:
-            period = video.supply_period() if cfg.video_mode and video else images.supply_pacer.supply_period()
+            pacer = video._playback_pacer if cfg.video_mode and video else images.supply_pacer
+            period = pacer.supply_period()
+            ready_fps = pacer.observed_fps(perf_counter())
+        manual = cfg.manual_interval if cfg.video_mode and cfg.manual_interval else cfg.interval
         return power_tooltip(translate, cfg.thread, admitted, getattr(cfg, 'memory_budget', None),
-                             decode, stages, save, usage, playing, period)
+                             decode, stages, save, usage, playing, period, max(.001, manual), ready_fps)
 
     @staticmethod
     def prepare_page(stack, processing, manager, paths, batch, owner, epoch,
@@ -324,7 +328,8 @@ class ViewerBackend:
         manager.cache_jpeg_quality = policy['jpg_quality']
         vars(self.config).update(cache_save_format=policy['format'],
                                  cache_png_compression_level=policy['png_level'],
-                                 save_quality=policy['jpg_quality'])
+                                 save_quality=policy['jpg_quality'],
+                                 video_defer_original_frames=opts.get('video_defer_original_frames', False))
         self.applied_cache_policy = policy
         self.applied_cache_options = cache_options
         return params

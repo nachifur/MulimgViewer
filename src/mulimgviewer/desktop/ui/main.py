@@ -65,16 +65,8 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         self._size_toolbar_controls()
         if hasattr(wx, 'EVT_DPI_CHANGED'):
             self.Bind(wx.EVT_DPI_CHANGED, self._toolbar_dpi_changed)
-        owner_ref = weakref.ref(self)
-        def metrics_ready():
-            def update():
-                owner = owner_ref()
-                if owner is not None and not getattr(owner, '_is_closing', True):
-                    owner._refresh_power_tooltip()
-            wx.CallAfter(update)
         self.session = ViewerBackend.open_session(
-            cache_root=cache_root, frame_output="pixels",
-            dispatch=wx.CallAfter, metrics_ready=metrics_ready)
+            cache_root=cache_root, frame_output="pixels", dispatch=wx.CallAfter)
         self.client = DesktopClient(self.session)
         self.session.bind_pixel_presenter(self._paint_current_page, self._on_page_presentation_changed,
                                           self.playback_interval_changed)
@@ -94,6 +86,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         self._is_closing = False
         self._power_tip_visible = False
         self._power_tooltip = None
+        self._power_tooltip_timer = playback_timer(self, self._tick_power_tooltip)
 
         self._initialize_hotkeys()
         self.Bind(wx.EVT_CHAR_HOOK, self._handle_viewer_key)
@@ -489,6 +482,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             return
         self._cancel_canvas_drag()
         self._is_closing = True
+        self._hide_power_tooltip()
         try:
             self._save_session_configuration()
         except (OSError, ValueError) as exc:
@@ -784,7 +778,6 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             batch = self.session.presented_batch
             self._consume_auto_window_fit(batch, getattr(self, '_last_display_logical_size', self.img_size))
         self._sync_page_presentation()
-        self._refresh_power_tooltip()
 
     def display_bitmap(self, video_mode, pil_img, prepared_rgba=None):
         if pil_img is None:

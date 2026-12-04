@@ -493,5 +493,8 @@
   "Apply": "Terapkan",
   "Import configuration file": "Impor berkas konfigurasi",
   "Export configuration file": "Ekspor berkas konfigurasi",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "Ubah pintasan dan bidang EXIF. Segarkan untuk menerapkan perubahan EXIF."
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "Ubah pintasan dan bidang EXIF. Segarkan untuk menerapkan perubahan EXIF.",
+  "Requested: {fps:.1f} FPS": "Diminta: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "Siap (10 dtk): {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "Jeda antarhalaman (persentil ke-95): {ms:.0f} ms"
 }

@@ -1,0 +1,3 @@
+exclude src/mulimgviewer/configs/userdef_config.json
+exclude src/mulimgviewer/configs/session_config.json
+exclude src/mulimgviewer/configs/.config_roles_migration.json

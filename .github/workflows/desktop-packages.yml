@@ -52,6 +52,13 @@ jobs:
           python tools/package_desktop.py
           ${{ inputs.compact && '--compact' || '' }}
           ${{ runner.os == 'Windows' && '--installer' || '' }}
+      - name: Upload Windows installation log on failure
+        if: failure() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer-failure
+          path: build/installer-checks/install.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: MulimgViewer-${{ matrix.os }}

@@ -493,5 +493,8 @@
   "Apply": "Apply",
   "Import configuration file": "Import settings file",
   "Export configuration file": "Export settings file",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "Change shortcuts and EXIF fields. Refresh to use di new EXIF settings."
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "Change shortcuts and EXIF fields. Refresh to use di new EXIF settings.",
+  "Requested: {fps:.1f} FPS": "Wetin dem request: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "Wetin ready (10 s): {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "Time between pages (95th percentile): {ms:.0f} ms"
 }

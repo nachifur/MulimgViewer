@@ -493,5 +493,8 @@
   "Apply": "Применить",
   "Import configuration file": "Импортировать файл конфигурации",
   "Export configuration file": "Экспортировать файл конфигурации",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "Измените сочетания клавиш и поля EXIF. Обновите изображение, чтобы применить изменения EXIF."
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "Измените сочетания клавиш и поля EXIF. Обновите изображение, чтобы применить изменения EXIF.",
+  "Requested: {fps:.1f} FPS": "Запрошено: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "Готово (10 с): {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "Интервал между страницами (95-й процентиль): {ms:.0f} ms"
 }

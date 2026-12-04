@@ -493,5 +493,8 @@
   "Apply": "تطبيق",
   "Import configuration file": "استيراد ملف الإعدادات",
   "Export configuration file": "تصدير ملف الإعدادات",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "عدّل الاختصارات وحقول EXIF. حدّث العرض عشان تطبّق تغييرات EXIF."
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "عدّل الاختصارات وحقول EXIF. حدّث العرض عشان تطبّق تغييرات EXIF.",
+  "Requested: {fps:.1f} FPS": "المطلوب: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "الجاهز (10 ثواني): {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "الوقت بين الصفحات (المئين 95): {ms:.0f} ms"
 }

@@ -39,14 +39,21 @@ def verify(installer, report=None):
                             '/LOG=' + str(checks / 'install.log')], env=env, check=True, timeout=180)
             installed = True
             for name in ('MulimgViewer.exe', 'MulimgViewer-Web.exe'):
-                subprocess.run([str(app / name), '--self-check'], cwd=app, env=env, check=True, timeout=180)
-                assert 'PASS: desktop window, browser service/assets' in (profile / 'application.log').read_text(encoding='utf-8')
+                launcher_profile = profile / Path(name).stem
+                launcher_env = {**env, 'MULIMGVIEWER_PROFILE_DIR': str(launcher_profile)}
+                subprocess.run([str(app / name), '--self-check'], cwd=app, env=launcher_env,
+                               check=True, timeout=180)
+                log = launcher_profile / 'application.log'
+                if not log.is_file() or 'PASS: desktop window, browser service/assets' not in log.read_text(encoding='utf-8'):
+                    raise RuntimeError(f'{name} did not report a successful self-check')
         finally:
-            if installed and (app / 'unins000.exe').exists():
+            if installed:
                 subprocess.run([str(app / 'unins000.exe'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'],
                                env=env, check=True, timeout=180)
-        assert marker.read_text(encoding='utf-8') == 'Must survive uninstall'
-        assert not (app / 'MulimgViewer.exe').exists()
+        if marker.read_text(encoding='utf-8') != 'Must survive uninstall':
+            raise RuntimeError('Uninstall modified user data')
+        if any((app / name).exists() for name in ('MulimgViewer.exe', 'MulimgViewer-Web.exe')):
+            raise RuntimeError('Uninstall left an application launcher behind')
     if report is not None:
         Path(report).write_text(json.dumps({'status': 'passed', 'installer': str(Path(installer).resolve())}), encoding='utf-8')
     print('PASS: per-user install, desktop/web self-checks, uninstall and preserved user data')

@@ -493,5 +493,8 @@
   "Apply": "প্রয়োগ করুন",
   "Import configuration file": "কনফিগারেশন ফাইল আমদানি করুন",
   "Export configuration file": "কনফিগারেশন ফাইল রপ্তানি করুন",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "শর্টকাট ও EXIF ক্ষেত্র সম্পাদনা করুন। EXIF পরিবর্তন প্রয়োগ করতে রিফ্রেশ করুন।"
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "শর্টকাট ও EXIF ক্ষেত্র সম্পাদনা করুন। EXIF পরিবর্তন প্রয়োগ করতে রিফ্রেশ করুন।",
+  "Requested: {fps:.1f} FPS": "অনুরোধ করা: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "প্রস্তুত (১০ সেকেন্ড): {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "পৃষ্ঠার ব্যবধান (৯৫তম পার্সেন্টাইল): {ms:.0f} ms"
 }

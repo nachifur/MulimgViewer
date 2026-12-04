@@ -493,5 +493,8 @@
   "Apply": "لاگو کریں",
   "Import configuration file": "ترتیبات کی فائل درآمد کریں",
   "Export configuration file": "ترتیبات کی فائل برآمد کریں",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "شارٹ کٹس اور EXIF فیلڈز میں ترمیم کریں۔ EXIF تبدیلیاں لاگو کرنے کے لیے ریفریش کریں۔"
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "شارٹ کٹس اور EXIF فیلڈز میں ترمیم کریں۔ EXIF تبدیلیاں لاگو کرنے کے لیے ریفریش کریں۔",
+  "Requested: {fps:.1f} FPS": "درخواست کردہ: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "تیار (10 سیکنڈ): {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "صفحات کے درمیان وقفہ (95 واں پرسنٹائل): {ms:.0f} ms"
 }

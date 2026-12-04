@@ -65,6 +65,7 @@ mulimgviewer = ["browser/ui/layouts/*.html", "browser/ui/layouts/*.json", "brows
 
 [tool.setuptools.exclude-package-data]
 mulimgviewer = ["configs/userdef_config.json", "configs/session_config.json", "configs/.config_roles_migration.json"]
+"mulimgviewer.configs" = ["userdef_config.json", "session_config.json", ".config_roles_migration.json"]
 
 [tool.setuptools.data-files]
 "share/applications" = ["assets/desktop/mulimgviewer.desktop"]

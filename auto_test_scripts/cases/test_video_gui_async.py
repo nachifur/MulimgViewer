@@ -1388,6 +1388,54 @@ class VideoGuiAsyncTests(unittest.TestCase):
         finally:
             frame.Hide()
 
+    def test_power_tooltip_refreshes_during_24_source_playback(self):
+        frame = self.frame
+        sources = []
+        for index in range(24):
+            path = Path(f'source-{index:02d}.mp4').resolve()
+            subprocess.run([
+                'ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                f'color=c=0x{index * 10:02x}4080:size=64x48:rate=12:duration=6',
+                '-c:v', 'mpeg4', '-threads', '1', '-y', str(path),
+            ], check=True, capture_output=True, timeout=20)
+            sources.append(str(path))
+        frame.auto_layout_check.SetValue(False)
+        frame.row_col.ChangeValue('4,6')
+        frame.title_show.SetValue(False)
+        self.assertTrue(frame._open_input(sources, 2, video=True))
+        self.pump_until(self.video_page_ready, timeout=60)
+        self.assertEqual(len(frame.session.cfg.real_video_path), 24)
+        frame.Show()
+        try:
+            frame.Raise()
+            first = frame.session.presented_batch
+            frame.interval.ChangeValue('0.15')
+            frame.toggle_play(None)
+            self.assertTrue(frame.session.playing)
+            target = frame.power_mode
+            # Reproduce holding the pointer over the control without moving the system cursor.
+            with patch.object(wx, 'GetMousePosition', side_effect=lambda: target.ClientToScreen((2, 2))):
+                frame._show_power_tooltip(Mock())
+                popup = frame._power_tooltip
+                self.assertIsNotNone(popup)
+                with patch.object(popup, 'present', wraps=popup.present) as present:
+                    try:
+                        self.pump_until(lambda: present.call_count >= 2 and frame.session.presented_batch != first,
+                                        timeout=15)
+                    except AssertionError:
+                        self.fail(f'Updates={present.call_count}, visible={popup.IsShown()}, '
+                                  f'timer={frame._power_tooltip_timer.IsRunning()}, '
+                                  f'page={frame.session.presented_batch}, first={first}, '
+                                  f'playing={frame.session.playing}, waiting={frame.session.waiting_for_page}')
+                self.assertTrue(popup.IsShown())
+                self.assertIn('Requested:', popup.label.GetLabel())
+                frame._hide_power_tooltip()
+                self.assertFalse(frame._power_tooltip_timer.IsRunning())
+                self.assertFalse(popup.IsShown())
+        finally:
+            frame._hide_power_tooltip()
+            frame.Hide()
+
     def test_power_tooltip_shows_cached_measurements_and_real_playback_fps(self):
         self.frame.session.resource_monitor.read_snapshot = Mock(return_value=dict(
             cpu=32.5, memory=1.5 * 1024 ** 3, fps=24., available=True))

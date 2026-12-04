@@ -2,6 +2,8 @@
 import math
 import wx
 
+POWER_TOOLTIP_REFRESH_MS = 350
+
 # Shared navigation controls
 class NavigationMixin:
     def _sync_navigation_availability(self):
@@ -60,6 +62,7 @@ class PerformanceTooltip(wx.PopupWindow):
         super().__init__(target, wx.BORDER_SIMPLE)
         self.target = target
         self.label = wx.StaticText(self)
+        self._unwrapped_text = None
         self.SetBackgroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_INFOBK))
         self.label.SetForegroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_INFOTEXT))
         layout = wx.BoxSizer(wx.VERTICAL)
@@ -67,7 +70,8 @@ class PerformanceTooltip(wx.PopupWindow):
         self.SetSizer(layout)
 
     def present(self, text):
-        if self.label.GetLabel() != text:
+        if self._unwrapped_text != text:
+            self._unwrapped_text = text
             self.label.SetLabel(text)
             self.label.Wrap(self.FromDIP(420))
             self.Fit()
@@ -112,9 +116,15 @@ class VideoPlaybackMixin:
             self._schedule_playback_tick()
 
     def _show_power_tooltip(self, event):
-        self._power_tip_visible = True
-        self._refresh_power_tooltip()
+        if not self._power_tip_visible:
+            self._power_tip_visible = True
+            self._tick_power_tooltip()
         event.Skip()
+
+    def _tick_power_tooltip(self, _event=None):
+        self._refresh_power_tooltip()
+        if self._power_tip_visible and not self._is_closing:
+            self._power_tooltip_timer.Start(POWER_TOOLTIP_REFRESH_MS, oneShot=True)
 
     def _leave_power_tooltip(self, event):
         target = self.power_mode
@@ -125,6 +135,7 @@ class VideoPlaybackMixin:
 
     def _hide_power_tooltip(self):
         self._power_tip_visible = False
+        self._power_tooltip_timer.Stop()
         if self._power_tooltip:
             self._power_tooltip.Hide()
 

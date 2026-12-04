@@ -493,5 +493,8 @@
   "Apply": "適用",
   "Import configuration file": "設定ファイルをインポート",
   "Export configuration file": "設定ファイルをエクスポート",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "ショートカットと EXIF 項目を編集します。EXIF の変更は更新後に適用されます。"
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "ショートカットと EXIF 項目を編集します。EXIF の変更は更新後に適用されます。",
+  "Requested: {fps:.1f} FPS": "要求値: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "準備済み（10 秒）: {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "ページ間隔（95 パーセンタイル）: {ms:.0f} ms"
 }

@@ -96,9 +96,13 @@ function bindPlaybackSettings() {
     const update=await response.json();
     if(signal.aborted)return;
     sequence=update.sequence;
-    if(tip.textContent!==update.text)tip.textContent=update.text;
-    tip.hidden=false;
-    positionTip();
+    if(tip.hidden||tip.textContent!==update.text){
+     tip.textContent=update.text;
+     tip.hidden=false;
+     positionTip();
+    }
+    // Let rapid allocation updates coalesce before requesting the latest sample.
+    await new Promise(resolve=>setTimeout(resolve,350));
    }catch(error){
     if(signal.aborted)return;
     await new Promise(resolve=>setTimeout(resolve,500));

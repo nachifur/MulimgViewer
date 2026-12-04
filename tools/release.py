@@ -11,6 +11,7 @@ from zipfile import ZipFile
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
+PRIVATE_CONFIGS = ('userdef_config.json', 'session_config.json', '.config_roles_migration.json')
 
 
 def verify_wheel(wheel, version):
@@ -34,7 +35,7 @@ def verify_wheel(wheel, version):
             resources.extend(path.relative_to(package).as_posix()
                              for path in package.glob(pattern) if path.is_file())
         packaged = set(archive.namelist())
-        for private in ('userdef_config.json', 'session_config.json', '.config_roles_migration.json'):
+        for private in PRIVATE_CONFIGS:
             if f'mulimgviewer/configs/{private}' in packaged:
                 raise ValueError(f'Personal configuration must not be bundled in a wheel: {private}')
         # Validate Python modules as well as static assets; a successful source
@@ -74,6 +75,10 @@ def verify_distributions(dist, version):
         raise ValueError(f"Expected one v{version} wheel and its source archive under {dist}")
     verify_wheel(wheels[0], version)
     with tarfile.open(dist / f'mulimgviewer-{version}.tar.gz') as source_archive:
+        for private in PRIVATE_CONFIGS:
+            name = f'mulimgviewer-{version}/src/mulimgviewer/configs/{private}'
+            if name in source_archive.getnames():
+                raise ValueError(f'Personal configuration must not be bundled in a source archive: {private}')
         for name in ('pyproject.toml', 'requirements.txt', 'src/mulimgviewer/release_version.py',
                      'src/mulimgviewer/browser/command_receipts.py'):
             member = source_archive.extractfile(f'mulimgviewer-{version}/{name}')

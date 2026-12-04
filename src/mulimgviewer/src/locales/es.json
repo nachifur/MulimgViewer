@@ -493,5 +493,8 @@
   "Apply": "Aplicar",
   "Import configuration file": "Importar archivo de configuración",
   "Export configuration file": "Exportar archivo de configuración",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "Edita atajos y campos EXIF. Actualiza para aplicar los cambios de EXIF."
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "Edita atajos y campos EXIF. Actualiza para aplicar los cambios de EXIF.",
+  "Requested: {fps:.1f} FPS": "Solicitado: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "Listo (10 s): {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "Intervalo entre páginas (percentil 95): {ms:.0f} ms"
 }

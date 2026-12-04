@@ -493,5 +493,8 @@
   "Apply": "लागू करें",
   "Import configuration file": "कॉन्फ़िगरेशन फ़ाइल आयात करें",
   "Export configuration file": "कॉन्फ़िगरेशन फ़ाइल निर्यात करें",
-  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "शॉर्टकट और EXIF फ़ील्ड संपादित करें। EXIF बदलाव लागू करने के लिए रीफ़्रेश करें।"
+  "Edit shortcuts and EXIF fields. Refresh to apply EXIF changes.": "शॉर्टकट और EXIF फ़ील्ड संपादित करें। EXIF बदलाव लागू करने के लिए रीफ़्रेश करें।",
+  "Requested: {fps:.1f} FPS": "अनुरोधित: {fps:.1f} FPS",
+  "Ready (10s): {fps:.1f} FPS": "तैयार (10 सेकंड): {fps:.1f} FPS",
+  "Page gap p95: {ms:.0f} ms": "पृष्ठों के बीच अंतराल (95वाँ पर्सेंटाइल): {ms:.0f} ms"
 }

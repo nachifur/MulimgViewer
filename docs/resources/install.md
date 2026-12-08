@@ -16,6 +16,37 @@
 
 遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。
 
+## 在命令行查看网页版地址
+
+**Windows（PowerShell）**。在安装目录或免安装包的解压目录运行第一条命令。浏览器窗口打开后，在同一个终端运行第二条命令，显示本次启动的地址。
+
+```powershell
+Start-Process .\MulimgViewer-Web.exe
+```
+
+```powershell
+Get-Content "$env:USERPROFILE\.mulimgviewer\application.log" |
+    Select-String 'MulimgViewer Web:' | Select-Object -Last 1
+```
+
+**Linux**。在解压目录运行以下命令，地址会直接显示在终端。
+
+```sh
+./MulimgViewer-Web
+```
+
+**macOS**。在终端进入解压目录后运行以下命令。若终端没有显示地址，可用第二条命令查启动日志。
+
+```sh
+./MulimgViewer-Web.command
+```
+
+```sh
+grep 'MulimgViewer Web:' ~/.mulimgviewer/application.log | tail -n 1
+```
+
+从源码运行时，三种系统均可执行 `python MulimgViewer.py --web`，地址会打印到终端。地址以 `http://127.0.0.1:` 开头，只能从本机访问，端口以本次启动的输出为准。
+
 ## 运行当前源码版
 
 以下命令适用于 Windows、Linux 和 macOS。先安装 Git 和 Conda，在终端（Windows 可用 Anaconda Prompt）执行：

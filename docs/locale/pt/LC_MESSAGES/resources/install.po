@@ -119,3 +119,18 @@ msgstr ""
 
 msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
 msgstr "Para erros de instalação no Windows, consulte [Erros comuns e soluções](troubleshooting.md)."
+
+msgid "在命令行查看网页版地址"
+msgstr "Consultar o endereço web no terminal"
+
+msgid "**Windows（PowerShell）**。在安装目录或免安装包的解压目录运行第一条命令。浏览器窗口打开后，在同一个终端运行第二条命令，显示本次启动的地址。"
+msgstr "**Windows (PowerShell)**. Execute o primeiro comando na pasta de instalação ou na pasta portátil extraída. Depois que o navegador abrir, execute o segundo comando no mesmo terminal para ver o endereço desta sessão."
+
+msgid "**Linux**。在解压目录运行以下命令，地址会直接显示在终端。"
+msgstr "**Linux**. Execute o comando abaixo na pasta extraída para ver o endereço no terminal."
+
+msgid "**macOS**。在终端进入解压目录后运行以下命令。若终端没有显示地址，可用第二条命令查启动日志。"
+msgstr "**macOS**. Execute o comando abaixo no Terminal a partir da pasta extraída. Se o endereço não aparecer, consulte o registro de inicialização com o segundo comando."
+
+msgid "从源码运行时，三种系统均可执行 `python MulimgViewer.py --web`，地址会打印到终端。地址以 `http://127.0.0.1:` 开头，只能从本机访问，端口以本次启动的输出为准。"
+msgstr "Ao executar a partir do código-fonte em qualquer um dos três sistemas, use `python MulimgViewer.py --web` para ver o endereço no terminal. Ele começa com `http://127.0.0.1:` e só pode ser acessado neste computador. Use a porta exibida nesta sessão."

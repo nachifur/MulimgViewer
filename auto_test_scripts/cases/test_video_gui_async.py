@@ -1897,6 +1897,36 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertGreater(heights[1], heights[0])
         self.assertEqual(heights[:3], heights[2:])
 
+    def test_page_slider_uses_native_height_and_centers_the_track(self):
+        frame = self.frame
+        panel = frame.playback_toolbar_panel
+        slider = frame.slider_img
+        # Scale toolbar dimensions without overriding the height supplied by the native slider.
+        for scale, width, pages in ((1, 2000, 9), (2, 2000, 12345), (1, 800, 12345)):
+            with self.subTest(scale=scale, window_width=width):
+                def scaled(size):
+                    return wx.Size(*(n * scale if n >= 0 else n for n in size))
+
+                with patch.object(panel, 'FromDIP', side_effect=scaled):
+                    frame._size_toolbar_controls()
+                frame.SetClientSize((width, 650))
+                frame._set_page_total_label(pages)
+                frame._fit_toolbar_rows()
+                self.assertEqual(slider.GetMinSize(), (120 * scale, -1))
+                self.assertEqual(slider.GetSize().height, slider.GetBestSize().height)
+                if wx.Platform == '__WXMSW__':
+                    import ctypes
+                    from ctypes import wintypes
+
+                    channel = wintypes.RECT()
+                    send = ctypes.windll.user32.SendMessageW
+                    send.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+                    send(slider.GetHandle(), 0x400 + 26, 0, ctypes.addressof(channel))  # TBM_GETCHANNELRECT
+                    self.assertGreater(channel.bottom, channel.top)
+                    self.assertAlmostEqual((channel.top + channel.bottom) / 2,
+                                           slider.GetClientSize().height / 2,
+                                           delta=slider.FromDIP(2))
+
     def test_system_scale_changes_canvas_extent_and_preserves_pixel_picking(self):
         self._use_image_input()
         self.frame.auto_layout_check.SetValue(False)
@@ -2667,6 +2697,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         frame.session.playing = True
         key = Mock()
         key.GetKeyCode.return_value = wx.WXK_DELETE
+        key.GetModifiers.return_value = wx.MOD_NONE
         for accessor in (key.ControlDown, key.CmdDown, key.AltDown, key.ShiftDown):
             accessor.return_value = False
         with patch.object(wx.Window, 'FindFocus', return_value=frame.interval):

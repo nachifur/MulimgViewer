@@ -119,3 +119,18 @@ msgstr ""
 
 msgid "遇到 Windows 安装错误时，请参阅[常见报错与解决办法](troubleshooting.md)。"
 msgstr "For Windows installation errors, see [Error wey dey happen and how to fix am](troubleshooting.md)."
+
+msgid "在命令行查看网页版地址"
+msgstr "See web address for terminal"
+
+msgid "**Windows（PowerShell）**。在安装目录或免安装包的解压目录运行第一条命令。浏览器窗口打开后，在同一个终端运行第二条命令，显示本次启动的地址。"
+msgstr "**Windows (PowerShell)**. Run di first command inside di installation folder or di portable folder wey you extract. After di browser open, run di second command for di same terminal to see di address for dis session."
+
+msgid "**Linux**。在解压目录运行以下命令，地址会直接显示在终端。"
+msgstr "**Linux**. Run di command below inside di folder wey you extract to see di address for terminal."
+
+msgid "**macOS**。在终端进入解压目录后运行以下命令。若终端没有显示地址，可用第二条命令查启动日志。"
+msgstr "**macOS**. For Terminal, run di command below inside di folder wey you extract. If di address no show, use di second command to check di startup log."
+
+msgid "从源码运行时，三种系统均可执行 `python MulimgViewer.py --web`，地址会打印到终端。地址以 `http://127.0.0.1:` 开头，只能从本机访问，端口以本次启动的输出为准。"
+msgstr "If you dey run am from source code for any of di three systems, use `python MulimgViewer.py --web` to see di address for terminal. E start with `http://127.0.0.1:` and e dey work only for dis computer. Use di port wey show for dis session."

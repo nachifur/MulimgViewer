@@ -82,7 +82,7 @@ class MulimgViewerGui ( wx.Frame ):
 		self.slider_value = wx.TextCtrl( self.playback_toolbar_panel, wx.ID_ANY, u"1", wx.DefaultPosition, wx.Size( 50,-1 ), wx.TE_PROCESS_ENTER )
 		playback_toolbar_sizer.Add( self.slider_value, 0, wx.ALL|wx.ALIGN_CENTER_VERTICAL|wx.ALIGN_CENTER_HORIZONTAL, 5 )
 
-		self.slider_img = wx.Slider( self.playback_toolbar_panel, wx.ID_ANY, 1, 1, 100, wx.DefaultPosition, wx.Size( 120,30 ), wx.SL_HORIZONTAL )
+		self.slider_img = wx.Slider( self.playback_toolbar_panel, wx.ID_ANY, 1, 1, 100, wx.DefaultPosition, wx.Size( 120,-1 ), wx.SL_HORIZONTAL )
 		playback_toolbar_sizer.Add( self.slider_img, 0, wx.ALL|wx.ALIGN_CENTER_HORIZONTAL|wx.ALIGN_CENTER_VERTICAL, 5 )
 
 		self.slider_value_max = wx.StaticText( self.playback_toolbar_panel, wx.ID_ANY, u"1", wx.DefaultPosition, wx.Size( -1,-1 ), 0 )

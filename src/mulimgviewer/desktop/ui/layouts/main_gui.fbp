@@ -885,7 +885,7 @@
                   <property name="pos"></property>
                   <property name="resize">Resizable</property>
                   <property name="show">1</property>
-                  <property name="size">120,30</property>
+                  <property name="size">120,-1</property>
                   <property name="style">wxSL_HORIZONTAL</property>
                   <property name="subclass">; ; forward_declare</property>
                   <property name="toolbar_pane">0</property>

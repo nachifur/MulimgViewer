@@ -59,13 +59,14 @@ html_theme = "furo"
 preview_manual = version == "3.9.7" or run_path(str(Path(__file__).resolve().parents[1] /
     'src/mulimgviewer/release_version.py'))['is_prerelease'](version)
 html_title = f"{project} · {version}{' Preview' if preview_manual else ''}"
-if preview_manual:
-    tags.add("preview_manual")
 html_logo = "../src/mulimgviewer/mulimgviewer.svg"
 html_favicon = "../src/mulimgviewer/mulimgviewer.png"
 html_static_path = ["_static"]
 html_css_files = ["manual.css"]
-html_js_files = [(name, {"defer": "defer"}) for name in ("highlights.js", "certificate-email.js")]
+html_js_files = [
+    (name, {"defer": "defer"})
+    for name in ("highlights.js", "certificate-email.js", "readthedocs-languages.js")
+]
 sidebar_colors = {
     "color-sidebar-background": "#101a35",
     "color-sidebar-background-border": "#29395b",
@@ -106,11 +107,16 @@ LANGUAGE_INFO = run_path(str(Path(__file__).resolve().parents[1] /
                              "src/mulimgviewer/src/languages.py"))["LANGUAGE_INFO"]
 
 
-def manual_page_context(app, pagename, template, context, doctree):
+def manual_page_context(app, pagename, _template, context, _doctree):
+    code = app.config.language
+    if os.environ.get("READTHEDOCS_VERSION"):
+        context["metatags"] = context.get("metatags", "") + (
+            '<meta name="readthedocs-addons-api-version" content="1" />'
+            f'<meta name="mulimgviewer-manual-languages" content="{" ".join(LANGUAGE_INFO)}" />'
+        )
     body = context.get("body")
     if not body:
         return
-    code = app.config.language
     if pagename == "languages":
         version_slug = os.environ.get("READTHEDOCS_VERSION", "")
         for target_code, (_, url) in LANGUAGE_INFO.items():
@@ -133,5 +139,7 @@ def manual_page_context(app, pagename, template, context, doctree):
 
 
 def setup(app):
+    if preview_manual:
+        app.tags.add("preview_manual")
     app.connect("html-page-context", manual_page_context)
     return {"parallel_read_safe": True}

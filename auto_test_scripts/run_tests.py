@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,8 +31,14 @@ def report_root():
 
 
 def revision():
+    executable = shutil.which('git')
+
     def git(*args):
-        result = subprocess.run(['git', '-C', str(ROOT), *args], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if executable is None:
+            return 'unavailable'
+        command = [str(Path(executable).resolve()), '-C', str(ROOT), *args]
+        result = subprocess.run(command, check=False, capture_output=True, text=True,
+                                encoding='utf-8', errors='replace')
         return result.stdout.strip() if result.returncode == 0 else 'unavailable'
     try:
         changes = git('status', '--porcelain')

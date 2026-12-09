@@ -4,7 +4,7 @@ import math
 import numpy as np
 import os
 from bisect import bisect_right
-from itertools import accumulate, chain, islice
+from itertools import accumulate
 from pathlib import Path
 
 from .image_encoding import manager_cache_format
@@ -218,27 +218,21 @@ class ImgData():
         return namelist
 
     def get_name_list(self):
-        i = 0
         output = []
-        for path_ in self.path_list:
-            # DirEntry exposes the directory listing's file type on Windows
-            # and most Unix filesystems. Avoid allocating a Path per name.
-            with os.scandir(path_) as listing:
-                sample = list(islice(listing, 101))
-                self.dataset_mode = len(sample) > 100
-                if self.dataset_mode:
-                    output.append([entry.name for entry in chain(sample, listing)])
-                else:
-                    output.append(np.sort([entry.name for entry in sample
-                                           if entry.is_file() and Path(entry.name).suffix.lower() in self.format_group]))
+        formats = set(self.format_group)
+        self.dataset_mode = False
+        for path in self.path_list:
+            with os.scandir(path) as listing:
+                names = [entry.name for entry in listing
+                         if os.path.splitext(entry.name)[1].lower() in formats and entry.is_file()]
+            large_dataset = len(names) > 100
+            self.dataset_mode |= large_dataset
+            if not large_dataset:
+                names = np.sort(names)
             if not self.parallel_to_sequential:
-                if i == 0:
-                    break
-            i += 1
-        if self.parallel_to_sequential:
-            return output
-        else:
-            return output[0]
+                return names
+            output.append(names)
+        return output
 
     def add(self):
         if self.action_count < self.max_action_num-1:

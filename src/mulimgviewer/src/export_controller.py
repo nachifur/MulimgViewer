@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import threading
 from PIL import Image
+from collections import Counter
 from concurrent.futures import CancelledError, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from contextlib import ExitStack, contextmanager, nullcontext
@@ -102,7 +103,33 @@ def _save_selected(work,processed,paths,names,slots,base,raw,formats,moves):
         moves.extend((paths[index],target) for index,target in zip(slots,targets))
 
 
-def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,selected_slots=None,progress=lambda value:None,cancelled=lambda:False,processing=None,write_catalog=True):
+def _image_export_names(manager, paths):
+    names = source_names(manager, paths, readable=True, deduplicate=False)
+    counts = Counter(name.casefold() for name in names)
+    reserved = set(counts)
+    next_number = {}
+    for index, (path, name) in enumerate(zip(paths, names)):
+        if counts[name.casefold()] == 1:
+            continue
+        relative = Path(name)
+        extension = Path(path).suffix[1:].lower()
+        stem = f'{relative.stem}_{extension}'
+        candidate = relative.with_name(stem + relative.suffix).as_posix()
+        key = candidate.casefold()
+        if key in reserved:
+            number = next_number.get(key, 2)
+            while True:
+                candidate = relative.with_name(f'{stem}_{number:03d}{relative.suffix}').as_posix()
+                number += 1
+                if candidate.casefold() not in reserved:
+                    break
+            next_number[key] = number
+        reserved.add(candidate.casefold())
+        names[index] = candidate
+    return names
+
+
+def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,selected_slots=None,progress=lambda value:None,cancelled=lambda:False,processing=None,write_catalog=True,image_names=None):
     """Process once, export each algorithm at output scale, compose from disk."""
     checkpoint=getattr(manager,'_export_checkpoint',lambda:None)
     report=progress
@@ -124,7 +151,12 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
     root=Path(root)/('video' if getattr(manager,'video_mode',False) else 'image')
     root.mkdir(parents=True,exist_ok=True)
     if write_catalog:write_source_catalog(manager,root)
-    names=source_names(manager,paths,readable=True)
+    names = image_names
+    if names is None and bits & 6:
+        if getattr(manager,'video_mode',False):
+            names = source_names(manager, paths, readable=True)
+        else:
+            names = _image_export_names(manager, paths)
     slots=selection_slots(manager) if selected_slots is None else list(dict.fromkeys(selected_slots))
     if any(not 0<=i<len(paths) for i in slots):raise ValueError('Selection is outside the exported page')
     moves=[]
@@ -276,9 +308,21 @@ def _close_export_processing(stage):
 
 
 def _finish_moves(moves):
-    for source,target in moves:
-        if Path(source).is_file() and Path(source).resolve()!=Path(target).resolve():
-            Path(source).unlink()
+    outputs = {}
+    originals = {}
+    for source, target in moves:
+        source_path = Path(source)
+        original = source_path.resolve()
+        destination = Path(target).resolve()
+        if not destination.is_file() or destination.stat().st_size == 0:
+            raise ValueError(f'Cannot move source images: missing or empty export {target}')
+        if destination in outputs and outputs[destination] != original:
+            raise ValueError(f'Cannot move source images: multiple sources share export {target}')
+        outputs[destination] = original
+        originals[source_path] = original
+    for source, original in originals.items():
+        if original not in outputs and source.is_file():
+            source.unlink()
 
 
 def export_selection(manager, output, boxes, bulk, painted, grid):
@@ -295,6 +339,31 @@ def export_selection(manager, output, boxes, bulk, painted, grid):
     return pages, clicked
 
 
+def _set_image_export_paths(manager, work, page):
+    if page == manager.action_count and manager.flist:
+        work.flist = list(manager.flist)
+        work._flist_groups = copy.deepcopy(manager._flist_groups)
+    else:
+        work.get_flist()
+
+
+def _plan_image_export_names(manager, pages, checkpoint, cancelled):
+    # Use all pages, including completed ones, to keep resumed names stable.
+    work = copy.copy(manager)
+    paths = []
+    offsets = [0]
+    for page in pages:
+        checkpoint()
+        if cancelled():
+            raise CancelledError()
+        work.set_action_count(page)
+        _set_image_export_paths(manager, work, page)
+        paths.extend(work.flist)
+        offsets.append(len(paths))
+    names = _image_export_names(manager, paths)
+    return [names[start:end] for start, end in zip(offsets, offsets[1:])]
+
+
 def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, boxes, save_format,
                    decoder, cancelled, checkpoint, progress, resume=None, reuse=None, isolate_video=False):
     """Run a snapshot export without reading controls or posting GUI events."""
@@ -309,6 +378,9 @@ def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, b
                 getattr(manager,'_cache_original_paths',())))
         manager.flist=list(getattr(source,'flist',()))
         manager._flist_groups=copy.deepcopy(getattr(source,'_flist_groups',None))
+        bits = output + 1
+        named_images = not manager.video_mode and (bits & 2 or (boxes and bits & 4))
+        image_names = _plan_image_export_names(manager, pages, checkpoint, cancelled) if named_images else None
         manager._export_checkpoint=checkpoint
         manager._export_writers=resources.enter_context(ThreadPoolExecutor(
             max(1,int(job_config.thread)),thread_name_prefix='export-file'))
@@ -345,7 +417,7 @@ def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, b
             try:
                 return export_page(work,root,output,job_config.memory_budget,job_config.thread,
                     defer_moves=True,selected_slots=slots,cancelled=cancelled,processing=processing,
-                    write_catalog=number==completed)
+                    write_catalog=number==completed, image_names=None if image_names is None else image_names[number])
             finally:work.clear_cache()
 
         def decode(path,first,last,vid,config):
@@ -372,10 +444,8 @@ def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, b
                     spans=page_segments(cfg.video_num_list,cfg.count_per_action,page,cfg.parallel_to_sequential)
                     work.flist=[str(Path(cfg.video_path[vid])/decoder._filename_converter(index,vid,cfg))
                                 for vid,first,stop in spans for index in range(first,stop)]
-                elif page==manager.action_count and getattr(manager,'flist',None):
-                    work.flist=list(manager.flist)
-                    work._flist_groups=copy.deepcopy(getattr(manager,'_flist_groups',None))
-                else:work.get_flist()
+                else:
+                    _set_image_export_paths(manager, work, page)
                 slots=list(range(len(work.flist))) if bulk else selection_slots(work,clicked)
                 leases=ExitStack()
                 try:

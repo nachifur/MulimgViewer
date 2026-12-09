@@ -137,7 +137,7 @@ def component(name):
     return value
 
 
-def source_names(manager, paths, *, readable=False):
+def source_names(manager, paths, *, readable=False, deduplicate=True):
     from .status_bar import key
     index=getattr(manager,'_status_source_index',None)
     folders={key(Path(p).absolute()):i for p,i in index.folders.items()} if index is not None else {
@@ -150,8 +150,9 @@ def source_names(manager, paths, *, readable=False):
         directory=(directories.get(folders[source],Path(path).parent.name) if readable
                    else f'source_{folders[source]+1:03d}')
         name=Path(directory)/(Path(path).stem+'.png')
-        count=seen.get(str(name),0)+1;seen[str(name)]=count
-        if count>1:name=name.parent/f'entry_{count:03d}'/name.name
+        if deduplicate:
+            count=seen.get(str(name),0)+1;seen[str(name)]=count
+            if count>1:name=name.parent/f'entry_{count:03d}'/name.name
         result.append(name.as_posix())
     return result
 

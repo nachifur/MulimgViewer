@@ -87,7 +87,8 @@ class FrontendParityTests(unittest.TestCase):
             Image.new('RGB', (24, 16), (50, index, 130)).save(source / f'{index:02}.png')
         return source
 
-    def open_web(self, browser, source, count):
+    @staticmethod
+    def open_web(browser, source, count):
         browser.evaluate('command("open",' + json.dumps({
             'paths': [str(source)],
             'settings': {'choice_input_mode': 0, 'video_mode': False, 'row_col': '1,1'},
@@ -95,7 +96,8 @@ class FrontendParityTests(unittest.TestCase):
         eventually(lambda: browser.evaluate(f'revision>0 && Number(el("slider").max)==={count}'),
                    'The source did not appear in the browser')
 
-    def open_index(self, browser):
+    @staticmethod
+    def open_index(browser):
         browser.evaluate('openIndex()')
         eventually(lambda: browser.evaluate('indexDialog.open && indexRows?.total>0'), 'Index did not open')
 
@@ -152,7 +154,8 @@ class FrontendParityTests(unittest.TestCase):
                 before = browser.evaluate('stage.scrollLeft')
                 browser.call('Input.dispatchMouseEvent', dict(
                     type='mouseWheel', x=x, y=y, deltaX=delta, deltaY=0))
-                eventually(lambda: browser.evaluate('stage.scrollLeft') == before + direction * step,
+                expected_left = before + direction * step
+                eventually(lambda expected_left=expected_left: browser.evaluate('stage.scrollLeft') == expected_left,
                            'Horizontal wheel did not move the viewport')
             self.assertEqual(browser.evaluate('[stage.scrollLeft,stage.scrollTop]'), [0, 0])
 
@@ -162,7 +165,7 @@ class FrontendParityTests(unittest.TestCase):
                 for delta, offset in ((120, expected), (-120, 0)):
                     browser.call('Input.dispatchMouseEvent', dict(
                         type='mouseWheel', x=x, y=y, deltaX=0, deltaY=delta))
-                    eventually(lambda: browser.evaluate('stage.scrollTop') == offset,
+                    eventually(lambda offset=offset: browser.evaluate('stage.scrollTop') == offset,
                                'Vertical wheel did not move by the expected distance')
             self.assertEqual(browser.evaluate('stage.scrollLeft'), 0)
 
@@ -171,7 +174,9 @@ class FrontendParityTests(unittest.TestCase):
         frame._set_accelerator_focus(frame)
 
         def inspect_preferences(dialog):
-            tabs = next(child for child in dialog.GetChildren() if isinstance(child, wx.Notebook))
+            notebooks = (child for child in dialog.GetChildren() if isinstance(child, wx.Notebook))
+            tabs = next(notebooks, None)
+            self.assertIsNotNone(tabs, 'Preferences notebook was not created')
             self.assertTrue(any(isinstance(field, wx.TextCtrl) and field.GetValue() == 'SHIFT+S'
                                 and field.IsEditable() for field in tabs.GetPage(0).GetChildren()))
             return wx.ID_CANCEL
@@ -728,7 +733,8 @@ class FrontendParityTests(unittest.TestCase):
             eventually(lambda: browser.evaluate("el('saveProgress').title===uiText('Save: success')"),
                        'The successful save was not shown in the status bar')
 
-    def drop_command_replies(self, browser, actions):
+    @staticmethod
+    def drop_command_replies(browser, actions):
         browser.evaluate("""window.lostReplies={};const send=fetch;
             window.fetch=async(path,options)=>{
                 const action=options?.headers?.['X-Viewer-Action'];
@@ -974,7 +980,8 @@ class FrontendParityTests(unittest.TestCase):
                         el('offset').dispatchEvent(new KeyboardEvent('keydown',
                             {key:'Enter',bubbles:true,cancelable:true}));void 0""")
                     expected = native.row_id.GetValue()
-                    eventually(lambda: browser.evaluate("[indexSelection?.index,el('offset').value]") == [int(expected) - 1, expected],
+                    selection = [int(expected) - 1, expected]
+                    eventually(lambda selection=selection: browser.evaluate("[indexSelection?.index,el('offset').value]") == selection,
                                'Browser did not select the requested index row')
                     self.assertEqual(browser.evaluate("el('offset').value"), expected)
 
@@ -1149,7 +1156,7 @@ class FrontendParityTests(unittest.TestCase):
                         field.dispatchEvent(new Event('input',{bubbles:true}));
                         field.dispatchEvent(new Event('change',{bubbles:true}));
                     }controlCommands.then(()=>true)""")
-                    eventually(lambda: browser.evaluate('displayVideo') == video,
+                    eventually(lambda video=video: browser.evaluate('displayVideo') == video,
                                'Browser did not present the acknowledged media mode')
                     expected = {name: getattr(frame, aliases.get(name, name)).IsEnabled() for name in names}
                     actual = browser.evaluate('Object.fromEntries(' + json.dumps(names) +
@@ -1238,7 +1245,7 @@ class FrontendParityTests(unittest.TestCase):
                     self.assertFalse(target.exists(), 'IME confirmation must not export')
                     self.assertTrue(browser.evaluate("el('picker').open"))
                     browser.press_enter()
-                    eventually(lambda: target.is_file() and not browser.evaluate("el('picker').open"),
+                    eventually(lambda target=target: target.is_file() and not browser.evaluate("el('picker').open"),
                                'Enter in the filename did not save and close the picker')
                     if purpose == 'configuration-export':
                         self.assertEqual(json.loads(target.read_text(encoding='utf-8'))['output'],
@@ -1246,8 +1253,11 @@ class FrontendParityTests(unittest.TestCase):
                     else:
                         # Both clients close the filename dialog before the
                         # background XLSX writer finishes. Wait for its result.
-                        eventually(lambda: browser.evaluate("!indexExportBusy && el('indexStatus').textContent==="
-                                   "formatMessage('Exported: {path}',{path:" + json.dumps(str(target)) + '})'),
+                        exported = (
+                            "!indexExportBusy && el('indexStatus').textContent==="
+                            "formatMessage('Exported: {path}',{path:" + json.dumps(str(target)) + '})'
+                        )
+                        eventually(lambda exported=exported: browser.evaluate(exported),
                                    'Index export did not report completion')
                         with ZipFile(target) as workbook:
                             self.assertIn('xl/workbook.xml', workbook.namelist())

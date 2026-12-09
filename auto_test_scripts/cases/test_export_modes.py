@@ -113,6 +113,89 @@ class ExportModesTests(unittest.TestCase):
             xy_magnifier=[],shared_config=SimpleNamespace(video_mode=video,memory_budget=256*1024**2,thread=workers),
             SetStatusText_=lambda values:None)
 
+    def test_same_stem_across_pages_keeps_each_original_extension_in_the_output_name(self):
+        from mulimgviewer.src.image_encoding import PNG
+
+        sources = self.root / 'a'
+        for name in ('0.png', '1.png'):
+            (sources / name).unlink()
+        inputs = {
+            'photo.bmp': 'green', 'photo.jpg': 'red', 'photo.png': 'blue',
+            'photo_bmp.png': 'yellow',
+        }
+        expected = {}
+        for (name, color), output in zip(inputs.items(), (
+                'photo_bmp_002.png', 'photo_jpg.png', 'photo_png.png', 'photo_bmp.png')):
+            source = sources / name
+            Image.new('RGB', (24, 16), color).save(source)
+            with Image.open(source) as image:
+                expected[output] = image.getpixel((0, 0))
+
+        for move in (False, True):
+            with self.subTest(move=move):
+                manager = self.manager(2, False, False, 'original')
+                manager.set_count_per_action(1)
+                manager.set_action_count(0)
+                manager.get_flist()
+                manager.layout_params[11] = move
+                self.assertEqual(manager.max_action_num, 4)
+                job = self.export_job(manager, workers=3)
+                output = self.root / f'collision_{move}'
+                output.mkdir()
+                job.out_path_str = str(output)
+                job.choice_output.GetSelection = lambda: 1
+                job.save_format.GetSelection = lambda: PNG
+                statuses = []
+                job.SetStatusText_ = statuses.append
+
+                save_viewer(job)
+
+                self.assertEqual(statuses[-1][2], 'Save success!')
+                selected = output / 'image/algorithms/original/select_images/a'
+                actual = {}
+                for path in selected.glob('*.png'):
+                    with Image.open(path) as image:
+                        actual[path.name] = image.convert('RGB').getpixel((0, 0))
+                self.assertEqual(actual, expected)
+                self.assertEqual({path.name for path in sources.iterdir()}, set() if move else set(inputs))
+
+    def test_move_validation_keeps_all_sources_when_an_output_is_missing_or_shared(self):
+        from mulimgviewer.src.export_controller import _finish_moves
+
+        first = self.root / 'a/0.png'
+        second = self.root / 'a/1.png'
+        target = self.root / 'target.png'
+        target.write_bytes(first.read_bytes())
+        for second_target in (self.root / 'missing.png', target):
+            with self.subTest(second_target=second_target):
+                with self.assertRaises(ValueError):
+                    _finish_moves([(first, target), (second, second_target)])
+                self.assertTrue(first.is_file())
+                self.assertTrue(second.is_file())
+
+    def test_large_sequential_directory_excludes_non_images_from_pages_and_index(self):
+        from mulimgviewer.src.data import SharedConfig
+        from mulimgviewer.src.index_model import IndexCatalog
+
+        directory = self.root / 'a'
+        (directory / '1.png').unlink()
+        for i in range(99):
+            (directory / f'note-{i}.txt').write_text('not an image', encoding='utf-8')
+
+        for new_entry in (None, 'one-more.txt', 'directory.png'):
+            with self.subTest(new_entry=new_entry):
+                if new_entry == 'one-more.txt':
+                    (directory / new_entry).write_text('not an image', encoding='utf-8')
+                elif new_entry:
+                    (directory / new_entry).mkdir()
+                manager = self.manager(2, False, False, 'original')
+                manager.set_count_per_action(1)
+                model = IndexCatalog(manager, SharedConfig())
+                self.assertEqual(manager.max_action_num, 1)
+                self.assertEqual(model.pages, 1)
+                self.assertEqual(model.sources, 1)
+                self.assertEqual(Path(model.source_row(0)[4]), directory / '0.png')
+
     def test_bulk_pages_really_stitch_in_parallel_with_one_shared_budget(self):
         import threading
         from unittest.mock import patch

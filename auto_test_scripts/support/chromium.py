@@ -36,8 +36,12 @@ class Browser:
         if b' 101 ' not in status:
             self.close()
             raise RuntimeError(f'Chromium rejected DevTools connection: {status!r}')
-        while self.stream.readline().strip():
-            pass
+        for header in self.stream:
+            if header == b'\r\n':
+                break
+        else:
+            self.close()
+            raise EOFError('Chromium closed the DevTools connection during the handshake')
 
     def close(self):
         self.stream.close()

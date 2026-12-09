@@ -198,16 +198,11 @@ class ImgData():
         base = Path(self.input_path).absolute().parent
         dataset = [str((Path(item).expanduser() if Path(item).expanduser().is_absolute()
                         else base / Path(item).expanduser())) for item in dataset if item.strip()]
-        if len(dataset) == 0:
-            validdataset = []
-            self.dataset_mode = False
-        elif len(dataset) < 100:
-            validdataset = [item for item in dataset if Path(
-                item).is_file() and Path(item).suffix.lower() in format_group]
-            self.dataset_mode = False
-        else:
-            validdataset = dataset
-            self.dataset_mode = True
+        self.dataset_mode = len(dataset) >= 100
+        validdataset = [
+            item for item in dataset
+            if os.path.splitext(item)[1].lower() in format_group and os.path.isfile(item)
+        ]
         return validdataset
 
     def get_name_list_from_lf(self):
@@ -222,7 +217,7 @@ class ImgData():
         formats = set(self.format_group)
         self.dataset_mode = False
         for path in self.path_list:
-            with os.scandir(path) as listing:
+            with os.scandir(str(path)) as listing:
                 names = [entry.name for entry in listing
                          if os.path.splitext(entry.name)[1].lower() in formats and entry.is_file()]
             large_dataset = len(names) > 100

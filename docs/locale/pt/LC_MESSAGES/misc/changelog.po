@@ -60,34 +60,6 @@ msgstr "Corrigido um problema de exibição que afeta imagens com um canal alfa 
 msgid "桌面界面和使用手册支持 15 种语言；从语言菜单切换，配置会记住选择。"
 msgstr "A interface e o manual estão disponíveis em 15 idiomas. A configuração guarda o idioma escolhido no menu."
 
-
-msgid "与 `3892888c` 相比的变化"
-msgstr "Alterações desde `3892888c`"
-
-msgid "**本机网页端。** 新增 `--web`，通过浏览器打开同一个应用。可在网页内选择本机来源、并排看图或播放视频、画放大框、挑图、查索引和保存。正常启动仍打开桌面版。见[下载与安装](../resources/install.md)。"
-msgstr "**Interface web local.** Use `--web` para abrir a aplicação no navegador. É possível escolher fontes locais, comparar imagens e vídeos, desenhar ampliações, selecionar imagens, consultar o índice e guardar. O arranque normal abre o ambiente de trabalho. Consulte [Transferência e instalação](../resources/install.md)."
-
-msgid "**配置与快捷键。** 新增 Preferences，可编辑快捷键和 EXIF 显示字段。新增 JSON 配置 Import / Export，可在两端交换设置。界面语言、未应用的设置草稿和侧栏布局可随会话恢复，手动保存的配置仍可单独加载。修改快捷键后，菜单和工具栏提示随之更新。"
-msgstr "**Configuração e atalhos.** Preferences edita atalhos e campos EXIF. Import / Export em JSON permite transferir as definições. A sessão restaura o idioma, os rascunhos e o painel lateral. Load recupera a configuração guardada manualmente. Menus e dicas mostram os atalhos ativos."
-
-msgid "**显示与侧栏。** 新增 Follow system scale，刷新后应用。原来的放大图比例选项更名为 Match image ratio。两端均可用 `Alt+Shift+←/→` 调整右栏宽度，用 `Alt+Shift+Home` 恢复自动宽度。见[右侧设置栏](../resources/settings.md)。"
-msgstr "**Visualização e painel lateral.** Follow system scale é aplicado com Refresh. A opção de proporção da ampliação chama-se Match image ratio. `Alt+Shift+←/→` ajusta a largura e `Alt+Shift+Home` restaura a largura automática nas duas interfaces. Consulte [Painel de definições](../resources/settings.md)."
-
-msgid "**画布与选图。** 在图像区按 `Shift+F10` 可打开右键菜单。双击清框、单框移动、并行挑图和标题注入按当前显示页及选中的位置操作。页面已切换时，旧菜单的选图和编辑不会作用到新页。旋转或镜像会先暂停播放，并以来源文件原格式写回。"
-msgstr "**Área de imagem e seleção.** `Shift+F10` abre o menu contextual. Limpar com clique duplo, mover molduras, selecionar em paralelo e inserir títulos afeta a página e a seleção visíveis. Um menu antigo não altera a página nova. Rodar ou espelhar pausa a reprodução e mantém o formato da fonte."
-
-msgid "**刷新和播放。** 换源及刷新在后台准备。失败或取消时保留原画面。只改显示比例或放大框比例时，可复用未变化的视频来源。间隔和缓存数值在提交后反馈有效值。缓存参数无效时保留上一个有效值。性能提示和状态栏采用两端共享的状态数据。"
-msgstr "**Atualização e reprodução.** A mudança de fonte e a atualização são preparadas em segundo plano. Falhas ou cancelamentos preservam a imagem. Alterar só a escala ou proporção pode reutilizar os vídeos. Os campos mostram os valores efetivos após aplicação. Um valor de cache inválido mantém o último válido. Os dados de desempenho e estado são partilhados."
-
-msgid "**保存与索引。** 保存按点击时的画面、选中项和设置执行，随后选择目录也会保留这次保存请求。网页可显示保存进度、暂停、继续和取消。索引仍支持搜索、复制路径、双向定位和 Excel 导出。两端使用同一跳转规则，覆盖现有配置或 Excel 文件时会二次确认。"
-msgstr "**Gravação e índice.** O clique captura a página, a seleção e as definições, mesmo que a pasta seja escolhida depois. O navegador mostra o progresso e permite pausar, continuar e cancelar. O índice permite pesquisar, copiar caminhos, localizar nos dois sentidos e exportar para Excel. As regras de salto são comuns e a substituição exige confirmação."
-
-msgid "**缓存和维护。** 正常启动时使用系统临时目录中的 `mulimg-session-*` 缓存，桌面和网页会话互不清理对方的缓存。正常退出会清理本次会话的临时缓存。媒体处理、播放与导出由共享后端实现，桌面和网页各自负责界面。见[开发指南](../dev/dev.md)。"
-msgstr "**Cache e manutenção.** Cada sessão usa um `mulimg-session-*` próprio no diretório temporário do sistema. A saída normal limpa essa cache. O processamento, a reprodução e a exportação usam o mesmo backend. Consulte o [Guia de desenvolvimento](../dev/dev.md)."
-
-msgid "**操作细节。** 文本输入框保留 Ctrl+A 和普通字母输入，编辑控件时方向键优先操作控件。网页显示大画布时按可视区域分块，图像悬停可查看坐标、RGBA 和尺寸。网页的 Fit window to image 可请求调整独立窗口，普通标签页仍可使用页面内的画布布局。"
-msgstr "**Detalhes de interação.** Ctrl+A e as letras permanecem nos campos de texto. As setas atuam no controlo focado. O navegador carrega os blocos visíveis de telas grandes. Passe o cursor sobre a imagem para ver coordenadas, RGBA e tamanhos. Fit window to image pode solicitar o redimensionamento de uma janela independente. Um separador normal usa a disposição da página."
-
 msgid "4.0.0b1"
 msgstr "4.0.0b1"
 

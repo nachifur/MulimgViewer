@@ -60,34 +60,6 @@ msgstr "Se solucionó un problema de visualización que afecta a las imágenes c
 msgid "桌面界面和使用手册支持 15 种语言；从语言菜单切换，配置会记住选择。"
 msgstr "La interfaz y el manual admiten 15 idiomas. El idioma elegido en el menú se guarda en la configuración."
 
-
-msgid "与 `3892888c` 相比的变化"
-msgstr "Cambios desde `3892888c`"
-
-msgid "**本机网页端。** 新增 `--web`，通过浏览器打开同一个应用。可在网页内选择本机来源、并排看图或播放视频、画放大框、挑图、查索引和保存。正常启动仍打开桌面版。见[下载与安装](../resources/install.md)。"
-msgstr "**Interfaz web local.** Inicia la aplicación en el navegador con `--web`. Puedes elegir fuentes locales, comparar imágenes o vídeos, dibujar ampliaciones, seleccionar imágenes, consultar el índice y guardar. El inicio normal abre el escritorio. Consulta [Descarga e instalación](../resources/install.md)."
-
-msgid "**配置与快捷键。** 新增 Preferences，可编辑快捷键和 EXIF 显示字段。新增 JSON 配置 Import / Export，可在两端交换设置。界面语言、未应用的设置草稿和侧栏布局可随会话恢复，手动保存的配置仍可单独加载。修改快捷键后，菜单和工具栏提示随之更新。"
-msgstr "**Configuración y atajos.** Preferences permite editar atajos y campos EXIF. Import / Export en JSON permite intercambiar ajustes. La sesión restaura el idioma, los cambios pendientes y la barra lateral. Load recupera la configuración guardada manualmente. Los menús y las ayudas muestran los atajos vigentes."
-
-msgid "**显示与侧栏。** 新增 Follow system scale，刷新后应用。原来的放大图比例选项更名为 Match image ratio。两端均可用 `Alt+Shift+←/→` 调整右栏宽度，用 `Alt+Shift+Home` 恢复自动宽度。见[右侧设置栏](../resources/settings.md)。"
-msgstr "**Visualización y barra lateral.** Follow system scale se aplica al pulsar Refresh. La opción de proporción de la ampliación ahora se llama Match image ratio. En ambas interfaces, `Alt+Shift+←/→` cambia el ancho y `Alt+Shift+Home` restaura el ancho automático. Consulta [Barra de ajustes](../resources/settings.md)."
-
-msgid "**画布与选图。** 在图像区按 `Shift+F10` 可打开右键菜单。双击清框、单框移动、并行挑图和标题注入按当前显示页及选中的位置操作。页面已切换时，旧菜单的选图和编辑不会作用到新页。旋转或镜像会先暂停播放，并以来源文件原格式写回。"
-msgstr "**Lienzo y selección.** Pulsa `Shift+F10` en el área de imagen para abrir el menú contextual. Borrar con doble clic, mover marcos, seleccionar en paralelo e insertar títulos afecta a la página y selección visibles. Un menú antiguo no actúa sobre una página nueva. Rotar o reflejar pausa la reproducción y conserva el formato original."
-
-msgid "**刷新和播放。** 换源及刷新在后台准备。失败或取消时保留原画面。只改显示比例或放大框比例时，可复用未变化的视频来源。间隔和缓存数值在提交后反馈有效值。缓存参数无效时保留上一个有效值。性能提示和状态栏采用两端共享的状态数据。"
-msgstr "**Actualización y reproducción.** El cambio de fuente y la actualización se preparan en segundo plano. Si fallan o se cancelan, se conserva la imagen. Cambiar solo la escala o la proporción puede reutilizar los vídeos. Los campos muestran valores efectivos tras aplicarlos. Un valor de caché inválido mantiene el anterior. Se comparten los datos de rendimiento y estado."
-
-msgid "**保存与索引。** 保存按点击时的画面、选中项和设置执行，随后选择目录也会保留这次保存请求。网页可显示保存进度、暂停、继续和取消。索引仍支持搜索、复制路径、双向定位和 Excel 导出。两端使用同一跳转规则，覆盖现有配置或 Excel 文件时会二次确认。"
-msgstr "**Guardado e índice.** Se captura la página, la selección y los ajustes al pulsar Guardar, incluso si el directorio se elige después. El navegador muestra el progreso y permite pausar, continuar y cancelar. El índice permite buscar, copiar rutas, localizar en ambos sentidos y exportar a Excel. Se comparten las reglas de salto y se pide permiso para sobrescribir."
-
-msgid "**缓存和维护。** 正常启动时使用系统临时目录中的 `mulimg-session-*` 缓存，桌面和网页会话互不清理对方的缓存。正常退出会清理本次会话的临时缓存。媒体处理、播放与导出由共享后端实现，桌面和网页各自负责界面。见[开发指南](../dev/dev.md)。"
-msgstr "**Caché y mantenimiento.** Cada sesión usa su propio `mulimg-session-*` en el directorio temporal del sistema. Al salir normalmente se elimina esa caché. Ambas interfaces comparten el procesamiento, la reproducción y la exportación. Consulta la [Guía de desarrollo](../dev/dev.md)."
-
-msgid "**操作细节。** 文本输入框保留 Ctrl+A 和普通字母输入，编辑控件时方向键优先操作控件。网页显示大画布时按可视区域分块，图像悬停可查看坐标、RGBA 和尺寸。网页的 Fit window to image 可请求调整独立窗口，普通标签页仍可使用页面内的画布布局。"
-msgstr "**Detalles de interacción.** Ctrl+A y las letras permanecen en los campos de texto, y las flechas controlan el editor enfocado. El navegador carga las teselas visibles de lienzos grandes. Pasa el cursor sobre la imagen para ver coordenadas, RGBA y tamaños. Fit window to image puede solicitar redimensionar una ventana independiente. Una pestaña normal usa el diseño de la página."
-
 msgid "4.0.0b1"
 msgstr "4.0.0b1"
 

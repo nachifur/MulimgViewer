@@ -1,0 +1,78 @@
+# Hindi translations for MulimgViewer.
+# Copyright (C) 2026 MulimgViewer contributors
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-09 18:12+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: hi\n"
+"Language-Team: hi <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../misc/related-tools.md:1
+msgid "相关工具"
+msgstr "संबंधित उपकरण"
+
+#: ../../misc/related-tools.md:3
+msgid "这里介绍与图像浏览、对比和处理相关的工具，方便按使用场景选择。"
+msgstr "चित्र देखने, तुलना करने और संसाधित करने के उपकरण, ताकि आप अपने काम के अनुसार चुन सकें।"
+
+#: ../../misc/related-tools.md:5
+msgid "View Multiple Images"
+msgstr "View Multiple Images"
+
+#: ../../misc/related-tools.md:7
+msgid ""
+"[打开在线工具](https://www.view-multiple-images.com/) · [使用指南](https://www.view-multiple-"
+"images.com/en/guide)"
+msgstr ""
+"[ऑनलाइन उपकरण खोलें](https://www.view-multiple-images.com/) · [उपयोगकर्ता "
+"मार्गदर्शिका](https://www.view-multiple-images.com/en/guide)"
+
+#: ../../misc/related-tools.md:9
+msgid "在浏览器中并排查看和比较多张图片，适合快速核对照片、截图或设计稿，无需安装桌面软件。"
+msgstr ""
+"ब्राउज़र में चित्रों को साथ-साथ देखें और तुलना करें। डेस्कटॉप सॉफ़्टवेयर स्थापित किए बिना फ़ोटो, "
+"स्क्रीनशॉट या डिज़ाइन की त्वरित जाँच के लिए उपयोगी।"
+
+#: ../../misc/related-tools.md:11
+msgid "最多并排显示 9 张图片，支持拖动、缩放和同步缩放平移。"
+msgstr "खींचने, ज़ूम करने और समन्वित ज़ूम व पैन के साथ अधिकतम 9 चित्र साथ-साथ दिखाएँ।"
+
+#: ../../misc/related-tools.md:12
+msgid "支持滑动分隔对比、像素差异检查、A/B 切换和叠加对齐。"
+msgstr "तुलना स्लाइडर, पिक्सेल अंतर जाँच, A/B स्विचिंग और ओवरले संरेखण का समर्थन करता है।"
+
+#: ../../misc/related-tools.md:13
+msgid "可将当前布局导出为拼接 PNG，也可保存图片和设置为项目文件。"
+msgstr ""
+"वर्तमान लेआउट को संयुक्त PNG के रूप में निर्यात करें, या चित्रों और सेटिंग्स को प्रोजेक्ट फ़ाइल "
+"में सहेजें।"
+
+#: ../../misc/related-tools.md:15
+msgid ""
+"以上功能依据[工具官网](https://www.view-multiple-images.com/en)介绍整理。本工具由社区成员在 [Issue "
+"#222](https://github.com/nachifur/MulimgViewer/issues/222) 中推荐。"
+msgstr ""
+"सुविधाओं का सारांश [आधिकारिक वेबसाइट](https://www.view-multiple-images.com/en) पर आधारित है। "
+"समुदाय के एक सदस्य ने [Issue #222](https://github.com/nachifur/MulimgViewer/issues/222) में यह "
+"उपकरण सुझाया।"
+
+#: ../../misc/related-tools.md:17
+msgid "推荐其他工具"
+msgstr "अन्य उपकरण सुझाएँ"
+
+#: ../../misc/related-tools.md:19
+msgid "欢迎通过 [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues) 推荐相关工具，附上官网链接、主要用途和适用场景。"
+msgstr ""
+"[GitHub Issue](https://github.com/nachifur/MulimgViewer/issues) के माध्यम से संबंधित उपकरण सुझाएँ"
+" और आधिकारिक वेबसाइट, मुख्य उद्देश्य तथा उपयुक्त उपयोग के उदाहरण शामिल करें।"

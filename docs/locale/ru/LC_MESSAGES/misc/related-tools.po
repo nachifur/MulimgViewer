@@ -1,0 +1,85 @@
+# Russian translations for MulimgViewer.
+# Copyright (C) 2026 MulimgViewer contributors
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-09 18:12+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=n % 10 == 1 && n % 100 != 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 &&"
+" (n % 100 < 12 || n % 100 > 14) ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../misc/related-tools.md:1
+msgid "相关工具"
+msgstr "Связанные инструменты"
+
+#: ../../misc/related-tools.md:3
+msgid "这里介绍与图像浏览、对比和处理相关的工具，方便按使用场景选择。"
+msgstr ""
+"Инструменты для просмотра, сравнения и обработки изображений, которые можно выбрать под свою "
+"задачу."
+
+#: ../../misc/related-tools.md:5
+msgid "View Multiple Images"
+msgstr "View Multiple Images"
+
+#: ../../misc/related-tools.md:7
+msgid ""
+"[打开在线工具](https://www.view-multiple-images.com/) · [使用指南](https://www.view-multiple-"
+"images.com/en/guide)"
+msgstr ""
+"[Открыть онлайн-инструмент](https://www.view-multiple-images.com/) · [Руководство "
+"пользователя](https://www.view-multiple-images.com/en/guide)"
+
+#: ../../misc/related-tools.md:9
+msgid "在浏览器中并排查看和比较多张图片，适合快速核对照片、截图或设计稿，无需安装桌面软件。"
+msgstr ""
+"Просматривайте и сравнивайте изображения рядом в браузере. Подходит для быстрой проверки "
+"фотографий, снимков экрана и макетов без установки настольной программы."
+
+#: ../../misc/related-tools.md:11
+msgid "最多并排显示 9 张图片，支持拖动、缩放和同步缩放平移。"
+msgstr ""
+"Отображает до 9 изображений рядом, поддерживает перетаскивание, масштабирование и синхронное "
+"масштабирование и перемещение."
+
+#: ../../misc/related-tools.md:12
+msgid "支持滑动分隔对比、像素差异检查、A/B 切换和叠加对齐。"
+msgstr ""
+"Поддерживает сравнение ползунком, проверку различий пикселей, переключение A/B и совмещение "
+"наложением."
+
+#: ../../misc/related-tools.md:13
+msgid "可将当前布局导出为拼接 PNG，也可保存图片和设置为项目文件。"
+msgstr ""
+"Экспортируйте текущую компоновку в объединённый PNG или сохраните изображения и настройки в файле"
+" проекта."
+
+#: ../../misc/related-tools.md:15
+msgid ""
+"以上功能依据[工具官网](https://www.view-multiple-images.com/en)介绍整理。本工具由社区成员在 [Issue "
+"#222](https://github.com/nachifur/MulimgViewer/issues/222) 中推荐。"
+msgstr ""
+"Возможности описаны по материалам [официального сайта](https://www.view-multiple-images.com/en). "
+"Участник сообщества рекомендовал этот инструмент в [Issue "
+"#222](https://github.com/nachifur/MulimgViewer/issues/222)."
+
+#: ../../misc/related-tools.md:17
+msgid "推荐其他工具"
+msgstr "Предложить другие инструменты"
+
+#: ../../misc/related-tools.md:19
+msgid "欢迎通过 [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues) 推荐相关工具，附上官网链接、主要用途和适用场景。"
+msgstr ""
+"Предлагайте инструменты через [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues), "
+"указав официальный сайт, основное назначение и подходящие сценарии использования."

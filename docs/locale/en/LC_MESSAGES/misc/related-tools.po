@@ -1,0 +1,77 @@
+# English translations for MulimgViewer.
+# Copyright (C) 2026 MulimgViewer contributors
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-09 18:12+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../misc/related-tools.md:1
+msgid "相关工具"
+msgstr "Related tools"
+
+#: ../../misc/related-tools.md:3
+msgid "这里介绍与图像浏览、对比和处理相关的工具，方便按使用场景选择。"
+msgstr "Tools for browsing, comparing, and processing images, to help you choose for your workflow."
+
+#: ../../misc/related-tools.md:5
+msgid "View Multiple Images"
+msgstr "View Multiple Images"
+
+#: ../../misc/related-tools.md:7
+msgid ""
+"[打开在线工具](https://www.view-multiple-images.com/) · [使用指南](https://www.view-multiple-"
+"images.com/en/guide)"
+msgstr ""
+"[Open the online tool](https://www.view-multiple-images.com/) · [User guide](https://www.view-"
+"multiple-images.com/en/guide)"
+
+#: ../../misc/related-tools.md:9
+msgid "在浏览器中并排查看和比较多张图片，适合快速核对照片、截图或设计稿，无需安装桌面软件。"
+msgstr ""
+"View and compare images side by side in your browser. Useful for quickly checking photos, "
+"screenshots, or designs without installing desktop software."
+
+#: ../../misc/related-tools.md:11
+msgid "最多并排显示 9 张图片，支持拖动、缩放和同步缩放平移。"
+msgstr "Display up to 9 images side by side, with dragging, zooming, and synchronized zoom and pan."
+
+#: ../../misc/related-tools.md:12
+msgid "支持滑动分隔对比、像素差异检查、A/B 切换和叠加对齐。"
+msgstr "Supports a comparison slider, pixel differences, A/B switching, and overlay alignment."
+
+#: ../../misc/related-tools.md:13
+msgid "可将当前布局导出为拼接 PNG，也可保存图片和设置为项目文件。"
+msgstr "Export the current layout as a merged PNG, or save images and settings in a project file."
+
+#: ../../misc/related-tools.md:15
+msgid ""
+"以上功能依据[工具官网](https://www.view-multiple-images.com/en)介绍整理。本工具由社区成员在 [Issue "
+"#222](https://github.com/nachifur/MulimgViewer/issues/222) 中推荐。"
+msgstr ""
+"Features summarized from the [official website](https://www.view-multiple-images.com/en). A "
+"community member recommended this tool in [Issue "
+"#222](https://github.com/nachifur/MulimgViewer/issues/222)."
+
+#: ../../misc/related-tools.md:17
+msgid "推荐其他工具"
+msgstr "Suggest another tool"
+
+#: ../../misc/related-tools.md:19
+msgid "欢迎通过 [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues) 推荐相关工具，附上官网链接、主要用途和适用场景。"
+msgstr ""
+"Recommend related tools through a [GitHub "
+"Issue](https://github.com/nachifur/MulimgViewer/issues), including the official website, main "
+"purpose, and suitable use cases."

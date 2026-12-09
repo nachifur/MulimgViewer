@@ -1,0 +1,52 @@
+# arz translations for MulimgViewer.
+# Copyright (C) 2026 MulimgViewer contributors
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-09 17:50+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: arz\n"
+"Language-Team: arz <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: misc/team.md:3
+msgid "更新日期：2026-12-09"
+msgstr "آخر تحديث: 2026-12-09"
+
+#: misc/team.md:5
+msgid "Maintainer"
+msgstr "Maintainer"
+
+#: misc/team.md:7
+msgid "[nachifur](https://github.com/nachifur)"
+msgstr "[nachifur](https://github.com/nachifur)"
+
+#: misc/team.md:9
+msgid "Core Contributor"
+msgstr "Core Contributor"
+
+#: misc/team.md:11
+msgid "[Chinesehou97](https://github.com/Chinesehou97)"
+msgstr "[Chinesehou97](https://github.com/Chinesehou97)"
+
+#: misc/team.md:13
+msgid "[角色说明与申请](contributing.md) · [贡献致谢](acknowledgements.md)"
+msgstr "[الأدوار والتقديم](contributing.md) · [شكر المساهمين](acknowledgements.md)"
+
+#: ../../misc/team.md:1
+msgid "维护者与核心贡献者"
+msgstr "مسؤولو الصيانة والمساهمون الأساسيون"
+
+#: ../../misc/team.md:3
+msgid "软件用户、QQ 交流群成员及其他参与交流或贡献的人，都是 MulimgViewer 社区的一部分。本页列出已确认的维护者与核心贡献者。"
+msgstr ""
+"مستخدمي البرنامج وأعضاء جروب QQ وكل حد بيشارك في النقاش أو بيساهم هم جزء من مجتمع MulimgViewer. "
+"الصفحة دي بتعرض مسؤولي الصيانة والمساهمين الأساسيين اللي أدوارهم اتأكدت."

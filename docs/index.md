@@ -119,6 +119,9 @@ resources/large-images
 dev/dev
 dev/localization
 dev/release
+misc/contributing
+misc/team
+misc/related-tools
 misc/todo
 ```
 

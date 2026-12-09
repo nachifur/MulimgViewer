@@ -1,13 +1,26 @@
+
 msgid ""
 msgstr ""
+"Project-Id-Version: PROJECT 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-09 18:09+0800\n"
+"PO-Revision-Date: 2026-12-09 00:00+0000\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: hi\n"
-"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: hi <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
 
 msgid "致谢"
 msgstr "आभार"
 
 msgid "感谢 QQ 交流群里提供使用反馈的每一位成员，也感谢以下贡献者。"
-msgstr "क्यूक्यू समूह के सभी सदस्यों को जो प्रतिक्रिया साझा करते हैं, और निम्नलिखित योगदानकर्ताओं का धन्यवाद।"
+msgstr ""
+"क्यूक्यू समूह के सभी सदस्यों को जो प्रतिक्रिया साझा करते हैं, और निम्नलिखित योगदानकर्ताओं का "
+"धन्यवाद।"
 
 msgid "nothingeasy — 输入路径清单的导入与保存建议。"
 msgstr "⁇  इनपुट पथों की सूची आयात और सहेजने का सुझाव दिया गया है।"
@@ -19,7 +32,9 @@ msgid "ymingsu — 实现文件清单导入。"
 msgstr "⁇  लागू फ़ाइल सूची आयात।"
 
 msgid "Faberman — 建议增加图像标题和放大图 1:1 输出，翻译并润色英文 README。"
-msgstr "फैबरमैन  ⁇  चित्र शीर्षक और 1:1 magnifier निर्यात का सुझाव दिया, और अंग्रेजी README का अनुवाद और संपादन किया।"
+msgstr ""
+"फैबरमैन  ⁇  चित्र शीर्षक और 1:1 magnifier निर्यात का सुझाव दिया, और अंग्रेजी README का अनुवाद और "
+"संपादन किया।"
 
 msgid "stefanklut — 建议支持隐藏放大图边框。"
 msgstr "स्टीफनक्लूट ने एक विकल्प का सुझाव दिया जो बढ़ते सीमाओं को छिपाने के लिए है।"
@@ -32,3 +47,274 @@ msgstr "wwhio  ⁇  योगदान ज़ूम-बॉक्स रंग �
 
 msgid "wzy — 引入 CI/CD，搭建多语言 Read the Docs 网站，支持通过 pip 安装。"
 msgstr "wzy  ⁇  CI/CD का परिचय, बहुभाषी Read the Docs होस्टिंग सेटअप और पाइप इंस्टॉलेशन सक्षम किया गया।"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:3
+msgid "感谢在 QQ 交流群和 GitHub 上分享使用场景、报告问题、提出建议的每一位成员。"
+msgstr ""
+"उन सभी को धन्यवाद जिन्होंने उपयोग के मामले साझा किए, समस्याएं बताईं और QQ समूह और GitHub में "
+"सुधार का सुझाव दिया।"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:5
+msgid "v3.9.7 发布以来的贡献"
+msgstr "v3.9.7 से योगदान"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:7
+msgid ""
+"自 v3.9.7 发布以来，截至 2026 年 12 月 9 日，`master` 分支共新增 598 次提交，其中包括 "
+"v4.0.0b1（`51a290d`）发布后对桌面界面和安装文档的一次更新（`8332b72`）。下面介绍这一时期 18 "
+"位贡献者在开发、文档和测试等方面的主要工作。[查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
+msgstr ""
+"v3.9.7 के रिलीज़ से 9 दिसंबर 2026 तक, `master` शाखा में 598 कमिट जोड़े गए, जिसमें डेस्कटॉप "
+"इंटरफ़ेस का अपडेट और v4.0.0b1 के बाद इंस्टॉलेशन दस्तावेज़ (`8332b72`) शामिल है। (`51a290d`)। इस "
+"अवधि के दौरान 18 योगदानकर्ताओं के मुख्य विकास, दस्तावेज़ीकरण और परीक्षण कार्य का वर्णन निम्नलिखित"
+" है। [संस्करणों की तुलना "
+"करें](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:9
+msgid ""
+"**Changhong He（ChanghongHeya）** — "
+"扩展多视频并排联动播放与逐帧对比，增加播放、暂停、正反向浏览和跳帧功能。实现视频元数据读取、抽帧缓存、缓存刷新与拼接调度。[原始实现](https://github.com/nachifur/MulimgViewer/pull/199)"
+msgstr ""
+"**Changhong He（ChanghongHeya）** - विस्तारित सिंक्रनाइज़ साइड-बाय-साइड वीडियो प्लेबैक और "
+"फ्रेम-दर-फ्रेम तुलना, प्ले, पॉज़, फॉरवर्ड/बैकवर्ड नेविगेशन और फ्रेम स्किपिंग जोड़ना। वीडियो "
+"मेटाडेटा रीडिंग, एक्सट्रेक्टेड-फ़्रेम कैशिंग, कैशे रिफ्रेश और इमेज-कंपोज़िशन शेड्यूलिंग लागू किया"
+" गया। [मूल कार्यान्वयन](https://github.com/nachifur/MulimgViewer/pull/199)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:10
+msgid ""
+"**陈映赫（chen-ying-he）** — "
+"新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)"
+msgstr ""
+"**陈映赫（chen-ying-he）** - कस्टम एल्गोरिदम जोड़े गए और पूर्वावलोकन करना और उनके परिणामों को सहेजना "
+"तय किया गया ताकि निर्यात किए गए तुलना लेआउट चयनित आउटपुट से मेल खा सकें। [पूर्वावलोकन और "
+"निर्यात](https://github.com/nachifur/MulimgViewer/pull/219)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:11
+msgid ""
+"**陈卓玥（peck-moon）** — 开发右键菜单，支持图像翻页、保存、放大框管理和写入图片标题，并完善快捷键配置与交互。实现并行模式下的成组挑图、自定义图片标题和 EXIF "
+"信息显示，将视频浏览功能迁入主分支，并修复高分屏显示和目录选择问题。[成组挑图](https://github.com/nachifur/MulimgViewer/commit/39af8f5)"
+" · [自定义标题](https://github.com/nachifur/MulimgViewer/commit/fa89815) · "
+"[视频迁移](https://github.com/nachifur/MulimgViewer/pull/192) · "
+"[目录选择](https://github.com/nachifur/MulimgViewer/pull/208)"
+msgstr ""
+"**陈卓玥（peck-moon）** - छवियों को नेविगेट करने, सहेजने, ज़ूम बॉक्स प्रबंधित करने और छवि शीर्षक "
+"जोड़ने के लिए संदर्भ मेनू विकसित किया गया; शॉर्टकट कॉन्फ़िगरेशन और इंटरैक्शन में सुधार हुआ। "
+"समानांतर मोड, कस्टम शीर्षक और EXIF डिस्प्ले में समूहीकृत नमूना चयन लागू किया गया; मुख्य शाखा में "
+"एकीकृत वीडियो ब्राउज़िंग और उच्च-डीपीआई डिस्प्ले और फ़ोल्डर चयन तय किया गया। [समूहित "
+"चयन](https://github.com/nachifur/MulimgViewer/commit/39af8f5) · [कस्टम "
+"शीर्षक](https://github.com/nachifur/MulimgViewer/commit/fa89815) · [वीडियो "
+"एकीकरण](https://github.com/nachifur/MulimgViewer/pull/192) · [फ़ोल्डर "
+"चयन](https://github.com/nachifur/MulimgViewer/pull/208)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:12
+msgid ""
+"**Dongbo Yang（YDB04234）** — 改进图片导出为 PDF 的功能，使导出文件中的文字可编辑，并修正标题位置。[PDF "
+"导出](https://github.com/nachifur/MulimgViewer/pull/172) · "
+"[可编辑文字](https://github.com/nachifur/MulimgViewer/commit/71de10c) · "
+"[标题定位](https://github.com/nachifur/MulimgViewer/commit/80f6d62)"
+msgstr ""
+"**Dongbo Yang（YDB04234）** - संपादन योग्य पाठ और सही शीर्षक स्थिति के साथ छवियों का बेहतर पीडीएफ "
+"निर्यात। [PDF निर्यात](https://github.com/nachifur/MulimgViewer/pull/172) · [संपादन योग्य "
+"पाठ](https://github.com/nachifur/MulimgViewer/commit/71de10c) · [शीर्षक "
+"पोजिशनिंग](https://github.com/nachifur/MulimgViewer/commit/80f6d62)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:13
+msgid "**float-world** — 修复同时播放多个视频时出错的问题。[多视频播放修复](https://github.com/nachifur/MulimgViewer/pull/227)"
+msgstr ""
+"**float-world** - एक साथ कई वीडियो चलाने पर त्रुटियां ठीक की गईं। [मल्टी-वीडियो प्लेबैक "
+"फिक्स](https://github.com/nachifur/MulimgViewer/pull/227)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:14
+msgid "**Haoyi Zhang（KevinZhang-183）** — 补充热键自定义功能；配置文件整合为默认配置文件、用户自定义配置文件，前者用于恢复默认配置，后者用于自定义初始参数和热键。"
+msgstr ""
+"**Haoyi Zhang（KevinZhang-183）** - डिफ़ॉल्ट और उपयोगकर्ता कॉन्फ़िगरेशन फ़ाइलों में अनुकूलन योग्य "
+"हॉटकी और व्यवस्थित कॉन्फ़िगरेशन जोड़ा गया: पूर्व डिफ़ॉल्ट को पुनर्स्थापित करता है, जबकि बाद वाला "
+"प्रारंभिक सेटिंग्स और हॉटकी को अनुकूलित करता है।"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:15
+msgid ""
+"**hcw（130040167）** — 引入 imageio "
+"读取图像，支持浮点像素值，并通过显示窗将像素映射到指定灰度范围。[图像读取](https://github.com/nachifur/MulimgViewer/pull/85) · "
+"[灰度映射](https://github.com/nachifur/MulimgViewer/commit/10ca91f)"
+msgstr ""
+"**hcw（130040167）** - छवि पढ़ने के लिए इमेजियो की शुरुआत की गई, फ्लोटिंग-पॉइंट पिक्सेल मानों का "
+"समर्थन किया गया, और डिस्प्ले विंडो का उपयोग करके निर्दिष्ट ग्रेस्केल रेंज में पिक्सेल को मैप किया"
+" गया। [छवि वाचन](https://github.com/nachifur/MulimgViewer/pull/85) · [ग्रेस्केल "
+"मैपिंग](https://github.com/nachifur/MulimgViewer/commit/10ca91f)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:16
+msgid ""
+"**Jiahe Hou（Chinesehou97）** — "
+"新增配置保存与加载，优化图像和视频的拼接缓存、多视频帧预取与播放跳转，改进放大框和标题排版，并修复跳页和文件名显示异常。[配置文件](https://github.com/nachifur/MulimgViewer/pull/112)"
+" · [标题排版](https://github.com/nachifur/MulimgViewer/pull/119) · "
+"[播放与缓存](https://github.com/nachifur/MulimgViewer/pull/225)"
+msgstr ""
+"**Jiahe Hou（Chinesehou97）** - कॉन्फ़िगरेशन बचत और लोडिंग जोड़ा गया; अनुकूलित छवि/वीडियो संरचना "
+"कैश, मल्टी-वीडियो फ़्रेम प्रीफ़ेचिंग, और प्लेबैक खोज; बेहतर ज़ूम बॉक्स और शीर्षक लेआउट; और "
+"निश्चित पृष्ठ नेविगेशन और फ़ाइल नाम प्रदर्शन। "
+"[कॉन्फ़िगरेशन](https://github.com/nachifur/MulimgViewer/pull/112) · [शीर्षक "
+"लेआउट](https://github.com/nachifur/MulimgViewer/pull/119) · [प्लेबैक और "
+"कैशिंग](https://github.com/nachifur/MulimgViewer/pull/225)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:17
+msgid "**JingYuXu-experts** — 测试程序启动、多图导入与翻页、并行对比等基本功能，分析缺陷、协助定位问题，并提出改进方案。"
+msgstr ""
+"**JingYuXu-experts** - स्टार्टअप, एकाधिक-छवि आयात और नेविगेशन, और समानांतर तुलना सहित परीक्षण किए"
+" गए मुख्य कार्य; दोषों का विश्लेषण किया, समस्याओं का पता लगाने में मदद की और सुधार प्रस्तावित "
+"किए।"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:18
+msgid ""
+"**刘佳伟（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
+"预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
+"[长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
+"[回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)"
+msgstr ""
+"**刘佳伟（nachifur）** - मुख्य शाखा और एकीकृत सामुदायिक योगदान को बनाए रखा, v4 वेब इंटरफ़ेस विकसित "
+"किया, लंबे-वीडियो प्लेबैक को अनुकूलित किया, कार्यात्मक प्रतिगमन परीक्षण स्थापित किया, और v4 "
+"पूर्वावलोकन जारी किया। [वेब इंटरफ़ेस](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
+"[लंबा-वीडियो अनुकूलन](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · [Regression "
+"परीक्षण](https://github.com/nachifur/MulimgViewer/commit/497bf52)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:19
+msgid ""
+"**Lxh946484** — 增加图片名称对齐按钮，并支持按住 Shift "
+"滚动滚轮来水平移动视图。[名称对齐](https://github.com/nachifur/MulimgViewer/commit/20b7481) · "
+"[水平滚动](https://github.com/nachifur/MulimgViewer/pull/138)"
+msgstr ""
+"**Lxh946484** - Shift प्लस माउस व्हील के साथ छवि-नाम संरेखण नियंत्रण और क्षैतिज स्क्रॉलिंग जोड़ा "
+"गया। [नाम संरेखण](https://github.com/nachifur/MulimgViewer/commit/20b7481) · [क्षैतिज "
+"स्क्रॉलिंग](https://github.com/nachifur/MulimgViewer/pull/138)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:20
+msgid ""
+"**PingouinFerreux** — 修复 README 中失效的 Star "
+"历史图表。[修复图表](https://github.com/nachifur/MulimgViewer/pull/224)"
+msgstr ""
+"**PingouinFerreux** - README में टूटे हुए स्टार-इतिहास चार्ट को ठीक किया गया। [चार्ट "
+"फिक्स](https://github.com/nachifur/MulimgViewer/pull/224)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:21
+msgid "**revumber** — 修正英文使用指南中的测试图像包下载链接。[英文文档修正](https://github.com/nachifur/MulimgViewer/pull/88)"
+msgstr ""
+"**revumber** - अंग्रेजी उपयोग गाइड में परीक्षण-छवि संग्रह डाउनलोड लिंक को सही किया गया। [अंग्रेजी"
+" दस्तावेज़ फिक्स](https://github.com/nachifur/MulimgViewer/pull/88)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:22
+msgid ""
+"**Wu Zhenyu（Freed-Wu）** — 支持通过 PyPI 安装，搭建持续集成和多语言文档构建流程，并维护 Homebrew、Nix 和 AUR 打包。[PyPI "
+"与构建](https://github.com/nachifur/MulimgViewer/pull/63) · "
+"[Homebrew](https://github.com/nachifur/MulimgViewer/commit/3669bb6) · "
+"[Nix](https://github.com/nachifur/MulimgViewer/commit/4fb33a7) · "
+"[AUR](https://github.com/nachifur/MulimgViewer/commit/52cd8b3)"
+msgstr ""
+"**Wu Zhenyu（Freed-Wu）** - पीईपीआई के माध्यम से सक्षम इंस्टॉलेशन, निरंतर एकीकरण और बहुभाषी "
+"दस्तावेज़ीकरण स्थापित किया गया, और होमब्रू, निक्स और एयूआर पैकेजिंग को बनाए रखा गया। [PyPI और "
+"बनाता है](https://github.com/nachifur/MulimgViewer/pull/63) · "
+"[होमब्रू](https://github.com/nachifur/MulimgViewer/commit/3669bb6) · "
+"[सिफ़र](https://github.com/nachifur/MulimgViewer/commit/4fb33a7) · [मैं "
+"और](https://github.com/nachifur/MulimgViewer/commit/52cd8b3)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:23
+msgid ""
+"**许平登峰（struggle0929）** — "
+"修复更改输出格式后需要手动刷新的问题，改进布局刷新、窗口自动调整按钮和设置面板的滚轮操作。[输出格式](https://github.com/nachifur/MulimgViewer/pull/168)"
+" · [窗口自动调整](https://github.com/nachifur/MulimgViewer/pull/173) · "
+"[滚轮操作](https://github.com/nachifur/MulimgViewer/pull/174)"
+msgstr ""
+"**许平登峰（struggle0929）** - आउटपुट स्वरूप बदलने के बाद मैन्युअल रूप से रीफ्रेश करने की आवश्यकता को "
+"ठीक किया गया, और सेटिंग्स पैनल में लेआउट रीफ्रेश, स्वचालित विंडो-साइज़िंग बटन और माउस-व्हील "
+"हैंडलिंग में सुधार किया गया। [आउटपुट फॉर्मेट](https://github.com/nachifur/MulimgViewer/pull/168) "
+"· [स्वचालित विंडो आकार](https://github.com/nachifur/MulimgViewer/pull/173) · [माउस-व्हील "
+"हैंडलिंग](https://github.com/nachifur/MulimgViewer/pull/174)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:24
+msgid ""
+"**ymingsu** — 为 README 添加项目 Star "
+"历史图表。[添加图表](https://github.com/nachifur/MulimgViewer/commit/5c1164a)"
+msgstr ""
+"**ymingsu** - प्रोजेक्ट के स्टार-इतिहास चार्ट को README में जोड़ा गया। [चार्ट "
+"जोड़ें](https://github.com/nachifur/MulimgViewer/commit/5c1164a)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:25
+msgid ""
+"**zhanggang.zzg（zzg-tju）** — 修复 macOS 上绘制放大框时的颜色参数类型问题，并替换旧版 NumPy 整数类型用法。[macOS "
+"兼容](https://github.com/nachifur/MulimgViewer/pull/60) · [NumPy "
+"兼容](https://github.com/nachifur/MulimgViewer/pull/61)"
+msgstr ""
+"**zhanggang.zzg（zzg-tju）** - macOS पर ज़ूम बॉक्स बनाते समय उपयोग किए जाने वाले रंग-पैरामीटर "
+"प्रकार को ठीक किया गया और अप्रचलित NumPy पूर्णांक-प्रकार के उपयोग को बदल दिया गया। [macOS "
+"अनुकूलता](https://github.com/nachifur/MulimgViewer/pull/60) · [NumPy "
+"अनुकूलता](https://github.com/nachifur/MulimgViewer/pull/61)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:26
+msgid ""
+"**Ziyuan Guo（guoziyuan2001-sketch）** — 修复 Linux 和 macOS "
+"上的标题字体加载，支持记住窗口大小与位置，以及自定义移动快捷键。[跨平台字体](https://github.com/nachifur/MulimgViewer/pull/191) · "
+"[窗口位置](https://github.com/nachifur/MulimgViewer/commit/11f3638) · "
+"[快捷键](https://github.com/nachifur/MulimgViewer/commit/e3e96a0)"
+msgstr ""
+"**Ziyuan Guo（guoziyuan2001-sketch）** - Linux और macOS पर निश्चित शीर्षक-फ़ॉन्ट लोडिंग, विंडो आकार"
+" और स्थिति के लिए दृढ़ता जोड़ी गई, और कस्टम मूवमेंट शॉर्टकट का समर्थन किया गया। "
+"[क्रॉस-प्लेटफ़ॉर्म फ़ॉन्ट](https://github.com/nachifur/MulimgViewer/pull/191) · [विंडो "
+"स्थिति](https://github.com/nachifur/MulimgViewer/commit/11f3638) · "
+"[शॉर्टकट्स](https://github.com/nachifur/MulimgViewer/commit/e3e96a0)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:28
+msgid "v3.9.7 及更早版本的贡献"
+msgstr "v3.9.7 और इससे पहले के संस्करण में योगदान"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:30
+msgid "当时的 [v3.9.7 README](https://github.com/nachifur/MulimgViewer/blob/v3.9.7/README.md) 记录了多项社区建议。"
+msgstr ""
+"[v3.9.7 README](https://github.com/nachifur/MulimgViewer/blob/v3.9.7/README.md) ने कई सामुदायिक "
+"सुझाव रिकॉर्ड किए।"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:37
+msgid "wwhio — 实现放大框颜色设置。[颜色选择事件](https://github.com/nachifur/MulimgViewer/commit/c63c63d)"
+msgstr ""
+"wwhio - ज़ूम-बॉक्स रंग सेटिंग्स लागू की गईं। [रंग चयन "
+"इवेंट](https://github.com/nachifur/MulimgViewer/commit/c63c63d)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:38
+msgid "ymingsu — 实现文件清单的读取与保存。[文件清单读写](https://github.com/nachifur/MulimgViewer/commit/e367161)"
+msgstr ""
+"ymingsu - फ़ाइल सूचियों को पढ़ने और सहेजने का कार्यान्वयन। [फ़ाइल-सूची "
+"इनपुट/आउटपुट](https://github.com/nachifur/MulimgViewer/commit/e367161)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:40
+msgid "参与指南与证明申请"
+msgstr "भागीदारी मार्गदर्शिका और प्रमाणपत्र आवेदन"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/acknowledgements.md:42
+msgid "贡献类别、社区角色、晋升标准及证书申请方式见[贡献者与参与证明指南](contributing.md)。"
+msgstr ""
+"योगदान श्रेणियों, सामुदायिक भूमिकाओं, पदोन्नति मानदंड और प्रमाणपत्र अनुप्रयोगों के लिए "
+"[Contributor और प्रमाणपत्र मार्गदर्शिका](contributing.md) देखें।"

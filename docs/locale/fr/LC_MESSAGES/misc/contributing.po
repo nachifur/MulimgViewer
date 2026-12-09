@@ -1,0 +1,496 @@
+# French translations for MulimgViewer.
+# Copyright (C) 2026 MulimgViewer contributors
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-09 18:09+0800\n"
+"PO-Revision-Date: 2026-12-09 00:00+0000\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: fr\n"
+"Language-Team: fr <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:1
+msgid "贡献者与参与证明指南"
+msgstr "Contributor et guide des certificats"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:3
+msgid "如何参与"
+msgstr "Comment participer"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:5
+msgid ""
+"选择已有 "
+"Issue，或提出希望改进的问题。较大的任务先与维护者确认范围和完成标准。[浏览项目任务](https://github.com/nachifur/MulimgViewer/issues)"
+msgstr ""
+"Choisissez un problème existant ou proposez une amélioration. Pour les tâches plus importantes, "
+"convenez d’abord de la portée et des critères d’achèvement avec un responsable. [Parcourir les "
+"tâches du projet](https://github.com/nachifur/MulimgViewer/issues)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:6
+msgid "提交代码、文档、测试报告或其他成果，附上验证步骤，并根据反馈完善。"
+msgstr ""
+"Soumettez du code, de la documentation, des rapports de test ou d'autres résultats avec des "
+"étapes de vérification, et affinez-les en réponse aux commentaires."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:7
+msgid "成果经维护者确认后，记入致谢页，即可申请参与证明。[查看贡献记录](acknowledgements.md)"
+msgstr ""
+"Une fois qu'un responsable confirme votre contribution, celle-ci est enregistrée dans les "
+"remerciements et vous pouvez demander un certificat de contribution. [Afficher les "
+"enregistrements de contribution](acknowledgements.md)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:9
+msgid "贡献类别"
+msgstr "Catégories de contributions"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:11
+msgid "一个人可以参与多个领域，各类贡献都可用于角色认定和证明申请。"
+msgstr ""
+"Vous pouvez contribuer dans plusieurs domaines. Toutes les catégories peuvent compter pour la "
+"reconnaissance de rôle et les demandes de certificat."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "类别"
+msgstr "Catégorie"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "工作示例"
+msgstr "Exemples de travaux"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "贡献记录"
+msgstr "Dossiers de cotisation"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "开发与性能优化"
+msgstr "Développement et optimisation des performances"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "功能开发、缺陷修复、性能优化"
+msgstr "Développement de fonctionnalités, corrections de bugs et optimisation des performances"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "已合并或采用的代码、PR、性能验证"
+msgstr "Code fusionné ou adopté, PR et validation des performances"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "测试与质量保障"
+msgstr "Tests et assurance qualité"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "功能与跨平台测试、回归测试、问题定位"
+msgstr "Tests fonctionnels et multiplateformes, tests de régression et diagnostic des problèmes"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "测试报告、复现样例、Issue"
+msgstr "Rapports de tests, exemples reproductibles et problèmes"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "文档与本地化"
+msgstr "Documentation et localisation"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "使用手册、安装说明、教程、翻译"
+msgstr "Manuels d'utilisation, instructions d'installation, tutoriels et traduction"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "已采用的文档及修改记录"
+msgstr "Documentation adoptée et son historique des modifications"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "设计与用户体验"
+msgstr "Conception et expérience utilisateur"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "界面、交互、图标、操作流程改进"
+msgstr "Améliorations de l'interface, de l'interaction, des icônes et du flux de travail"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "已采用的设计稿及验证记录"
+msgstr "Conceptions adoptées et dossiers de validation"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "构建与发布"
+msgstr "Constructions et versions"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "安装包、自动化构建、发布、环境适配"
+msgstr "Packages d'installation, builds automatisés, versions et compatibilité de l'environnement"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "构建配置、安装验证、发布记录"
+msgstr "Construire la configuration, la validation de l'installation et les enregistrements de version"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "社区支持与宣传推广"
+msgstr "Soutien et promotion de la communauté"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "用户答疑、问题整理、宣传内容制作与传播、培训、活动组织"
+msgstr ""
+"Support aux utilisateurs, tri des problèmes, création et partage de contenu promotionnel, "
+"formation et organisation d'événements"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "答疑汇总、宣传文章或视频、发布链接、培训材料、活动记录"
+msgstr ""
+"Résumés de support, articles ou vidéos promotionnels, liens de publication, matériel de formation"
+" et enregistrements d'événements"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:22
+msgid "一项贡献按完整任务或可独立验收的阶段成果计算，同一任务的多次 commit 和评审修改合并记录。认定依据是成果价值、质量与协作情况。"
+msgstr ""
+"Une contribution est une tâche complète ou une étape vérifiable de manière indépendante. "
+"Plusieurs validations et révisions de révision pour la même tâche comptent ensemble. La "
+"reconnaissance dépend de la valeur et de la qualité des résultats et de la collaboration."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:24
+msgid "测试全部通过也可以形成有效贡献。报告需包含软件版本、运行环境、操作步骤、预期与实际结果。问题报告需能帮助复现或定位；零散文字与排版修订可汇总为一项文档整理任务。"
+msgstr ""
+"Les tests peuvent être considérés comme une contribution valide même lorsque tous les tests "
+"réussissent. Les rapports doivent inclure la version du logiciel, l'environnement, les étapes "
+"ainsi que les résultats attendus et réels. Les rapports de problèmes doivent aider à reproduire "
+"ou à diagnostiquer le problème ; les petites corrections de formulation et de formatage peuvent "
+"être regroupées en une seule tâche de documentation."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:26
+msgid "社区角色与成长"
+msgstr "Rôles et croissance de la communauté"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "角色"
+msgstr "Rôle"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "条件"
+msgstr "Exigences"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "参与机会、权利与责任"
+msgstr "Opportunités, droits et responsabilités"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "贡献者 Contributor"
+msgstr "Contributor"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "完成至少一项经确认的有效贡献"
+msgstr "Compléter au moins une contribution confirmée et significative"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "可认领任务、提交建议、获得贡献署名并申请证明；负责说明成果、提供验证记录并回应反馈。"
+msgstr ""
+"Peut assumer des tâches, proposer des améliorations, recevoir des crédits de contributeur et "
+"demander un certificat ; responsable d’expliquer les résultats, de fournir des enregistrements de"
+" vérification et de répondre aux commentaires."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "持续贡献者 Regular Contributor"
+msgstr "Regular Contributor"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "贡献跨度至少 **6 个月**，至少三个不同月份有参与记录，完成至少三项独立成果"
+msgstr ""
+"Contribuer sur au moins **6 mois**, avec une participation à au moins trois mois distincts et au "
+"moins trois résultats indépendants"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "可参与版本规划与方案讨论、申请负责连续任务、推荐新人；负责跟进所认领任务、回应相关问题并协助新人。"
+msgstr ""
+"Peut participer aux discussions sur la planification et la conception des versions, postuler à "
+"ses propres tâches en cours et recommander de nouveaux arrivants ; responsable du suivi des "
+"travaux assignés, de répondre aux problèmes connexes et d'aider les nouveaux arrivants."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "核心贡献者 Core Contributor"
+msgstr "Core Contributor"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "贡献跨度至少 **1 年**，满足持续贡献者条件，在一个领域持续贡献，并有评审、带新人或协助发布的记录"
+msgstr ""
+"Contribuer sur au moins **1 an**, répondre aux exigences de Regular Contributor, contribuer de "
+"manière cohérente dans un domaine et avoir un historique de révisions, de mentorat ou de support "
+"de publication"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "可牵头负责领域的方案和任务安排、开展评审、推荐角色晋升，并申请该领域的 Issue 管理权限；负责评审质量、协调协作和培养后续贡献者。"
+msgstr ""
+"Peut diriger la planification et le travail dans son domaine, effectuer des examens, recommander "
+"des promotions de rôle et demander des autorisations de gestion des problèmes pour ce domaine ; "
+"responsable de la qualité des révisions, de la coordination de la collaboration et du "
+"développement des futurs contributeurs."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "维护者 Maintainer"
+msgstr "Maintainer"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "具备核心贡献者的能力，愿意承担长期维护，经公开提名和确认"
+msgstr ""
+"Avoir des capacités Core Contributor, s'engager dans une maintenance à long terme et recevoir une"
+" nomination et une confirmation publiques"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md
+msgid "在授权范围内可批准与合并变更、管理发布或处理社区事务，参与角色认定；负责相关质量检查、问题跟进、权限管理与工作交接。"
+msgstr ""
+"Peut approuver et fusionner les modifications, gérer les versions ou les affaires communautaires "
+"dans le cadre de leur portée autorisée et participer à la reconnaissance des rôles ; responsable "
+"des contrôles de qualité pertinents, du suivi des problèmes, de la gestion des autorisations et "
+"des transferts."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:35
+msgid "具体负责范围和仓库权限在角色认定时公开记录，由现有维护者配置。代码合并、版本发布等操作按实际授权执行。"
+msgstr ""
+"Les responsabilités et les autorisations du référentiel sont enregistrées publiquement lorsqu'un "
+"rôle est confirmé et sont configurées par les responsables existants. La fusion du code et la "
+"publication des versions nécessitent les autorisations réelles correspondantes."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:37
+msgid "贡献跨度按自然月、自然年计算，历史贡献可以计入。申请时需提供覆盖相应周期的成果和近期参与记录；长期任务可以提供讨论、阶段交付、测试及评审记录。晋升需同时满足时间、成果和协作要求。"
+msgstr ""
+"Les périodes de cotisation sont mesurées en mois et en années civiles ; les contributions passées"
+" peuvent compter. Les candidatures nécessitent des résultats couvrant la période requise et des "
+"records de participation récents. Un travail de longue durée peut être attesté par des "
+"discussions, des jalons, des tests et des évaluations. La promotion nécessite de répondre "
+"ensemble aux exigences de temps, de résultats et de collaboration."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:39
+msgid "角色申请与晋升"
+msgstr "Candidatures et promotion"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:41
+msgid ""
+"申请社区角色或晋升时，在 GitHub Issue "
+"中提出申请，或由维护者公开提名，写明拟申请角色、贡献领域、参与周期、成果链接及希望承担的工作。由项目创始人或相关领域维护者核对，在讨论中公布结果、依据、负责范围和认定日期，并按职责分配权限。需要补充时，应说明下一步要完成什么。"
+msgstr ""
+"Postulez pour un rôle communautaire ou une promotion dans un problème GitHub, ou soyez "
+"publiquement nommé par un responsable. Indiquez le rôle demandé, le domaine de contribution, la "
+"période de participation, les liens de résultats et le travail que vous souhaitez entreprendre. "
+"Le fondateur du projet ou le responsable concerné examine la candidature et enregistre le "
+"résultat, les raisons, la portée et la date de reconnaissance dans la discussion, puis attribue "
+"les autorisations en fonction des responsabilités. Si du travail supplémentaire est nécessaire, "
+"expliquez les prochaines étapes."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:43
+msgid "暂停与回归"
+msgstr "Faire une pause et revenir"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:45
+msgid "每半年确认一次核心贡献者和维护者的参与意愿。暂时退出时交接工作，可转为荣誉成员，保留历史贡献和证明；回归后重新确认负责范围和权限。"
+msgstr ""
+"Tous les six mois, confirmez si les Core Contributor et les Maintainer souhaitent rester "
+"impliqués. Les membres en pause doivent abandonner leur travail et peuvent devenir membres "
+"émérites, conservant leurs contributions et certificats passés. À votre retour, reconfirmez leurs"
+" responsabilités et autorisations."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:47
+msgid ""
+"维护者应及时反馈、标注入门任务、推荐后续工作，为持续贡献者提供评审和带新人的机会。每三个月查看首次贡献后 90 "
+"天内再次参与的人数、持续贡献者人数、独立承担任务与评审的人数及审核工作量，据此改进协作。角色规则调整时公开说明。"
+msgstr ""
+"Les Maintainer doivent répondre rapidement, étiqueter les tâches adaptées aux débutants, "
+"recommander des travaux de suivi et offrir aux contributeurs réguliers des opportunités de "
+"révision et de mentorat. Tous les trois mois, examinez le nombre de nouveaux contributeurs qui "
+"reviennent dans les 90 jours, le nombre de contributeurs réguliers, le nombre de personnes qui "
+"gèrent les tâches et les révisions de manière indépendante, ainsi que la charge de travail des "
+"révisions. Utilisez ces observations pour améliorer la collaboration et expliquer publiquement "
+"les changements de politique de rôle."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:49
+msgid "申请参与证明"
+msgstr "Demander une attestation de contribution"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:51
+msgid ""
+"证明填写姓名、GitHub "
+"用户名、贡献概述、日期、已认定的社区角色、主要贡献类别（最多两类）及实际贡献周期。详细工作通过致谢页链接查看。角色以出具日期的认定结果为准；晋升或完成新的重要贡献后，可以申请更新证明。"
+msgstr ""
+"Les certificats incluent le nom du destinataire, le nom d'utilisateur GitHub, le résumé de la "
+"contribution, la date, le rôle communautaire reconnu, jusqu'à deux catégories principales de "
+"contribution et la période de contribution réelle. Le travail détaillé est lié via la page de "
+"remerciements. Le rôle reflète la reconnaissance à la date d'émission ; une attestation mise à "
+"jour peut être demandée après une promotion ou une nouvelle contribution significative."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:53
+msgid ""
+"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给刘佳伟。**收到完整申请材料后，制作需要 7 个工作日。** "
+"[1476879092@qq.com](mailto:1476879092@qq.com)"
+msgstr ""
+"Demandez un certificat par email. Remplacez l'exemple ci-dessous par vos informations et envoyez-"
+"le à Jiawei Liu. **La préparation prend 7 jours ouvrables après réception du dossier de "
+"candidature complet.** [1476879092@qq.com](mailto:1476879092@qq.com)"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:55
+msgid "请在模板的“社区角色及认定记录”一栏填写已认定的角色及对应 Issue 或其他认定记录链接。首次申请贡献者证明的，在该栏填写“请维护者确认”，由维护者根据成果确认贡献者身份。"
+msgstr ""
+"Dans le champ « Rôle communautaire et dossier de reconnaissance » du modèle, indiquez votre rôle "
+"reconnu et le problème correspondant ou tout autre lien vers le dossier de reconnaissance. Pour "
+"un premier certificat Contributor, saisissez « Veuillez confirmer avec un responsable » ; un "
+"responsable confirmera votre statut de contributeur en fonction de votre travail."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:57
+msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】刘佳伟（nachifur）**。"
+msgstr "Exemple d'objet d'e-mail : **[MulimgViewer Demande de certificat] Jiawei Liu (nachifur)**."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:59
+msgid ""
+"为便于证书排版，中文贡献概述最多 **16 字（含标点）**，英文最多 **6 个单词**。双语证书需同时提供中英文姓名和概述。详细贡献用于更新致谢页，建议中文 **60–150 字**或英文 "
+"**40–100 词**，写清负责的工作和成果。"
+msgstr ""
+"Pour s'adapter à la présentation du certificat, le résumé de la contribution chinoise est limité "
+"à **16 caractères (y compris la ponctuation)** et le résumé en anglais à **6 mots**. Les "
+"certificats bilingues nécessitent des noms et des résumés dans les deux langues. Les "
+"contributions détaillées mettent à jour la page de remerciements ; utilisez environ **60–150 "
+"caractères chinois** ou **40–100 mots anglais**, expliquant votre travail et vos résultats."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:61
+msgid "证书语言（中文 / 英文 / 双语）：双语"
+msgstr "Langue du certificat (Chinois / Anglais / bilingue) : bilingue"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:63
+msgid "姓名：刘佳伟 / Jiawei Liu"
+msgstr "Nom : 刘佳伟 / Jiawei Liu"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:65
+msgid "GitHub 用户名：nachifur"
+msgstr "Nom d'utilisateur GitHub : nachifur"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:67
+msgid "主要贡献类别（最多两类）：开发与性能优化、测试与质量保障"
+msgstr ""
+"Principales catégories de contribution (jusqu'à deux) : développement et optimisation des "
+"performances ; tests et assurance qualité"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:69
+msgid "社区角色及认定记录：填写已认定角色及对应 Issue 或其他认定记录链接，首次申请填写“请维护者确认”"
+msgstr ""
+"Rôle communautaire et dossier de reconnaissance : saisissez le rôle reconnu et le problème "
+"correspondant ou tout autre lien vers le dossier de reconnaissance ; pour une première "
+"candidature, saisissez « Merci de confirmer auprès d'un mainteneur »"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:71
+msgid "贡献周期（起止年月）：请按贡献记录填写"
+msgstr "Période de cotisation (début et fin année/mois) : à renseigner selon les relevés de cotisation"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:73
+msgid "中文贡献概述：网页版开发与长视频播放优化"
+msgstr "Résumé de la contribution en chinois : 网页版开发与长视频播放优化"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:75
+msgid "英文贡献概述：Web development and video playback optimization"
+msgstr "Résumé de la contribution en anglais : Web development and video playback optimization"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:77
+msgid ""
+"详细贡献：维护 MulimgViewer 主分支，整合社区贡献并发布 v4 "
+"预览版。开发网页端，使用户可以在浏览器中浏览和对比图像与视频。优化长视频播放，并建立功能回归测试，便于在后续改动中核对已有功能。"
+msgstr ""
+"Contributions détaillées : maintenance de la branche principale MulimgViewer, intégration des "
+"contributions de la communauté et publication de l'aperçu v4. Développement de l'interface Web "
+"permettant de parcourir et de comparer des images et des vidéos dans un navigateur. Lecture "
+"optimisée de vidéos longues et tests de régression fonctionnelle établis pour vérifier les "
+"fonctionnalités existantes après de futures modifications."
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:79
+msgid "贡献记录（PR、提交、Issue 或其他成果链接）："
+msgstr "Enregistrements de contribution (PR, validations, problèmes ou autres liens de résultats) :"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:81
+msgid "网页版开发：https://github.com/nachifur/MulimgViewer/commit/e21f33b"
+msgstr "Développement web : https://github.com/nachifur/MulimgViewer/commit/e21f33b"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:83
+msgid "长视频播放优化：https://github.com/nachifur/MulimgViewer/commit/85f5d28"
+msgstr ""
+"Optimisation de la lecture de vidéos longues : "
+"https://github.com/nachifur/MulimgViewer/commit/85f5d28"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:85
+msgid "功能回归测试：https://github.com/nachifur/MulimgViewer/commit/497bf52"
+msgstr "Tests de régression fonctionnelle : https://github.com/nachifur/MulimgViewer/commit/497bf52"
+
+#. Machine-assisted translation; formatting and key requirements checked.
+#: ../../misc/contributing.md:87
+msgid "致谢页公开署名：刘佳伟（nachifur）"
+msgstr "Crédit public dans les remerciements : 刘佳伟 (nachifur)"

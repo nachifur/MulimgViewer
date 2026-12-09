@@ -1,0 +1,56 @@
+name: 社区角色申请 / 晋升
+description: 申请社区角色、晋升，或由维护者公开提名。
+title: "[社区角色] GitHub 用户名 → 申请角色"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先阅读[贡献者与参与证明指南](https://github.com/nachifur/MulimgViewer/blob/master/docs/misc/contributing.md#社区角色与成长)。
+        本表单用于公开认定社区角色。已有致谢页、Issue 或成果汇总可直接引用，只补充缺失信息，无需重复整理。
+        证书制作请按指南发送邮件，并在“社区角色及认定记录”中引用本 Issue 的认定结果。首次申请贡献者证明也可直接通过邮件请维护者确认，无需另开 Issue。
+        Issue 内容公开，请勿上传签名、私人联系方式或证书申请邮件全文。
+  - type: input
+    id: nominee
+    attributes:
+      label: 被提名人（仅代他人提名时填写）
+      description: 本人申请可留空，以 Issue 发起人的 GitHub 账号为准。
+      placeholder: "@GitHub 用户名"
+  - type: dropdown
+    id: requested-role
+    attributes:
+      label: 申请角色
+      options:
+        - 贡献者 Contributor
+        - 持续贡献者 Regular Contributor
+        - 核心贡献者 Core Contributor
+        - 维护者 Maintainer
+    validations:
+      required: true
+  - type: textarea
+    id: contribution-records
+    attributes:
+      label: 已有贡献或认定记录
+      description: 提供致谢页中的个人条目、已有认定 Issue 或成果汇总链接；没有汇总时，可直接列出代表性 PR、Issue、测试、文档或社区活动记录。
+      placeholder: |
+        - 贡献汇总或代表性成果链接：
+        - 已有角色认定链接（如有）：
+    validations:
+      required: true
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: 补充说明（已有记录涵盖时可留空）
+      description: 仅补充记录中缺少的贡献领域、参与起止年月、近期成果及协作情况。持续贡献者需覆盖至少 6 个月，核心贡献者至少 1 年，并满足指南中的成果与协作要求。
+      placeholder: 例如：已有致谢页未记录最近的评审工作，补充相关链接及时间。
+  - type: textarea
+    id: responsibilities
+    attributes:
+      label: 希望承担的工作
+      description: 简述愿意参与的方向或负责范围；申请维护者时说明长期维护安排。代他人提名时，请被提名人在评论中确认意愿。
+      placeholder: 例如：持续维护视频播放模块，跟进相关问题并参与回归测试。
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        **维护者处理说明**：请在评论中记录认定结果、依据、负责范围、实际授予的权限及认定日期；如需补充，请说明缺少的材料或待完成的工作。

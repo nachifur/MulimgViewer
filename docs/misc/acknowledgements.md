@@ -1,12 +1,42 @@
 # 致谢
 
-感谢 QQ 交流群里提供使用反馈的每一位成员，也感谢以下贡献者。
+感谢在 QQ 交流群和 GitHub 上分享使用场景、报告问题、提出建议的每一位成员。
 
-- nothingeasy — 输入路径清单的导入与保存建议。
-- JuZiSYJ — 同步放大与带框原图导出建议。
-- ymingsu — 实现文件清单导入。
+## v3.9.7 发布以来的贡献
+
+自 v3.9.7 发布以来，截至 2026 年 12 月 9 日，`master` 分支共新增 598 次提交，其中包括 v4.0.0b1（`51a290d`）发布后对桌面界面和安装文档的一次更新（`8332b72`）。下面介绍这一时期 18 位贡献者在开发、文档和测试等方面的主要工作。[查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)
+
+- **Changhong He（ChanghongHeya）** — 扩展多视频并排联动播放与逐帧对比，增加播放、暂停、正反向浏览和跳帧功能。实现视频元数据读取、抽帧缓存、缓存刷新与拼接调度。[原始实现](https://github.com/nachifur/MulimgViewer/pull/199)
+- **陈映赫（chen-ying-he）** — 新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)
+- **陈卓玥（peck-moon）** — 开发右键菜单，支持图像翻页、保存、放大框管理和写入图片标题，并完善快捷键配置与交互。实现并行模式下的成组挑图、自定义图片标题和 EXIF 信息显示，将视频浏览功能迁入主分支，并修复高分屏显示和目录选择问题。[成组挑图](https://github.com/nachifur/MulimgViewer/commit/39af8f5) · [自定义标题](https://github.com/nachifur/MulimgViewer/commit/fa89815) · [视频迁移](https://github.com/nachifur/MulimgViewer/pull/192) · [目录选择](https://github.com/nachifur/MulimgViewer/pull/208)
+- **Dongbo Yang（YDB04234）** — 改进图片导出为 PDF 的功能，使导出文件中的文字可编辑，并修正标题位置。[PDF 导出](https://github.com/nachifur/MulimgViewer/pull/172) · [可编辑文字](https://github.com/nachifur/MulimgViewer/commit/71de10c) · [标题定位](https://github.com/nachifur/MulimgViewer/commit/80f6d62)
+- **float-world** — 修复同时播放多个视频时出错的问题。[多视频播放修复](https://github.com/nachifur/MulimgViewer/pull/227)
+- **Haoyi Zhang（KevinZhang-183）** — 补充热键自定义功能；配置文件整合为默认配置文件、用户自定义配置文件，前者用于恢复默认配置，后者用于自定义初始参数和热键。
+- **hcw（130040167）** — 引入 imageio 读取图像，支持浮点像素值，并通过显示窗将像素映射到指定灰度范围。[图像读取](https://github.com/nachifur/MulimgViewer/pull/85) · [灰度映射](https://github.com/nachifur/MulimgViewer/commit/10ca91f)
+- **Jiahe Hou（Chinesehou97）** — 新增配置保存与加载，优化图像和视频的拼接缓存、多视频帧预取与播放跳转，改进放大框和标题排版，并修复跳页和文件名显示异常。[配置文件](https://github.com/nachifur/MulimgViewer/pull/112) · [标题排版](https://github.com/nachifur/MulimgViewer/pull/119) · [播放与缓存](https://github.com/nachifur/MulimgViewer/pull/225)
+- **JingYuXu-experts** — 测试程序启动、多图导入与翻页、并行对比等基本功能，分析缺陷、协助定位问题，并提出改进方案。
+- **刘佳伟（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · [长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · [回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)
+- **Lxh946484** — 增加图片名称对齐按钮，并支持按住 Shift 滚动滚轮来水平移动视图。[名称对齐](https://github.com/nachifur/MulimgViewer/commit/20b7481) · [水平滚动](https://github.com/nachifur/MulimgViewer/pull/138)
+- **PingouinFerreux** — 修复 README 中失效的 Star 历史图表。[修复图表](https://github.com/nachifur/MulimgViewer/pull/224)
+- **revumber** — 修正英文使用指南中的测试图像包下载链接。[英文文档修正](https://github.com/nachifur/MulimgViewer/pull/88)
+- **Wu Zhenyu（Freed-Wu）** — 支持通过 PyPI 安装，搭建持续集成和多语言文档构建流程，并维护 Homebrew、Nix 和 AUR 打包。[PyPI 与构建](https://github.com/nachifur/MulimgViewer/pull/63) · [Homebrew](https://github.com/nachifur/MulimgViewer/commit/3669bb6) · [Nix](https://github.com/nachifur/MulimgViewer/commit/4fb33a7) · [AUR](https://github.com/nachifur/MulimgViewer/commit/52cd8b3)
+- **许平登峰（struggle0929）** — 修复更改输出格式后需要手动刷新的问题，改进布局刷新、窗口自动调整按钮和设置面板的滚轮操作。[输出格式](https://github.com/nachifur/MulimgViewer/pull/168) · [窗口自动调整](https://github.com/nachifur/MulimgViewer/pull/173) · [滚轮操作](https://github.com/nachifur/MulimgViewer/pull/174)
+- **ymingsu** — 为 README 添加项目 Star 历史图表。[添加图表](https://github.com/nachifur/MulimgViewer/commit/5c1164a)
+- **zhanggang.zzg（zzg-tju）** — 修复 macOS 上绘制放大框时的颜色参数类型问题，并替换旧版 NumPy 整数类型用法。[macOS 兼容](https://github.com/nachifur/MulimgViewer/pull/60) · [NumPy 兼容](https://github.com/nachifur/MulimgViewer/pull/61)
+- **Ziyuan Guo（guoziyuan2001-sketch）** — 修复 Linux 和 macOS 上的标题字体加载，支持记住窗口大小与位置，以及自定义移动快捷键。[跨平台字体](https://github.com/nachifur/MulimgViewer/pull/191) · [窗口位置](https://github.com/nachifur/MulimgViewer/commit/11f3638) · [快捷键](https://github.com/nachifur/MulimgViewer/commit/e3e96a0)
+
+## v3.9.7 及更早版本的贡献
+
+当时的 [v3.9.7 README](https://github.com/nachifur/MulimgViewer/blob/v3.9.7/README.md) 记录了多项社区建议。
+
 - Faberman — 建议增加图像标题和放大图 1:1 输出，翻译并润色英文 README。
-- stefanklut — 建议支持隐藏放大图边框。
 - FunkyKoki — 提出局部显示图像和放大图排布建议。
-- wwhio — 放大框颜色设置。
-- wzy — 引入 CI/CD，搭建多语言 Read the Docs 网站，支持通过 pip 安装。
+- JuZiSYJ — 同步放大与带框原图导出建议。
+- nothingeasy — 输入路径清单的导入与保存建议。
+- stefanklut — 建议支持隐藏放大图边框。
+- wwhio — 实现放大框颜色设置。[颜色选择事件](https://github.com/nachifur/MulimgViewer/commit/c63c63d)
+- ymingsu — 实现文件清单的读取与保存。[文件清单读写](https://github.com/nachifur/MulimgViewer/commit/e367161)
+
+## 参与指南与证明申请
+
+贡献类别、社区角色、晋升标准及证书申请方式见[贡献者与参与证明指南](contributing.md)。

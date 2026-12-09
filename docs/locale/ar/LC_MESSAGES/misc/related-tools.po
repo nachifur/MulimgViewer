@@ -1,0 +1,76 @@
+# Arabic translations for MulimgViewer.
+# Copyright (C) 2026 MulimgViewer contributors
+# This file is distributed under the same license as the MulimgViewer project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: MulimgViewer 4.0.0b1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-09 18:12+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ar\n"
+"Language-Team: ar <LL@li.org>\n"
+"Plural-Forms: nplurals=6; plural=(n == 0 ? 0 : n == 1 ? 1 : n == 2 ? 2 : n % 100 >= 3 && n % 100 "
+"<= 10 ? 3 : n % 100 >= 11 && n % 100 <= 99 ? 4 : 5);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../misc/related-tools.md:1
+msgid "相关工具"
+msgstr "أدوات ذات صلة"
+
+#: ../../misc/related-tools.md:3
+msgid "这里介绍与图像浏览、对比和处理相关的工具，方便按使用场景选择。"
+msgstr "أدوات لعرض الصور ومقارنتها ومعالجتها، لمساعدتك على اختيار ما يناسب استخدامك."
+
+#: ../../misc/related-tools.md:5
+msgid "View Multiple Images"
+msgstr "View Multiple Images"
+
+#: ../../misc/related-tools.md:7
+msgid ""
+"[打开在线工具](https://www.view-multiple-images.com/) · [使用指南](https://www.view-multiple-"
+"images.com/en/guide)"
+msgstr ""
+"[فتح الأداة عبر الإنترنت](https://www.view-multiple-images.com/) · [دليل المستخدم](https://www"
+".view-multiple-images.com/en/guide)"
+
+#: ../../misc/related-tools.md:9
+msgid "在浏览器中并排查看和比较多张图片，适合快速核对照片、截图或设计稿，无需安装桌面软件。"
+msgstr ""
+"اعرض الصور وقارنها جنبًا إلى جنب في المتصفح. مفيدة للفحص السريع للصور ولقطات الشاشة والتصميمات "
+"دون تثبيت برنامج مكتبي."
+
+#: ../../misc/related-tools.md:11
+msgid "最多并排显示 9 张图片，支持拖动、缩放和同步缩放平移。"
+msgstr "تعرض ما يصل إلى 9 صور جنبًا إلى جنب، مع السحب والتكبير والتكبير والتحريك المتزامنين."
+
+#: ../../misc/related-tools.md:12
+msgid "支持滑动分隔对比、像素差异检查、A/B 切换和叠加对齐。"
+msgstr "تدعم شريط المقارنة وفحص اختلافات البكسل والتبديل A/B والمحاذاة بالتراكب."
+
+#: ../../misc/related-tools.md:13
+msgid "可将当前布局导出为拼接 PNG，也可保存图片和设置为项目文件。"
+msgstr "يمكن تصدير التخطيط الحالي كصورة PNG مجمّعة، أو حفظ الصور والإعدادات في ملف مشروع."
+
+#: ../../misc/related-tools.md:15
+msgid ""
+"以上功能依据[工具官网](https://www.view-multiple-images.com/en)介绍整理。本工具由社区成员在 [Issue "
+"#222](https://github.com/nachifur/MulimgViewer/issues/222) 中推荐。"
+msgstr ""
+"لُخّصت الميزات اعتمادًا على [الموقع الرسمي](https://www.view-multiple-images.com/en). أوصى أحد "
+"أعضاء المجتمع بهذه الأداة في [Issue #222](https://github.com/nachifur/MulimgViewer/issues/222)."
+
+#: ../../misc/related-tools.md:17
+msgid "推荐其他工具"
+msgstr "اقتراح أدوات أخرى"
+
+#: ../../misc/related-tools.md:19
+msgid "欢迎通过 [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues) 推荐相关工具，附上官网链接、主要用途和适用场景。"
+msgstr ""
+"اقترح أدوات ذات صلة عبر [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues)، مع رابط "
+"الموقع الرسمي والغرض الرئيسي وحالات الاستخدام المناسبة."

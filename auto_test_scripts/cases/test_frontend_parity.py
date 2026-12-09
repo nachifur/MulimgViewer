@@ -1,4 +1,4 @@
-﻿"""Exercise the same workflows in the wx desktop and real Chromium frontends."""
+"""Exercise the same workflows in the wx desktop and real Chromium frontends."""
 from contextlib import contextmanager
 import os
 import json
@@ -41,7 +41,7 @@ class FrontendParityTests(unittest.TestCase):
         self.web_configs = self.root / 'web-configs'
         for directory in (self.web_configs, self.desktop.directory):
             directory.mkdir()
-            for name in ('config_schema.json', 'default_config.json', 'session_config.json', 'userdef_config.json'):
+            for name in ('config_schema.json', 'default_config.json', 'userdef_config.json'):
                 shutil.copyfile(PACKAGE / 'configs' / name, directory / name)
 
     def native(self):
@@ -59,8 +59,20 @@ class FrontendParityTests(unittest.TestCase):
                 server = app.start(session)
             try:
                 with open_browser(self.chromium, self.root / 'chromium', 'http://' + server.address + '/') as browser:
-                    eventually(lambda: browser.evaluate("typeof inputs!=='undefined' && inputs.size>0 && el('preferences_button')?.disabled===false"),
-                               'Viewer did not finish initializing')
+                    ready = (
+                        "typeof inputs !== 'undefined' && inputs.size > 0 && "
+                        "document.getElementById('preferences_button')?.disabled === false"
+                    )
+                    try:
+                        eventually(lambda: browser.evaluate(ready),
+                                   'Viewer did not finish initializing', timeout=30)
+                    except AssertionError as error:
+                        state = browser.evaluate(
+                            "({url: location.href, ready: document.readyState, "
+                            "fields: typeof inputs === 'undefined' ? null : inputs.size, "
+                            "message: document.getElementById('error')?.textContent || ''})"
+                        )
+                        raise AssertionError(f'{error}: {state}') from error
                     yield browser
             finally:
                 server.shutdown()

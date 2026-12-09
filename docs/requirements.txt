@@ -1,7 +1,7 @@
 #!/usr/bin/env -S pip install -r
 
+babel==2.19.0
+docutils==0.21.2
 furo==2024.8.6
 myst-parser==3.0.1
 sphinx==7.4.7
-docutils==0.21.2
-babel==2.19.0

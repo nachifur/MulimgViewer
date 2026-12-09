@@ -287,7 +287,7 @@ msgid "参与指南与证明申请"
 msgstr "Participation guide and certificate applications"
 
 #: ../../misc/acknowledgements.md:42
-msgid "贡献类别、社区角色、晋升标准及证书申请方式见[贡献者与参与证明指南](contributing.md)。"
+msgid "贡献类别、社区角色、晋升标准及证书申请方式见[如何贡献与申请参与证明](contributing.md)。"
 msgstr ""
-"See the [Contributor and certificate guide](contributing.md) for contribution categories, "
-"community roles, promotion criteria, and certificate applications."
+"See the [How to contribute and request a certificate](contributing.md) for contribution "
+"categories, community roles, promotion criteria, and certificate applications."

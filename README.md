@@ -68,7 +68,7 @@
 
 QQ 交流群 **945669929**。报告问题或提出功能建议，请前往 [GitHub Issues](https://github.com/nachifur/MulimgViewer/issues)。
 
-<img width="250" height="355" alt="MulimgViewer QQ 交流群二维码" src="https://user-images.githubusercontent.com/32936898/224470800-84969a8a-f98e-4150-aa05-6b174b404845.jpg">
+<img width="420" alt="MulimgViewer QQ 交流群二维码（群号 945669929）" src="docs/media/qq-community.jpg">
 
 ```bib
 @software{MulimgViewer,

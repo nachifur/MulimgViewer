@@ -89,7 +89,9 @@ jobs:
         run: |
           python -m pip install -r docs/requirements.txt
           python tools/build_translations.py --output docs/_build/multilingual
-          python -m zipfile -c dist/MulimgViewer-manual-${{ github.ref_name }}.zip docs/_build/multilingual
+          python -m zipfile -c \
+            dist/MulimgViewer-manual-${{ github.ref_name }}.zip \
+            docs/_build/multilingual
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with:
@@ -132,7 +134,9 @@ jobs:
         with:
           prerelease: ${{ needs.channel.outputs.prerelease == 'true' }}
           draft: ${{ needs.channel.outputs.prerelease == 'true' }}
-          make_latest: ${{ needs.channel.outputs.prerelease == 'true' && 'false' || 'true' }}
+          make_latest: >-
+            ${{ needs.channel.outputs.prerelease == 'true'
+            && 'false' || 'true' }}
           fail_on_unmatched_files: true
           body_path: build/CHANGELOG.md
           files: |
@@ -144,7 +148,9 @@ jobs:
           packages-dir: pypi/
   deploy:
     needs: [publish, channel]
-    if: startsWith(github.ref, 'refs/tags/v') && needs.channel.outputs.prerelease != 'true'
+    if: >-
+      startsWith(github.ref, 'refs/tags/v')
+      && needs.channel.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: Freed-Wu/update-aur-package@v1.0.11

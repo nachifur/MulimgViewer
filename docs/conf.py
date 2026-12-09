@@ -65,7 +65,7 @@ html_logo = "../src/mulimgviewer/mulimgviewer.svg"
 html_favicon = "../src/mulimgviewer/mulimgviewer.png"
 html_static_path = ["_static"]
 html_css_files = ["manual.css"]
-html_js_files = [("highlights.js", {"defer": "defer"})]
+html_js_files = [(name, {"defer": "defer"}) for name in ("highlights.js", "certificate-email.js")]
 sidebar_colors = {
     "color-sidebar-background": "#101a35",
     "color-sidebar-background-border": "#29395b",

@@ -20,8 +20,8 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:1
-msgid "贡献者与参与证明指南"
-msgstr "Contributor dan panduan sertifikat"
+msgid "如何贡献与申请参与证明"
+msgstr "Cara berkontribusi dan mengajukan sertifikat"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:3
@@ -446,8 +446,8 @@ msgstr "Ringkasan kontribusi dalam bahasa Mandarin: 网页版开发与长视频�
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:75
-msgid "英文贡献概述：Web development and video playback optimization"
-msgstr "Ringkasan kontribusi bahasa Inggris: Web development and video playback optimization"
+msgid "英文贡献概述：Web development and playback optimization"
+msgstr "Ringkasan kontribusi bahasa Inggris: Web development and playback optimization"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:77
@@ -484,3 +484,9 @@ msgstr "Uji regresi fungsional: https://github.com/nachifur/MulimgViewer/commit/
 #: ../../misc/contributing.md:87
 msgid "致谢页公开署名：刘佳伟（nachifur）"
 msgstr "Kredit publik dalam ucapan terima kasih: 刘佳伟 (nachifur)"
+
+msgid "复制申请模板"
+msgstr "Salin templat permohonan"
+
+msgid "已复制"
+msgstr "Tersalin"

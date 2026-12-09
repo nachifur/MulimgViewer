@@ -1,4 +1,4 @@
-﻿"""Minimal local Chromium driver for viewer UI tests without a Python WebSocket dependency."""
+"""Minimal local Chromium driver for viewer UI tests without a Python WebSocket dependency."""
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit

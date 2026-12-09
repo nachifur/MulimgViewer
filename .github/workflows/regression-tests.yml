@@ -36,8 +36,9 @@ jobs:
       - name: Run all functional regressions
         shell: pwsh
         run: |
-          $env:MULIMGVIEWER_TEST_REPORTS = Join-Path $env:RUNNER_TEMP 'mulimgviewer-test-reports'
-          "MULIMGVIEWER_TEST_REPORTS=$env:MULIMGVIEWER_TEST_REPORTS" >> $env:GITHUB_ENV
+          $reportRoot = Join-Path $env:RUNNER_TEMP 'mulimgviewer-test-reports'
+          $env:MULIMGVIEWER_TEST_REPORTS = $reportRoot
+          "MULIMGVIEWER_TEST_REPORTS=$reportRoot" >> $env:GITHUB_ENV
           python auto_test_scripts/run_tests.py --strict-skips
       - name: Add test summary to this run
         if: always()

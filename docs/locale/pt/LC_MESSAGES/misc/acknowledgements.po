@@ -320,7 +320,7 @@ msgstr "Guia de participação e pedidos de certificados"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:42
-msgid "贡献类别、社区角色、晋升标准及证书申请方式见[贡献者与参与证明指南](contributing.md)。"
+msgid "贡献类别、社区角色、晋升标准及证书申请方式见[如何贡献与申请参与证明](contributing.md)。"
 msgstr ""
-"Consulte o [Contributor e o guia de certificado](contributing.md) para categorias de "
+"Consulte o [Como contribuir e solicitar um certificado](contributing.md) para categorias de "
 "contribuição, funções da comunidade, critérios de promoção e solicitações de certificado."

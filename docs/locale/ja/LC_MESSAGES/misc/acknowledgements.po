@@ -292,5 +292,5 @@ msgstr "参加ガイドと証明書申請書"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:42
-msgid "贡献类别、社区角色、晋升标准及证书申请方式见[贡献者与参与证明指南](contributing.md)。"
-msgstr "を参照してください。 [貢献者と証明書のガイド](contributing.md) 貢献カテゴリー、コミュニティの役割、昇進基準、および証明書の申請について。"
+msgid "贡献类别、社区角色、晋升标准及证书申请方式见[如何贡献与申请参与证明](contributing.md)。"
+msgstr "を参照してください。 [貢献方法と参加証明書の申請](contributing.md) 貢献カテゴリー、コミュニティの役割、昇進基準、および証明書の申請について。"

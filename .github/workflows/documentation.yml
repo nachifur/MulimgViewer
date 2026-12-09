@@ -1,5 +1,6 @@
+---
 name: Documentation release checks
-on:
+'on':
   push:
     paths:
       - 'docs/**'
@@ -38,7 +39,8 @@ jobs:
           READTHEDOCS_VERSION: latest
           READTHEDOCS_OUTPUT: ${{ github.workspace }}/build/rtd-output
         run: |
-          python -m sphinx -T -E -W -b html -d build/rtd-doctrees -D language=zh_CN docs "$READTHEDOCS_OUTPUT/html"
+          python -m sphinx -T -E -W -b html -d build/rtd-doctrees \
+            -D language=zh_CN docs "$READTHEDOCS_OUTPUT/html"
           python tools/build_translations.py
       - uses: actions/upload-artifact@v7
         with:

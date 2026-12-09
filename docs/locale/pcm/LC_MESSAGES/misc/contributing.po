@@ -19,8 +19,8 @@ msgstr ""
 "Generated-By: Babel 2.19.0\n"
 
 #: ../../misc/contributing.md:1
-msgid "贡献者与参与证明指南"
-msgstr "Contributor and certificate guide"
+msgid "如何贡献与申请参与证明"
+msgstr "How to contribute and request certificate"
 
 #: ../../misc/contributing.md:3
 msgid "如何参与"
@@ -369,8 +369,8 @@ msgid "中文贡献概述：网页版开发与长视频播放优化"
 msgstr "Chinese contribution summary: 网页版开发与长视频播放优化"
 
 #: ../../misc/contributing.md:75
-msgid "英文贡献概述：Web development and video playback optimization"
-msgstr "English contribution summary: Web development and video playback optimization"
+msgid "英文贡献概述：Web development and playback optimization"
+msgstr "English contribution summary: Web development and playback optimization"
 
 #: ../../misc/contributing.md:77
 msgid ""
@@ -401,3 +401,9 @@ msgstr "Functional regression tests: https://github.com/nachifur/MulimgViewer/co
 #: ../../misc/contributing.md:87
 msgid "致谢页公开署名：刘佳伟（nachifur）"
 msgstr "Public name for acknowledgements: 刘佳伟 (nachifur)"
+
+msgid "复制申请模板"
+msgstr "Copy application template"
+
+msgid "已复制"
+msgstr "E don copy"

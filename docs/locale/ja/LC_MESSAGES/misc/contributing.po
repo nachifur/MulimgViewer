@@ -20,8 +20,8 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:1
-msgid "贡献者与参与证明指南"
-msgstr "Contributor と証明書ガイド"
+msgid "如何贡献与申请参与证明"
+msgstr "貢献方法と参加証明書の申請"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:3
@@ -372,8 +372,8 @@ msgstr "中国語の貢献概要：网页版开发与长视频播放优化"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:75
-msgid "英文贡献概述：Web development and video playback optimization"
-msgstr "英語の貢献概要：Web development and video playback optimization"
+msgid "英文贡献概述：Web development and playback optimization"
+msgstr "英語の貢献概要：Web development and playback optimization"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:77
@@ -406,3 +406,9 @@ msgstr "機能回帰テスト：https://github.com/nachifur/MulimgViewer/commit/
 #: ../../misc/contributing.md:87
 msgid "致谢页公开署名：刘佳伟（nachifur）"
 msgstr "謝辞ページでの公開名：刘佳伟 (nachifur)"
+
+msgid "复制申请模板"
+msgstr "申請テンプレートをコピー"
+
+msgid "已复制"
+msgstr "コピーしました"

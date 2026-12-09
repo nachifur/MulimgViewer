@@ -326,8 +326,8 @@ msgstr "Руководство по участию и заявки на полу
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:42
-msgid "贡献类别、社区角色、晋升标准及证书申请方式见[贡献者与参与证明指南](contributing.md)。"
+msgid "贡献类别、社区角色、晋升标准及证书申请方式见[如何贡献与申请参与证明](contributing.md)。"
 msgstr ""
-"См. [Contributor и руководство по сертификатам](contributing.md) для получения информации о "
+"См. [Как внести вклад и запросить сертификат](contributing.md) для получения информации о "
 "категориях вклада, ролях сообщества, критериях повышения и приложениях для получения "
 "сертификатов."

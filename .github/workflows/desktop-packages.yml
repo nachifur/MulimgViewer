@@ -44,8 +44,15 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $compiler = Get-ChildItem 'C:/Program Files (x86)/Inno Setup */ISCC.exe','C:/Program Files/Inno Setup */ISCC.exe' -ErrorAction SilentlyContinue | Select-Object -Last 1
-          if (!$compiler) { throw 'Inno Setup compiler missing on the Windows runner' }
+          $paths = @(
+            'C:/Program Files (x86)/Inno Setup */ISCC.exe'
+            'C:/Program Files/Inno Setup */ISCC.exe'
+          )
+          $compiler = Get-ChildItem $paths -ErrorAction SilentlyContinue |
+            Select-Object -Last 1
+          if (!$compiler) {
+            throw 'Inno Setup compiler missing on the Windows runner'
+          }
           "ISCC=$($compiler.FullName)" >> $env:GITHUB_ENV
       - if: runner.os != 'Linux'
         run: >-

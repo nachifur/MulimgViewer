@@ -331,3 +331,45 @@ article a:focus-visible { outline: 2px solid var(--color-brand-primary); outline
 article [dir="rtl"] :is(code, pre) { direction: ltr; unicode-bidi: isolate; }
 
 .demo-labels { display: none; }
+
+article .certificate-email blockquote {
+  margin: 1rem 0;
+  padding: .85rem 1rem;
+  overflow-wrap: anywhere;
+}
+article .certificate-email blockquote p,
+article .certificate-email blockquote ul {
+  margin-block: .25rem;
+}
+
+.certificate-email-labels { display: none; }
+
+article .certificate-email-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  background: var(--color-background-secondary);
+  border: 1px solid var(--color-background-border);
+  border-radius: .35rem .35rem 0 0;
+  padding: .35rem .65rem;
+}
+article .certificate-email-toolbar button {
+  padding: .25rem .55rem;
+  color: var(--color-brand-content);
+  background: var(--color-background-primary);
+  border: 1px solid var(--color-background-border);
+  border-radius: .25rem;
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+article .certificate-email-toolbar + pre {
+  margin: 0 0 1rem;
+  padding: .85rem 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--color-background-secondary);
+  border: 1px solid var(--color-background-border);
+  border-top: 0;
+  border-radius: 0 0 .35rem .35rem;
+}
+article [dir="rtl"] .certificate-email pre { direction: rtl; }

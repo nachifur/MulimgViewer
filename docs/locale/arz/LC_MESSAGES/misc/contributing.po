@@ -18,8 +18,8 @@ msgstr ""
 "Generated-By: Babel 2.19.0\n"
 
 #: ../../misc/contributing.md:1
-msgid "贡献者与参与证明指南"
-msgstr "دليل المساهمين وشهادات المشاركة"
+msgid "如何贡献与申请参与证明"
+msgstr "إزاي تساهم وتطلب شهادة مشاركة"
 
 #: ../../misc/contributing.md:3
 msgid "如何参与"
@@ -347,8 +347,8 @@ msgid "中文贡献概述：网页版开发与长视频播放优化"
 msgstr "ملخص المساهمة بالصيني: 网页版开发与长视频播放优化"
 
 #: ../../misc/contributing.md:75
-msgid "英文贡献概述：Web development and video playback optimization"
-msgstr "ملخص المساهمة بالإنجليزي: Web development and video playback optimization"
+msgid "英文贡献概述：Web development and playback optimization"
+msgstr "ملخص المساهمة بالإنجليزي: Web development and playback optimization"
 
 #: ../../misc/contributing.md:77
 msgid ""
@@ -379,3 +379,9 @@ msgstr "اختبارات التراجع الوظيفية: https://github.com/nac
 #: ../../misc/contributing.md:87
 msgid "致谢页公开署名：刘佳伟（nachifur）"
 msgstr "الاسم العلني في صفحة الشكر: 刘佳伟 (nachifur)"
+
+msgid "复制申请模板"
+msgstr "انسخ نموذج الطلب"
+
+msgid "已复制"
+msgstr "اتنسخ"

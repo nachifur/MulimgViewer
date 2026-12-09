@@ -314,7 +314,7 @@ msgstr "भागीदारी मार्गदर्शिका और प
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:42
-msgid "贡献类别、社区角色、晋升标准及证书申请方式见[贡献者与参与证明指南](contributing.md)。"
+msgid "贡献类别、社区角色、晋升标准及证书申请方式见[如何贡献与申请参与证明](contributing.md)。"
 msgstr ""
-"योगदान श्रेणियों, सामुदायिक भूमिकाओं, पदोन्नति मानदंड और प्रमाणपत्र अनुप्रयोगों के लिए "
-"[Contributor और प्रमाणपत्र मार्गदर्शिका](contributing.md) देखें।"
+"योगदान श्रेणियों, सामुदायिक भूमिकाओं, पदोन्नति मानदंड और प्रमाणपत्र अनुप्रयोगों के लिए [योगदान "
+"कैसे दें और प्रमाणपत्र का अनुरोध कैसे करें](contributing.md) देखें।"

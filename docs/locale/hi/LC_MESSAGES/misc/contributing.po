@@ -20,8 +20,8 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:1
-msgid "贡献者与参与证明指南"
-msgstr "Contributor और प्रमाणपत्र गाइड"
+msgid "如何贡献与申请参与证明"
+msgstr "योगदान कैसे दें और प्रमाणपत्र का अनुरोध कैसे करें"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:3
@@ -437,8 +437,8 @@ msgstr "चीनी योगदान सारांश: 网页版开发与�
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:75
-msgid "英文贡献概述：Web development and video playback optimization"
-msgstr "अंग्रेजी योगदान सारांश: Web development and video playback optimization"
+msgid "英文贡献概述：Web development and playback optimization"
+msgstr "अंग्रेजी योगदान सारांश: Web development and playback optimization"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:77
@@ -475,3 +475,9 @@ msgstr "कार्यात्मक प्रतिगमन परीक्�
 #: ../../misc/contributing.md:87
 msgid "致谢页公开署名：刘佳伟（nachifur）"
 msgstr "स्वीकृतियों में सार्वजनिक क्रेडिट: 刘佳伟 (nachifur)"
+
+msgid "复制申请模板"
+msgstr "आवेदन का प्रारूप कॉपी करें"
+
+msgid "已复制"
+msgstr "कॉपी हो गया"

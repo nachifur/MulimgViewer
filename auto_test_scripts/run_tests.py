@@ -120,6 +120,9 @@ def main():
     report=dict(status='RUNNING', started_utc=timestamp, seconds=0., python=sys.version,
         platform=platform.platform(), revision=revision(), modules=[], tools={}, selection=dict(modules=modules,cases=args.case,rerun_failed=bool(args.failed)))
     env=os.environ.copy();env['PYTHONIOENCODING']='utf-8';env['PYTHONUNBUFFERED']='1'
+    if os.name == 'nt':
+        # CI may expose TEMP using an 8.3 alias while the app resolves paths.
+        env['TMPDIR'] = str(Path(tempfile.gettempdir()).resolve())
     env['PYTHONPATH']=os.pathsep.join([str(HOME/'cases'),str(HOME),str(ROOT/'src'),env.get('PYTHONPATH','')])
     try:report['tools']=preflight(env)
     except Exception as error:

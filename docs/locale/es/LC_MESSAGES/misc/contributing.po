@@ -20,8 +20,8 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:1
-msgid "贡献者与参与证明指南"
-msgstr "Contributor y guía de certificados"
+msgid "如何贡献与申请参与证明"
+msgstr "Cómo contribuir y solicitar un certificado"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:3
@@ -453,8 +453,8 @@ msgstr "Resumen de la contribución en chino: 网页版开发与长视频播放�
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:75
-msgid "英文贡献概述：Web development and video playback optimization"
-msgstr "Resumen de la contribución en inglés: Web development and video playback optimization"
+msgid "英文贡献概述：Web development and playback optimization"
+msgstr "Resumen de la contribución en inglés: Web development and playback optimization"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:77
@@ -494,3 +494,9 @@ msgstr "Pruebas de regresión funcional: https://github.com/nachifur/MulimgViewe
 #: ../../misc/contributing.md:87
 msgid "致谢页公开署名：刘佳伟（nachifur）"
 msgstr "Crédito público en los agradecimientos: 刘佳伟 (nachifur)"
+
+msgid "复制申请模板"
+msgstr "Copiar plantilla de solicitud"
+
+msgid "已复制"
+msgstr "Copiado"

@@ -4,3 +4,11 @@
 - Temporary probes, reports, raw benchmarks, screenshots, and runnable experiments may be stored in a Git-ignored directory inside the repository. Keep these files out of Git. Functional reports default to `~/.mulimgviewer/test-reports`. Use `MULIMGVIEWER_TEST_REPORTS` to choose a separate location for an isolated run.
 - Keep functional regressions in `auto_test_scripts/cases` and fixed fixtures in `auto_test_scripts/assets`. Add performance tools only when their inputs and outputs are reusable from the command line. Review the diff and untracked paths for the current task before handoff. If asked to commit, stage only the authorized changes and review `git diff --cached` before committing. If a file contains unrelated edits, stage only the relevant hunks.
 - When changing the Chinese manual, update the affected entries in each translation catalog and run `python tools/build_translations.py --check-only` in the documentation environment.
+
+## Pre-commit checks
+
+- Write text files as UTF-8 without a byte-order mark (BOM). Use LF line endings as required by .gitattributes. For files covered by the end-of-file fixer, leave exactly one final newline and no blank lines at the end. Translation catalogs (.po) are exempt from that hook.
+- Keep requirements.txt files in the order enforced by requirements-txt-fixer. Run the hook after editing dependencies and keep the dependency constraints intact.
+- Keep YAML lines within 80 characters under .yamllint.yaml. Use folded scalars or split commands when wrapping, and check that the parsed values and command behavior stay the same.
+- Before handoff, run git diff --check and pre-commit run --files followed by the paths changed or added in the task. When editing hooks or workflows, also run pre-commit run --all-files to match CI coverage. Use Python 3.10 or newer for the hooks. On Windows, put Git for Windows sh.exe on PATH for check-mailmap.
+- If a hook modifies files, review its changes and rerun the relevant checks. An autofix run is complete when a subsequent run passes without further edits.

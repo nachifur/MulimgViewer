@@ -43,7 +43,9 @@ repos:
     hooks:
       - id: codespell
         # The English dictionary treats valid translated words as typos.
-        exclude: ^(docs/locale/(?!en/)[^/]+/LC_MESSAGES/.*\.po|src/mulimgviewer/src/locales/[^/]+\.json)$
+        exclude: >-
+          (?x)^(docs/locale/(?!en/)[^/]+/LC_MESSAGES/.*\.po
+          |src/mulimgviewer/src/locales/[^/]+\.json)$
         additional_dependencies:
           - tomli
   - repo: https://github.com/jorisroovers/gitlint

@@ -1,4 +1,4 @@
-# 贡献者与参与证明指南
+# 如何贡献与申请参与证明
 
 ## 如何参与
 
@@ -58,30 +58,35 @@
 
 为便于证书排版，中文贡献概述最多 **16 字（含标点）**，英文最多 **6 个单词**。双语证书需同时提供中英文姓名和概述。详细贡献用于更新致谢页，建议中文 **60–150 字**或英文 **40–100 词**，写清负责的工作和成果。
 
+```{container} certificate-email
 > 证书语言（中文 / 英文 / 双语）：双语
-
+>
 > 姓名：刘佳伟 / Jiawei Liu
-
+>
 > GitHub 用户名：nachifur
-
+>
 > 主要贡献类别（最多两类）：开发与性能优化、测试与质量保障
-
+>
 > 社区角色及认定记录：填写已认定角色及对应 Issue 或其他认定记录链接，首次申请填写“请维护者确认”
-
+>
 > 贡献周期（起止年月）：请按贡献记录填写
-
+>
 > 中文贡献概述：网页版开发与长视频播放优化
-
-> 英文贡献概述：Web development and video playback optimization
-
+>
+> 英文贡献概述：Web development and playback optimization
+>
 > 详细贡献：维护 MulimgViewer 主分支，整合社区贡献并发布 v4 预览版。开发网页端，使用户可以在浏览器中浏览和对比图像与视频。优化长视频播放，并建立功能回归测试，便于在后续改动中核对已有功能。
-
+>
 > 贡献记录（PR、提交、Issue 或其他成果链接）：
-
 > - 网页版开发：https://github.com/nachifur/MulimgViewer/commit/e21f33b
-
 > - 长视频播放优化：https://github.com/nachifur/MulimgViewer/commit/85f5d28
-
 > - 功能回归测试：https://github.com/nachifur/MulimgViewer/commit/497bf52
-
+>
 > 致谢页公开署名：刘佳伟（nachifur）
+```
+
+```{container} certificate-email-labels
+复制申请模板
+
+已复制
+```

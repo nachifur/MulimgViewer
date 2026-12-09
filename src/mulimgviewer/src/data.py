@@ -198,16 +198,11 @@ class ImgData():
         base = Path(self.input_path).absolute().parent
         dataset = [str((Path(item).expanduser() if Path(item).expanduser().is_absolute()
                         else base / Path(item).expanduser())) for item in dataset if item.strip()]
-        if len(dataset) == 0:
-            validdataset = []
-            self.dataset_mode = False
-        elif len(dataset) < 100:
-            validdataset = [item for item in dataset if Path(
-                item).is_file() and Path(item).suffix.lower() in format_group]
-            self.dataset_mode = False
-        else:
-            validdataset = dataset
-            self.dataset_mode = True
+        self.dataset_mode = len(dataset) >= 100
+        validdataset = [
+            item for item in dataset
+            if os.path.splitext(item)[1].lower() in format_group and os.path.isfile(item)
+        ]
         return validdataset
 
     def get_name_list_from_lf(self):
@@ -223,14 +218,16 @@ class ImgData():
         for path_ in self.path_list:
             # DirEntry exposes the directory listing's file type on Windows
             # and most Unix filesystems. Avoid allocating a Path per name.
-            with os.scandir(path_) as listing:
+            with os.scandir(str(path_)) as listing:
                 sample = list(islice(listing, 101))
                 self.dataset_mode = len(sample) > 100
-                if self.dataset_mode:
-                    output.append([entry.name for entry in chain(sample, listing)])
-                else:
-                    output.append(np.sort([entry.name for entry in sample
-                                           if entry.is_file() and Path(entry.name).suffix.lower() in self.format_group]))
+                entries = chain(sample, listing) if self.dataset_mode else sample
+                image_names = [
+                    entry.name for entry in entries
+                    if os.path.splitext(entry.name)[1].lower() in self.format_group
+                    and entry.is_file()
+                ]
+                output.append(image_names if self.dataset_mode else np.sort(image_names))
             if not self.parallel_to_sequential:
                 if i == 0:
                     break

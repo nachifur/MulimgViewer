@@ -59,6 +59,57 @@ class TimelineTests(unittest.TestCase):
                 self.assertEqual(list(manager.path_list), [str(root / '01'), str(root / '02')])
                 self.assertEqual(list(manager.name_list), ['item.jpg'])
 
+    def test_large_directory_entries_do_not_become_image_pages(self):
+        from mulimgviewer.src.data import ImgData
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            image = root / '01-real.png'
+            image.touch()
+            manager = ImgData()
+            manager.format_group = ['.png']
+            config = SimpleNamespace(video_mode=False, parallel_to_sequential=False,
+                real_video_path=[], skip_frames=0, video_fps_list=[], video_num_list=[])
+
+            for text_count in (99, 100):
+                for index in range(text_count):
+                    (root / f'note-{index:03}.txt').touch()
+                manager.init(str(root), type=2)
+                manager.set_count_per_action(1)
+                catalog = IndexCatalog(manager, config)
+                with self.subTest(directory_entries=text_count + 1):
+                    self.assertEqual(manager.img_num, 1)
+                    self.assertEqual(manager.max_action_num, 1)
+                    self.assertEqual(manager.get_flist(), [str(image)])
+                    self.assertEqual((catalog.pages, catalog.sources), (1, 1))
+
+    def test_large_image_file_lists_exclude_non_image_paths(self):
+        from mulimgviewer.src.data import ImgData
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            image = root / '01-real.png'
+            image.touch()
+            listing = root / 'images.txt'
+            manager = ImgData()
+            config = SimpleNamespace(video_mode=False, parallel_to_sequential=False,
+                real_video_path=[], skip_frames=0, video_fps_list=[], video_num_list=[])
+
+            for text_count in (99, 100):
+                notes = [root / f'note-{index:03}.txt' for index in range(text_count)]
+                for path in notes:
+                    path.touch()
+                listing.write_text('\n'.join(path.name for path in [image, *notes]),
+                    encoding='utf-8')
+                manager.init(str(listing), type=3)
+                manager.set_count_per_action(1)
+                catalog = IndexCatalog(manager, config)
+                with self.subTest(file_list_entries=text_count + 1):
+                    self.assertEqual(manager.img_num, 1)
+                    self.assertEqual(manager.path_list, [str(image)])
+                    self.assertEqual(manager.get_flist(), [str(image)])
+                    self.assertEqual((catalog.pages, catalog.sources), (1, 1))
+
     def test_serial_image_page_spans_empty_and_large_folders(self):
         from mulimgviewer.src.utils_img import ImgManager
         with tempfile.TemporaryDirectory() as folder:

@@ -77,7 +77,8 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             bind_horizontal_scroll(self.scrolledWindow_img, self._scroll_canvas_to)
         self.scrolledWindow_img.Bind(wx.EVT_MOUSEWHEEL, self.img_wheel)
         self.img_panel.Bind(wx.EVT_MOUSEWHEEL, self.img_wheel)
-        self.Bind(wx.EVT_MOUSEWHEEL, self._frame_canvas_wheel)
+        for window in (self.viewer_settings_splitter, self.viewer_container_panel, self):
+            window.Bind(wx.EVT_MOUSEWHEEL, self._route_canvas_wheel)
         self._initialize_configuration_paths(session_profile)
         pos = self.GetPosition()
         size = self.GetSize()

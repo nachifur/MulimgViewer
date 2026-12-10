@@ -250,6 +250,37 @@ class VideoGuiAsyncTests(unittest.TestCase):
             scroll.assert_called_once_with(-1, 0)
             self.assertEqual(zoom.call_count, 1)
 
+    def test_canvas_zoom_routes_wheel_from_viewer_ancestors(self):
+        frame = self.frame
+        viewport = frame.scrolledWindow_img
+        frame.magnifier.SetValue(True)
+        # Focus can remain on the toolbar or in an editor while the pointer
+        # is already over the canvas. Give the event to the actual wx handler.
+        inside = viewport.ClientToScreen((1, 1))
+        for receiver in (frame, frame.viewer_container_panel, frame.viewer_settings_splitter):
+            event = wx.MouseEvent(wx.wxEVT_MOUSEWHEEL)
+            event.SetEventObject(receiver)
+            event.SetPosition(receiver.ScreenToClient(inside))
+            event.SetWheelAxis(wx.MOUSE_WHEEL_VERTICAL)
+            event.SetWheelRotation(120)
+            event.SetControlDown(True)
+            with self.subTest(receiver=type(receiver).__name__), patch.object(frame, 'refresh') as zoom:
+                receiver.ProcessWindowEvent(event)
+                zoom.assert_called_once_with(event, zoom_direction=1)
+                zoom.reset_mock()
+
+                event.SetWheelRotation(-120)
+                receiver.ProcessWindowEvent(event)
+                zoom.assert_called_once_with(event, zoom_direction=-1)
+                zoom.reset_mock()
+
+                event.SetControlDown(False)
+                receiver.ProcessWindowEvent(event)
+                event.SetControlDown(True)
+                event.SetPosition(receiver.ScreenToClient(viewport.ClientToScreen((-1, -1))))
+                receiver.ProcessWindowEvent(event)
+                zoom.assert_not_called()
+
     def test_consecutive_canvas_wheel_steps_are_applied_after_pending_layout_refresh(self):
         from threading import Event
 

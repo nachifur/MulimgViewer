@@ -334,15 +334,21 @@ class CanvasControlsMixin:
             dy = -step if toward_start else step
             self._scroll_canvas_to(x, max(0, y + dy))
 
-    def _frame_canvas_wheel(self, event):
-        # A native horizontal wheel message may reach the frame itself.
-        point = self.ClientToScreen(event.GetPosition())
-        viewport = self.scrolledWindow_img
-        if (event.GetWheelAxis() == wx.MOUSE_WHEEL_HORIZONTAL
-                and viewport.GetClientRect().Contains(viewport.ScreenToClient(point))):
-            self.img_wheel(event)
-        else:
-            event.Skip()
+    def _route_canvas_wheel(self, event):
+        # Native wheel events can reach an ancestor of the canvas. Use the
+        # event's pointer position and modifiers independently of key focus.
+        horizontal = event.GetWheelAxis() == wx.MOUSE_WHEEL_HORIZONTAL
+        zoom = self.magnifier.Value and (event.ControlDown() or event.CmdDown())
+        if horizontal or zoom:
+            receiver = event.GetEventObject()
+            if not isinstance(receiver, wx.Window):
+                receiver = self
+            point = receiver.ClientToScreen(event.GetPosition())
+            viewport = self.scrolledWindow_img
+            if viewport.GetClientRect().Contains(viewport.ScreenToClient(point)):
+                self.img_wheel(event)
+                return
+        event.Skip()
 
     def _toggle_canvas_tool(self, control, cursor):
         self._cancel_canvas_drag()

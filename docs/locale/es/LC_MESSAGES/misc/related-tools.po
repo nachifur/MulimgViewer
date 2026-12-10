@@ -72,10 +72,62 @@ msgstr ""
 "#222](https://github.com/nachifur/MulimgViewer/issues/222)."
 
 #: ../../misc/related-tools.md:17
+msgid "GridPlayer"
+msgstr "GridPlayer"
+
+#: ../../misc/related-tools.md:19
+msgid "GridPlayer 和 MulimgViewer 都能在同一窗口中并排显示多路视频，适合对照不同机位的录像，或查看同一段素材的多个处理版本。"
+msgstr ""
+"GridPlayer y MulimgViewer muestran varios vídeos en paralelo dentro de una misma ventana. Esto "
+"permite comparar grabaciones desde distintas cámaras o varias versiones procesadas de un mismo "
+"fragmento."
+
+#: ../../misc/related-tools.md:21
+msgid ""
+"两者的侧重点不同。**GridPlayer 侧重多路播放**，可以调整网格布局、设置片段循环，并保存每路视频的播放位置和音量，方便下次继续观看。**MulimgViewer "
+"侧重逐帧检查和结果导出**，可以同步翻帧，在多幅画面中放大同一区域，再把对应结果导出为拼接图。例如，想反复观看一段动作，可以用 GridPlayer "
+"设置循环；想比较几种算法在某一帧保留了哪些纹理，可以用 MulimgViewer 放大局部并导出对比图。[GridPlayer "
+"项目主页](https://github.com/vzhd1701/gridplayer)"
+msgstr ""
+"**GridPlayer se centra en la reproducción de varios vídeos**. Permite modificar la cuadrícula, "
+"repetir un fragmento en bucle y guardar la posición de reproducción y el volumen de cada vídeo "
+"para la siguiente sesión. **MulimgViewer se centra en la inspección fotograma a fotograma y la "
+"exportación**. Permite avanzar de forma sincronizada, ampliar la misma zona en varias vistas y "
+"exportar los resultados como una imagen compuesta. Por ejemplo, puedes repetir un movimiento en "
+"GridPlayer o usar MulimgViewer para comparar y exportar las texturas que distintos algoritmos "
+"conservan en un fotograma. [Página del proyecto "
+"GridPlayer](https://github.com/vzhd1701/gridplayer)"
+
+#: ../../misc/related-tools.md:23
+msgid "MegSpot"
+msgstr "MegSpot"
+
+#: ../../misc/related-tools.md:25
+msgid "MegSpot 和 MulimgViewer 都支持图像与视频对比，适合检查同一素材经过不同处理后，画面细节发生了哪些变化。"
+msgstr ""
+"MegSpot y MulimgViewer permiten comparar imágenes y vídeos y observar cómo distintos tratamientos"
+" cambian los detalles del mismo material."
+
+#: ../../misc/related-tools.md:27
+msgid ""
+"**MegSpot 侧重两幅图像之间的细节差异**。例如，比较降噪前后的图片时，可以拖动分隔线或叠加两幅图像，查看同一位置的 RGB "
+"数值；比较视频时，也可以同步播放进度并截取画面。**MulimgViewer "
+"侧重成组比较多份结果**。例如，把原图和几种算法的输出分别放在不同文件夹中，就可以按文件名对应查看，框选同一区域联动放大，再将多种结果拼成一张对比图。[MegSpot "
+"项目主页](https://github.com/MegEngine/MegSpot)"
+msgstr ""
+"**MegSpot se centra en las diferencias de detalle entre dos imágenes**. Para comparar una imagen "
+"antes y después de reducir el ruido, mueve el separador o superpón ambas imágenes para consultar "
+"los valores RGB en el mismo punto. También puedes sincronizar la reproducción de los vídeos y "
+"capturar fotogramas. **MulimgViewer se centra en comparar varios resultados en grupo**. Coloca la"
+" imagen original y las salidas de los algoritmos en carpetas distintas, empareja los archivos por"
+" nombre, selecciona la misma zona para ampliarla de forma sincronizada y reúne los resultados en "
+"una sola imagen comparativa. [Página del proyecto MegSpot](https://github.com/MegEngine/MegSpot)"
+
+#: ../../misc/related-tools.md:29
 msgid "推荐其他工具"
 msgstr "Sugerir otras herramientas"
 
-#: ../../misc/related-tools.md:19
+#: ../../misc/related-tools.md:31
 msgid "欢迎通过 [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues) 推荐相关工具，附上官网链接、主要用途和适用场景。"
 msgstr ""
 "Recomiende herramientas mediante un [GitHub "

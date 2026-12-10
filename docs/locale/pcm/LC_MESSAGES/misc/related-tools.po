@@ -66,10 +66,61 @@ msgstr ""
 "#222](https://github.com/nachifur/MulimgViewer/issues/222)."
 
 #: ../../misc/related-tools.md:17
+msgid "GridPlayer"
+msgstr "GridPlayer"
+
+#: ../../misc/related-tools.md:19
+msgid "GridPlayer 和 MulimgViewer 都能在同一窗口中并排显示多路视频，适合对照不同机位的录像，或查看同一段素材的多个处理版本。"
+msgstr ""
+"GridPlayer and MulimgViewer fit show different videos side by side for one window. E dey useful "
+"if you wan compare recordings from different camera angles or different processed versions of the"
+" same clip."
+
+#: ../../misc/related-tools.md:21
+msgid ""
+"两者的侧重点不同。**GridPlayer 侧重多路播放**，可以调整网格布局、设置片段循环，并保存每路视频的播放位置和音量，方便下次继续观看。**MulimgViewer "
+"侧重逐帧检查和结果导出**，可以同步翻帧，在多幅画面中放大同一区域，再把对应结果导出为拼接图。例如，想反复观看一段动作，可以用 GridPlayer "
+"设置循环；想比较几种算法在某一帧保留了哪些纹理，可以用 MulimgViewer 放大局部并导出对比图。[GridPlayer "
+"项目主页](https://github.com/vzhd1701/gridplayer)"
+msgstr ""
+"**GridPlayer put mind for how to play plenty videos together**. You fit change the grid, make one"
+" part play again and again, and save where each video stop plus the volume for next time. "
+"**MulimgViewer put mind for checking frame by frame and exporting the results**. You fit move the"
+" frames together, zoom the same area for different views, and export the results as one joined "
+"picture. For example, use GridPlayer make one movement repeat, or use MulimgViewer check and "
+"export how different algorithms keep the texture for one frame. [GridPlayer project "
+"page](https://github.com/vzhd1701/gridplayer)"
+
+#: ../../misc/related-tools.md:23
+msgid "MegSpot"
+msgstr "MegSpot"
+
+#: ../../misc/related-tools.md:25
+msgid "MegSpot 和 MulimgViewer 都支持图像与视频对比，适合检查同一素材经过不同处理后，画面细节发生了哪些变化。"
+msgstr ""
+"MegSpot and MulimgViewer fit compare pictures and videos. E dey help you see how different ways "
+"of processing don change the small details for the same material."
+
+#: ../../misc/related-tools.md:27
+msgid ""
+"**MegSpot 侧重两幅图像之间的细节差异**。例如，比较降噪前后的图片时，可以拖动分隔线或叠加两幅图像，查看同一位置的 RGB "
+"数值；比较视频时，也可以同步播放进度并截取画面。**MulimgViewer "
+"侧重成组比较多份结果**。例如，把原图和几种算法的输出分别放在不同文件夹中，就可以按文件名对应查看，框选同一区域联动放大，再将多种结果拼成一张对比图。[MegSpot "
+"项目主页](https://github.com/MegEngine/MegSpot)"
+msgstr ""
+"**MegSpot put mind for small differences between two pictures**. For example, if you wan compare "
+"pictures before and after noise reduction, drag the line wey separate dem or put one on top of "
+"the other to check RGB values for the same spot. For video, you fit make playback move together "
+"and capture frames. **MulimgViewer put mind for comparing plenty results as one group**. Keep the"
+" original and the algorithm results for separate folders, match files by name, select the same "
+"area to zoom together, and join the results into one comparison picture. [MegSpot project "
+"page](https://github.com/MegEngine/MegSpot)"
+
+#: ../../misc/related-tools.md:29
 msgid "推荐其他工具"
 msgstr "Suggest other tools"
 
-#: ../../misc/related-tools.md:19
+#: ../../misc/related-tools.md:31
 msgid "欢迎通过 [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues) 推荐相关工具，附上官网链接、主要用途和适用场景。"
 msgstr ""
 "Recommend related tools through [GitHub Issue](https://github.com/nachifur/MulimgViewer/issues), "

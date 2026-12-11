@@ -28,22 +28,23 @@ msgstr "Cómo contribuir y solicitar un certificado"
 msgid "如何参与"
 msgstr "Como participar"
 
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:5
 msgid ""
-"选择已有 "
-"Issue，或提出希望改进的问题。较大的任务先与维护者确认范围和完成标准。[浏览项目任务](https://github.com/nachifur/MulimgViewer/issues)"
+"可以从已有 Issue 中挑一个感兴趣的任务，也可以新建 "
+"Issue，报告遇到的问题或提出改进建议。较大的任务先与维护者确认范围和完成标准。[浏览项目任务](https://github.com/nachifur/MulimgViewer/issues)"
 msgstr ""
-"Elija un problema existente o proponga una mejora. Para tareas más grandes, primero acuerde el "
-"alcance y los criterios de finalización con un encargado de mantenimiento. [Buscar tareas del "
+"Puedes elegir una tarea que te interese entre las incidencias existentes o abrir una nueva para "
+"informar de un problema que hayas encontrado o proponer una mejora. Para tareas de mayor "
+"alcance, acuerda primero el alcance y los criterios de finalización con una persona responsable "
+"del mantenimiento. [Ver las tareas del "
 "proyecto](https://github.com/nachifur/MulimgViewer/issues)"
 
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:6
-msgid "提交代码、文档、测试报告或其他成果，附上验证步骤，并根据反馈完善。"
+msgid "提交时请说明做了什么，方便维护者核对，例如代码改动可附验证步骤，测试报告可附运行环境和结果，文档修改可指出改动位置。"
 msgstr ""
-"Envíe código, documentación, informes de prueba u otros resultados con pasos de verificación y "
-"perfeccionelos en respuesta a los comentarios."
+"Al enviar tu trabajo, explica qué hiciste para facilitar la revisión. Por ejemplo, puedes "
+"incluir los pasos de verificación para los cambios de código, el entorno y los resultados para "
+"los informes de pruebas o la ubicación de los cambios en la documentación."
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:7
@@ -58,12 +59,12 @@ msgstr ""
 msgid "贡献类别"
 msgstr "Categorías de contribución"
 
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:11
-msgid "一个人可以参与多个领域，各类贡献都可用于角色认定和证明申请。"
+msgid "一个人可以参与多个领域，下表中的各类工作都可以作为贡献。成果经确认后，均可用于申请参与证明或认定社区角色。"
 msgstr ""
-"Puedes contribuir en varias áreas. Todas las categorías pueden contar para el reconocimiento de "
-"roles y solicitudes de certificados."
+"Puedes contribuir en varias áreas. Todos los tipos de trabajo de la tabla siguiente cuentan como"
+" contribuciones. Una vez confirmados, pueden servir para solicitar un certificado de "
+"contribución o para el reconocimiento de un rol en la comunidad."
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md
@@ -184,15 +185,13 @@ msgstr ""
 "confirmaciones y revisiones de revisión para la misma tarea cuentan juntas. El reconocimiento "
 "depende del valor y la calidad de los resultados y de la colaboración."
 
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:24
-msgid "测试全部通过也可以形成有效贡献。报告需包含软件版本、运行环境、操作步骤、预期与实际结果。问题报告需能帮助复现或定位；零散文字与排版修订可汇总为一项文档整理任务。"
+msgid "测试报告需包含软件版本、运行环境、操作步骤、预期与实际结果。问题报告需能帮助复现或定位。同一项文档整理任务可以包含多处文字或排版修改，整项任务算作一项贡献。"
 msgstr ""
-"Las pruebas pueden contar como una contribución válida incluso cuando todas las pruebas pasan. "
-"Los informes deben incluir la versión del software, el entorno, los pasos y los resultados "
-"esperados y reales. Los informes de problemas deben ayudar a reproducir o diagnosticar el "
-"problema; Se pueden agrupar pequeñas correcciones de redacción y formato en una sola tarea de "
-"documentación."
+"Los informes de pruebas deben incluir la versión del software, el entorno, los pasos y los "
+"resultados esperados y obtenidos. Los informes de incidencias deben ayudar a reproducir o "
+"localizar el problema. Una tarea de revisión de la documentación puede incluir varios cambios de"
+" texto o de formato. La tarea completa cuenta como una contribución."
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:26

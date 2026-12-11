@@ -28,18 +28,20 @@ msgstr "How to join the work"
 
 #: ../../misc/contributing.md:5
 msgid ""
-"选择已有 "
-"Issue，或提出希望改进的问题。较大的任务先与维护者确认范围和完成标准。[浏览项目任务](https://github.com/nachifur/MulimgViewer/issues)"
+"可以从已有 Issue 中挑一个感兴趣的任务，也可以新建 "
+"Issue，报告遇到的问题或提出改进建议。较大的任务先与维护者确认范围和完成标准。[浏览项目任务](https://github.com/nachifur/MulimgViewer/issues)"
 msgstr ""
-"Choose existing Issue or suggest wetin you want improve. For big tasks, first agree with "
-"maintainer on the scope and wetin go show say work don finish. [See project "
-"tasks](https://github.com/nachifur/MulimgViewer/issues)"
+"You fit pick any work wey interest you from di Issues wey already dey, or open new Issue to "
+"report problem wey you see or suggest how to improve di project. For bigger work, agree with "
+"maintainer first on wetin di work cover and how una go know say e don finish. [See project "
+"work](https://github.com/nachifur/MulimgViewer/issues)"
 
 #: ../../misc/contributing.md:6
-msgid "提交代码、文档、测试报告或其他成果，附上验证步骤，并根据反馈完善。"
+msgid "提交时请说明做了什么，方便维护者核对，例如代码改动可附验证步骤，测试报告可附运行环境和结果，文档修改可指出改动位置。"
 msgstr ""
-"Submit code, documentation, test reports, or other results with steps to check dem, and improve "
-"the work based on feedback."
+"When you submit your work, explain wetin you do so maintainer fit check am. For example, for "
+"code changes, add steps to verify am. For test report, add di environment and results. For "
+"documentation changes, show where you make di edits."
 
 #: ../../misc/contributing.md:7
 msgid "成果经维护者确认后，记入致谢页，即可申请参与证明。[查看贡献记录](acknowledgements.md)"
@@ -52,10 +54,11 @@ msgid "贡献类别"
 msgstr "Contribution categories"
 
 #: ../../misc/contributing.md:11
-msgid "一个人可以参与多个领域，各类贡献都可用于角色认定和证明申请。"
+msgid "一个人可以参与多个领域，下表中的各类工作都可以作为贡献。成果经确认后，均可用于申请参与证明或认定社区角色。"
 msgstr ""
-"One person fit work for several areas. All these categories fit count for role recognition and "
-"certificate application."
+"You fit contribute for different areas. Every kind of work for di table below fit count as "
+"contribution. Once dem confirm your work, e fit count when you apply for contribution "
+"certificate or when dem dey decide your community role."
 
 #: ../../misc/contributing.md
 msgid "类别"
@@ -153,11 +156,12 @@ msgstr ""
 " and how person work with others."
 
 #: ../../misc/contributing.md:24
-msgid "测试全部通过也可以形成有效贡献。报告需包含软件版本、运行环境、操作步骤、预期与实际结果。问题报告需能帮助复现或定位；零散文字与排版修订可汇总为一项文档整理任务。"
+msgid "测试报告需包含软件版本、运行环境、操作步骤、预期与实际结果。问题报告需能帮助复现或定位。同一项文档整理任务可以包含多处文字或排版修改，整项任务算作一项贡献。"
 msgstr ""
-"Testing fit count even if all tests pass. Report must include software version, environment, "
-"steps, expected result, and actual result. Problem report must help reproduce or locate the "
-"issue. Small wording and layout fixes fit join as one documentation task."
+"Test report suppose include di software version, di environment, di steps, wetin you expect and "
+"wetin actually happen. Problem report suppose help person reproduce di problem or find where e "
+"come from. One documentation cleanup task fit include plenty text or layout edits. Di whole task"
+" count as one contribution."
 
 #: ../../misc/contributing.md:26
 msgid "社区角色与成长"

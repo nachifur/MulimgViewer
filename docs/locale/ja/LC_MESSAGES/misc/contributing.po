@@ -28,19 +28,18 @@ msgstr "貢献方法と参加証明書の申請"
 msgid "如何参与"
 msgstr "参加方法"
 
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:5
 msgid ""
-"选择已有 "
-"Issue，或提出希望改进的问题。较大的任务先与维护者确认范围和完成标准。[浏览项目任务](https://github.com/nachifur/MulimgViewer/issues)"
+"可以从已有 Issue 中挑一个感兴趣的任务，也可以新建 "
+"Issue，报告遇到的问题或提出改进建议。较大的任务先与维护者确认范围和完成标准。[浏览项目任务](https://github.com/nachifur/MulimgViewer/issues)"
 msgstr ""
-"既存の問題を選択するか、改善を提案します。より大きなタスクの場合は、まず保守担当者と範囲と完了基準について合意します。 "
-"[プロジェクトのタスクを参照する](https://github.com/nachifur/MulimgViewer/issues)"
+"既存の Issue から興味のあるタスクを選ぶか、新しい Issue "
+"を作成して、見つけた問題を報告したり改善案を提案したりできます。規模の大きなタスクは、着手前に範囲と完了条件をメンテナーと確認してください。 "
+"[プロジェクトのタスクを見る](https://github.com/nachifur/MulimgViewer/issues)"
 
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:6
-msgid "提交代码、文档、测试报告或其他成果，附上验证步骤，并根据反馈完善。"
-msgstr "コード、ドキュメント、テストレポート、または検証手順を含むその他の結果を提出し、フィードバックに応じて改良します。"
+msgid "提交时请说明做了什么，方便维护者核对，例如代码改动可附验证步骤，测试报告可附运行环境和结果，文档修改可指出改动位置。"
+msgstr "成果を提出するときは、メンテナーが確認できるよう、何をしたかを説明してください。たとえば、コード変更には確認手順、テスト報告には実行環境と結果、ドキュメントの修正には変更箇所を添えてください。"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:7
@@ -52,10 +51,9 @@ msgstr "メンテナがあなたの貢献を確認すると、それが謝辞に
 msgid "贡献类别"
 msgstr "投稿カテゴリー"
 
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:11
-msgid "一个人可以参与多个领域，各类贡献都可用于角色认定和证明申请。"
-msgstr "いくつかの分野で貢献することができます。すべてのカテゴリは、役割の承認と証明書の申請にカウントされます。"
+msgid "一个人可以参与多个领域，下表中的各类工作都可以作为贡献。成果经确认后，均可用于申请参与证明或认定社区角色。"
+msgstr "複数の分野で貢献できます。以下の表に挙げる作業はいずれも貢献として扱われます。成果が確認されれば、貢献証明書の申請やコミュニティでの役割の認定に利用できます。"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md
@@ -167,12 +165,9 @@ msgstr "サポートの概要、プロモーション記事またはビデオ、
 msgid "一项贡献按完整任务或可独立验收的阶段成果计算，同一任务的多次 commit 和评审修改合并记录。认定依据是成果价值、质量与协作情况。"
 msgstr "貢献とは、完全なタスク、または独立して検証可能なマイルストーンです。同じタスクに対する複数のコミットとレビューのリビジョンは一緒にカウントされます。評価は、結果の価値と品質、そしてコラボレーションによって決まります。"
 
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:24
-msgid "测试全部通过也可以形成有效贡献。报告需包含软件版本、运行环境、操作步骤、预期与实际结果。问题报告需能帮助复现或定位；零散文字与排版修订可汇总为一项文档整理任务。"
-msgstr ""
-"すべてのテストが合格した場合でも、テストは有効な貢献としてカウントされます。レポートには、ソフトウェアのバージョン、環境、手順、予想される結果と実際の結果を含める必要があります。問題レポートは、問題の再現または診断に役立つ必要があります。小さな文言や書式の修正は、1"
-" つのドキュメント化タスクにグループ化できます。"
+msgid "测试报告需包含软件版本、运行环境、操作步骤、预期与实际结果。问题报告需能帮助复现或定位。同一项文档整理任务可以包含多处文字或排版修改，整项任务算作一项贡献。"
+msgstr "テスト報告には、ソフトウェアのバージョン、実行環境、操作手順、期待される結果と実際の結果を記載してください。問題の報告は、問題の再現や原因箇所の特定に役立つようにしてください。一つのドキュメント整理タスクに複数の文章やレイアウトの修正を含めることができます。タスク全体が一件の貢献として数えられます。"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:26

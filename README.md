@@ -12,8 +12,6 @@
 
 MulimgViewer is a viewer for multiple images and videos, supporting side-by-side comparison, synchronized playback, detail inspection, and image stitching.
 
-在 Windows、macOS 和 Linux 上并排浏览图像、视频和算法结果。翻一页，各来源同步前进；画一个框，各来源显示同一处细节；点选一个位置，即可成组保存对应样本。
-
 **[双重授权 / Dual licensing](LICENSE.md)** · [GPLv3](LICENSES/GPL-3.0.txt) · [商业许可（另签协议）/ Separate commercial license](COMMERCIAL.md)
 
 ![两路视频同步播放，右侧显示布局参数](docs/media/parallel-playback.gif)

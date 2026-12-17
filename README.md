@@ -86,7 +86,7 @@ QQ 交流群 **945669929**。报告问题或提出功能建议，请前往 [GitH
 ```bib
 @software{MulimgViewer,
   author  = {Liu, Jiawei},
-  license = {GPL-3},
+  license = {GPL-3.0-only},
   title   = {{MulimgViewer: A multi-image viewer for image comparison and image stitching}},
   url     = {https://github.com/nachifur/MulimgViewer}
 }

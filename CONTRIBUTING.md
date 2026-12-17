@@ -1,5 +1,10 @@
 # 参与 MulimgViewer / Contributing to MulimgViewer
 
+> **仅供演练 / Preview only** · [PR #239](https://github.com/nachifur/MulimgViewer/pull/239#issuecomment-7797821334)
+>
+> 请保留评论中的演练标识。此 PR 不收集正式授权。
+> Keep the test label when copying a sample. This PR does not collect signatures.
+
 [参与指南与证明](docs/misc/contributing.md) · [双重授权 / Dual licensing](LICENSE.md) · [CLA v1.0](CLA.md) · [商业授权与服务](COMMERCIAL.md)
 
 欢迎先开 Issue 讨论改动。报告问题、提出建议、测试反馈或申请参与证明无须签署 CLA。提交拟合并的代码、文档或素材时，请说明改动、验证方法、共同作者、第三方来源和许可。
@@ -33,6 +38,24 @@ On PRs targeting `master`, GitHub Actions posts Chinese and English statements w
 3. Post a new comment from your own account on that PR. Pushes refresh the bot’s prompt. Confirm new contributions and make corrections in separate comments, preserving earlier declarations.
 
 Contact the maintainer if the prompt is missing. Samples marked “Preview only” cannot be used to sign.
+
+### 声明示例 / Example statements
+
+以下两段使用虚构的 PR 编号和提交 SHA，仅供预览。签署时请复制自己 PR 下的正式声明，并核对提交和排除项。
+
+These examples use a fictitious PR number and commit SHA. To sign, copy the statement posted on your own PR and check the commit and exclusions.
+
+<!-- cla-examples:start -->
+
+```text
+我已阅读并同意 MulimgViewer CLA v1.0（e59949bd5f8c7e1e35c20a0603850319d8fd0bb7），包括不可撤销、免版税和闭源再许可条款。我仅就 MulimgViewer PR #12345 截至提交 0123456789abcdef0123456789abcdef01234567 中本人有权许可的原创贡献按该协议授权。无其他排除项。
+```
+
+```text
+I have read and agree to MulimgViewer CLA v1.0 (e59949bd5f8c7e1e35c20a0603850319d8fd0bb7), including the irrevocable, royalty-free grant and proprietary sublicensing terms. I grant rights only for my original work that I have authority to license in MulimgViewer PR #12345 through commit 0123456789abcdef0123456789abcdef01234567. No further exclusions.
+```
+
+<!-- cla-examples:end -->
 
 ## 历史贡献 / Past contributions
 

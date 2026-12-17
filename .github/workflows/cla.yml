@@ -71,6 +71,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_run' && needs.resolve.outputs.number
     permissions:
+      contents: read
       pull-requests: write
     uses: ./.github/workflows/cla-guide.yml
     with:

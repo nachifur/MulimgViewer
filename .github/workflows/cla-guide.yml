@@ -26,13 +26,12 @@ jobs:
   guide:
     if: >-
       github.repository == 'nachifur/MulimgViewer' &&
-      (inputs.number ||
-       (github.event.pull_request.head.repo.full_name == github.repository &&
-        github.head_ref == 'cla-preview/autofill'))
+      github.event_name == 'workflow_run' && inputs.number
     permissions:
+      contents: read
       pull-requests: write
     concurrency:
-      group: cla-guide-${{ inputs.number || github.event.number }}
+      group: cla-guide-${{ inputs.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -42,8 +41,9 @@ jobs:
         shell: python
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ inputs.number || github.event.number }}
+          PR_NUMBER: ${{ inputs.number }}
         run: |
+          import base64
           import json
           import os
           import re
@@ -71,26 +71,35 @@ jobs:
               (head["repo"] or {}).get("full_name") == repo
               and head["ref"] == "cla-preview/autofill"
           )
-          if preview != (os.environ["GITHUB_EVENT_NAME"] == "pull_request"):
-              raise SystemExit(0)
-
           sha = head["sha"]
           if not re.fullmatch("[0-9a-f]{40}", sha):
               raise ValueError("Invalid PR head SHA")
-          scope = f"MulimgViewer PR #{number}"
+
+          # Use the examples from the trusted default-branch revision.
+          # Never read a contributor's version of the signing instructions.
+          ref = os.environ["GITHUB_SHA"]
+          doc = api(f"contents/CONTRIBUTING.md?ref={ref}")
+          guide = base64.b64decode(doc["content"]).decode("utf-8")
+          examples = guide.split("<!-- cla-examples:start -->")[1]
+          examples, end, _ = examples.partition("<!-- cla-examples:end -->")
+          blocks = re.findall(r"```text\n([^\n]+)\n```", examples)
+          if not end or len(blocks) != 2:
+              raise ValueError("Expected two CLA examples in CONTRIBUTING.md")
+
+          def render(text):
+              sample = "0123456789abcdef0123456789abcdef01234567"
+              if (text.count(version) != 1 or text.count(sample) != 1
+                      or text.count("PR #12345") != 1):
+                  raise ValueError("Check CLA revision and example values")
+              return text.replace("PR #12345", f"PR #{number}").replace(
+                  sample, sha
+              )
+
+          zh, en = map(render, blocks)
           if preview:
               title = "仅供演练 / Preview only"
-              zh = (
-                  "【演练，不构成签署或授权】我正在测试 MulimgViewer CLA v1.0"
-                  f"（{version}）的自动填充。范围为 {scope} 截至提交 {sha} "
-                  "中本人有权许可的原创贡献。无其他排除项（模拟）。"
-              )
-              en = (
-                  "[TEST ONLY — no acceptance or grant] Previewing "
-                  f"MulimgViewer CLA v1.0 ({version}) for my eligible "
-                  f"original work in {scope} through commit {sha}. "
-                  "No further exclusions (simulated)."
-              )
+              zh = f"【演练，不构成签署或授权】示例原文：“{zh}”"
+              en = f"[TEST ONLY — no acceptance or grant] Sample: “{en}”"
               intro = (
                   "复制下方任一段，保留演练标识，在本 PR 下另发一条评论即可体验。"
                   "请勿在此签署。\n\n"
@@ -99,20 +108,6 @@ jobs:
               )
           else:
               title = "贡献授权 / Contributor agreement"
-              zh = (
-                  f"我已阅读并同意 MulimgViewer CLA v1.0（{version}），"
-                  "包括不可撤销、免版税和闭源再许可条款。"
-                  f"我仅就 {scope} 截至提交 {sha} 中本人有权许可的"
-                  "原创贡献按该协议授权。无其他排除项。"
-              )
-              en = (
-                  f"I have read and agree to MulimgViewer CLA v1.0 "
-                  f"({version}), including the irrevocable, royalty-free "
-                  "grant and proprietary sublicensing terms. I grant "
-                  "rights only for my original work that I have authority "
-                  f"to license in {scope} through commit {sha}. "
-                  "No further exclusions."
-              )
               intro = (
                   "请先阅读协议，核对最新提交和权属。如同意，请用本人账号复制"
                   "下方任一段，另发一条评论。若有排除项，请改写最后一句。"

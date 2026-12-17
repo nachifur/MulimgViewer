@@ -2,29 +2,38 @@
 name: CLA signing guide
 
 "on":
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
-    branches: [master]
-  # Exercise this workflow on the preview branch before it reaches master.
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
     branches: [master]
+  workflow_call:
+    inputs:
+      number:
+        type: string
+        required: true
 
-permissions:
-  pull-requests: write
-
-concurrency:
-  group: cla-guide-${{ github.event.number }}-${{ github.event_name }}
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
+  # cla.yml handles this request on the default branch, including forks.
+  request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Request a guide for this revision
+        run: echo 'The CLA workflow checks the PR via the GitHub API.'
+
   guide:
     if: >-
       github.repository == 'nachifur/MulimgViewer' &&
-      github.event.pull_request.user.type == 'User' &&
-      (github.event_name == 'pull_request_target' ||
+      (inputs.number ||
        (github.event.pull_request.head.repo.full_name == github.repository &&
         github.head_ref == 'cla-preview/autofill'))
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: cla-guide-${{ inputs.number || github.event.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -33,7 +42,7 @@ jobs:
         shell: python
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.number }}
+          PR_NUMBER: ${{ inputs.number || github.event.number }}
         run: |
           import json
           import os
@@ -54,6 +63,8 @@ jobs:
 
           pr = api(f"pulls/{number}")
           if pr["state"] != "open" or pr["base"]["ref"] != "master":
+              raise SystemExit(0)
+          if pr["user"]["type"] != "User":
               raise SystemExit(0)
           head = pr["head"]
           preview = (

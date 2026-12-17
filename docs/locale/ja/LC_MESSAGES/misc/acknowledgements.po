@@ -162,12 +162,12 @@ msgstr "**JingYuXu-experts** — 起動、複数画像のインポートとナ�
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:18
 msgid ""
-"**项目发起人（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
+"**MulimgViewer 项目创始人（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
 "预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
 "[长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
 "[回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)"
 msgstr ""
-"**プロジェクト発起人（nachifur）** — メイン ブランチを維持し、コミュニティへの貢献を統合し、v4 Web インターフェイスを開発し、長時間ビデオの再生を最適化し、機能回帰テストを確立し、v4"
+"**プロジェクト創設者（nachifur）** — メイン ブランチを維持し、コミュニティへの貢献を統合し、v4 Web インターフェイスを開発し、長時間ビデオの再生を最適化し、機能回帰テストを確立し、v4"
 " プレビューをリリースしました。 [ウェブインターフェース](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
 "[長時間ビデオの最適化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
 "[回帰テスト](https://github.com/nachifur/MulimgViewer/commit/497bf52)"

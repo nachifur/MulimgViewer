@@ -2,6 +2,8 @@
 
 ## 如何参与
 
+提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。
+
 1. 可以从已有 Issue 中挑一个感兴趣的任务，也可以新建 Issue，报告遇到的问题或提出改进建议。较大的任务先与维护者确认范围和完成标准。[浏览项目任务](https://github.com/nachifur/MulimgViewer/issues)
 2. 提交时请说明做了什么，方便维护者核对，例如代码改动可附验证步骤，测试报告可附运行环境和结果，文档修改可指出改动位置。
 3. 成果经维护者确认后，记入致谢页，即可申请参与证明。[查看贡献记录](acknowledgements.md)

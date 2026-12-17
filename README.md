@@ -10,6 +10,8 @@
 
 在 Windows、macOS 和 Linux 上并排浏览图像、视频和算法结果。翻一页，各来源同步前进；画一个框，各来源显示同一处细节；点选一个位置，即可成组保存对应样本。
 
+**双重授权 / Dual licensing** · [GPLv3](LICENSE) · [商业许可（另签协议）/ Separate commercial license](COMMERCIAL.md)
+
 ![两路视频同步播放，右侧显示布局参数](docs/media/parallel-playback.gif)
 
 ## v4 预览版下载
@@ -64,14 +66,16 @@
 
 ![从十张完整图像切换到原始分辨率局部对比](docs/media/walkthrough-sr-detail.gif)
 
-## 许可证与商业合作
+## 许可与服务 / Licensing and services
 
-MulimgViewer 公开版本采用 [GPLv3](LICENSE)，允许个人和企业使用及合规分发，无需另购许可。
-如需闭源集成，请先[咨询商业授权与技术服务](COMMERCIAL.md)。仅对权利已核实的版本和组件另签合同。
-提交 PR 或自愿补签历史贡献，请阅读[贡献指南](CONTRIBUTING.md)和[贡献者许可协议](CLA.md)。
+公开版采用 [GPLv3](LICENSE)，允许商业使用和合规分发，无需另购许可。
+如需闭源分发衍生作品，可[咨询商业授权](COMMERCIAL.md)。仅对权利已核实的版本和组件另签书面协议。
+购买技术服务不会改变软件许可。提交 PR 或自愿补签历史贡献，请阅读[贡献者许可协议](CLA.md)和[签署指南](CONTRIBUTING.md)。
 
-The public release is available under [GPLv3](LICENSE), including for commercial use.
-See [alternative licensing and support](COMMERCIAL.md) or [contributor instructions](CONTRIBUTING.md).
+The public release is available under [GPLv3](LICENSE), including for commercial use and compliant distribution.
+For proprietary distribution of derivatives, [ask about a separate commercial license](COMMERCIAL.md).
+Only versions and components with verified rights are eligible under a separate written agreement.
+Paid support does not change the license. See the [contributor guide](CONTRIBUTING.md) for signing instructions.
 
 ## 交流与引用
 

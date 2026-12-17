@@ -84,6 +84,8 @@ Per source 设为 1,3。点中 B/02.png，按 Ctrl+S，再打开输出目录核�
 - [使用技巧](resources/large-images.md) 核对来源、视频时间与原尺寸细节
 ```
 
+**双重授权** 公开版采用 [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE)，允许商业使用。若需闭源分发衍生作品，可[咨询商业授权](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md)。仅对权利已核实的版本和组件另签书面协议。
+
 ```{only} preview_manual
 本页演示开发版功能。正在使用 3.9.7？请查看 [3.9.7 中文手册](https://mulimgviewer.readthedocs.io/zh-cn/docs-v3.9.7-r1/)。
 ```

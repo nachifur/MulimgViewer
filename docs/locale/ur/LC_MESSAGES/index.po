@@ -119,3 +119,6 @@ msgstr "اس صفحے پر ترقیاتی ورژن کا پیش نظارہ ہے۔
 
 msgid "当前手册版本为 {sub-ref}`release`。[查看 3.9.7 中文手册](https://mulimgviewer.readthedocs.io/zh-cn/docs-v3.9.7-r1/)。"
 msgstr "اس دستی میں ورژن کا احاطہ کیا گیا ہے {sub-ref}`release`. [محفوظ شدہ دستاویز 3.9.7 دیکھیں (چینی)](https://mulimgviewer.readthedocs.io/zh-cn/docs-v3.9.7-r1/)."
+
+msgid "**双重授权** 公开版采用 [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE)，允许商业使用。若需闭源分发衍生作品，可[咨询商业授权](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md)。仅对权利已核实的版本和组件另签书面协议。"
+msgstr "**دوہرا لائسنس** عوامی نسخہ [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE) کے تحت دستیاب ہے جو تجارتی استعمال کی اجازت دیتا ہے۔ ماخذ کوڈ ظاہر کیے بغیر ترمیم شدہ سافٹ ویئر تقسیم کرنے کے لیے [تجارتی لائسنس کے بارے میں پوچھیں](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md)۔ الگ تحریری معاہدہ صرف ان نسخوں اور اجزا کے لیے ہو سکتا ہے جن کے حقوق کی تصدیق ہو چکی ہے۔"

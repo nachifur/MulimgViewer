@@ -119,3 +119,6 @@ msgstr "このページでは開発バージョンの予見が表示されます
 
 msgid "当前手册版本为 {sub-ref}`release`。[查看 3.9.7 中文手册](https://mulimgviewer.readthedocs.io/zh-cn/docs-v3.9.7-r1/)。"
 msgstr "この手帳にはバージョンが記載されています {sub-ref}`release`. [保存された3.9.7手帳 (中国語) をご覧ください](https://mulimgviewer.readthedocs.io/zh-cn/docs-v3.9.7-r1/)."
+
+msgid "**双重授权** 公开版采用 [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE)，允许商业使用。若需闭源分发衍生作品，可[咨询商业授权](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md)。仅对权利已核实的版本和组件另签书面协议。"
+msgstr "**デュアルライセンス** 公開版には商用利用が可能な [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE) が適用されます。派生物をクローズドソースで配布する場合は、[商用ライセンスについてご相談ください](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md)。権利関係を確認できたバージョンとコンポーネントに限り、別途書面で契約を結びます。"

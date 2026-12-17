@@ -492,3 +492,6 @@ msgstr "Скопировать шаблон заявки"
 
 msgid "已复制"
 msgstr "Скопировано"
+
+msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
+msgstr "Перед отправкой PR прочитайте [лицензионное соглашение участника (CLA)](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md) и [инструкцию по подписанию](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md). [Подписание соглашения для прошлых вкладов](https://github.com/nachifur/MulimgViewer/issues/238) добровольно. Для сообщений об ошибках и отзывов подпись не требуется."

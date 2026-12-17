@@ -389,3 +389,6 @@ msgstr "انسخ نموذج الطلب"
 
 msgid "已复制"
 msgstr "اتنسخ"
+
+msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
+msgstr "قبل ما تفتح PR، اقرا [اتفاقية ترخيص المساهم (CLA)](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md) و[دليل التوقيع](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md). [التوقيع على المساهمات القديمة](https://github.com/nachifur/MulimgViewer/issues/238) اختياري. مش محتاج توقّع عشان تبلّغ عن مشكلة أو تبعت ملاحظات."

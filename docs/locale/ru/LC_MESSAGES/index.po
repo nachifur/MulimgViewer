@@ -119,3 +119,6 @@ msgstr "На этой странице представлена предвари
 
 msgid "当前手册版本为 {sub-ref}`release`。[查看 3.9.7 中文手册](https://mulimgviewer.readthedocs.io/zh-cn/docs-v3.9.7-r1/)。"
 msgstr "В этом руководстве представлены версии {sub-ref}`release`. [Смотрите архивированное руководство 3.9.7 (китайский)](https://mulimgviewer.readthedocs.io/zh-cn/docs-v3.9.7-r1/)."
+
+msgid "**双重授权** 公开版采用 [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE)，允许商业使用。若需闭源分发衍生作品，可[咨询商业授权](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md)。仅对权利已核实的版本和组件另签书面协议。"
+msgstr "**Двойное лицензирование** Публичная версия распространяется по лицензии [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE), которая разрешает коммерческое использование. Для распространения производной работы с закрытым кодом [узнайте о коммерческой лицензии](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md). Отдельный письменный договор возможен только для версий и компонентов с подтверждёнными правами."

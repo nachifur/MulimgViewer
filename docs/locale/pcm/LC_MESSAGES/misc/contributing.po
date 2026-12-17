@@ -411,3 +411,6 @@ msgstr "Copy application template"
 
 msgid "已复制"
 msgstr "E don copy"
+
+msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
+msgstr "Before you open PR, read di [Contributor Licence Agreement (CLA)](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md) and di [guide on how to sign](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md). Na you go decide if you wan [sign for work wey you don do before](https://github.com/nachifur/MulimgViewer/issues/238). You no need to sign to report problem or give feedback."

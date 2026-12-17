@@ -407,3 +407,6 @@ msgstr "申請テンプレートをコピー"
 
 msgid "已复制"
 msgstr "コピーしました"
+
+msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
+msgstr "PR を作成する前に、[貢献者ライセンス契約（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)と[署名手順](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)をご確認ください。[過去の貢献に対する署名](https://github.com/nachifur/MulimgViewer/issues/238)は任意です。問題の報告やご意見には署名は不要です。"

@@ -480,3 +480,6 @@ msgstr "आवेदन का प्रारूप कॉपी करें"
 
 msgid "已复制"
 msgstr "कॉपी हो गया"
+
+msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
+msgstr "PR भेजने से पहले [योगदानकर्ता लाइसेंस अनुबंध (CLA)](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md) और [हस्ताक्षर करने के निर्देश](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md) पढ़ें। [पिछले योगदानों के लिए हस्ताक्षर करना](https://github.com/nachifur/MulimgViewer/issues/238) स्वैच्छिक है। समस्या बताने या सुझाव देने के लिए हस्ताक्षर ज़रूरी नहीं हैं।"

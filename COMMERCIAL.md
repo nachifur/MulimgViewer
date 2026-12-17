@@ -16,6 +16,19 @@ The public release is available under [GPLv3](LICENSE). Businesses may run it, m
 
 联系刘佳伟 / Contact Jiawei Liu · [1476879092@qq.com](mailto:1476879092@qq.com) · 请勿在公开 Issue 中提交客户资料、源码或商业秘密。Keep customer details, private code and confidential information out of public issues.
 
+## 商业合同范本 / Commercial agreement templates
+
+以下中文范本供双方洽谈。请在私下副本中填写并按交易适用的法律审阅。仅按 GPLv3 使用或分发公开版，无须签署这两份文件。
+
+| 需求 / Purpose | 文件 / Document | 约定事项 / Scope |
+| --- | --- | --- |
+| 另行约定开发许可 / Separate development terms | [软件商业许可主合同 / Master agreement](agreements/commercial.md) | 模块、开发人员、交付、费用及支持 / Components, developers, delivery, fees and support |
+| 将许可组件集成到对外销售的产品 / Product distribution | [产品分发附件 / Distribution schedule](agreements/distribution.md) | 可分发文件、闭源权限、渠道、计费及存量客户安排 / Redistributables, proprietary rights, channels, pricing and existing customers |
+
+例如，企业将查看器组件嵌入一款闭源设备软件时，可在主合同中约定开发团队和组件版本，再在附件中列明准许预装的文件、设备型号和更新范围。
+
+The Chinese templates are for negotiation and legal review. Use the master agreement for separate development terms. For proprietary distribution, add a signed schedule identifying the product and permitted files. Neither template is required to exercise rights under GPLv3.
+
 ## 授权边界 / What can be licensed
 
 **本页不授予闭源许可。** 项目方仅就已核实有权另行许可的版本和组件协商书面合同。未核实部分需排除、替换或另行取得许可。合同须列明双方、版本与构建、组件及例外、交付和再分发权限、期限、地域、费用和支持范围。以双方签署的合同为准。

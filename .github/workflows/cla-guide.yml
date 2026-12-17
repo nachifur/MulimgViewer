@@ -1,0 +1,142 @@
+---
+name: CLA signing guide
+
+"on":
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [master]
+  workflow_call:
+    inputs:
+      number:
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  # cla.yml handles this request on the default branch, including forks.
+  request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Request a guide for this revision
+        run: echo 'The CLA workflow checks the PR via the GitHub API.'
+
+  guide:
+    if: >-
+      github.repository == 'nachifur/MulimgViewer' &&
+      github.event_name == 'workflow_run' && inputs.number
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: cla-guide-${{ inputs.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Never check out a PR or execute contributor-supplied code.
+      - name: Post or refresh the current head's copyable text
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.number }}
+        run: |
+          import base64
+          import json
+          import os
+          import re
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          number = int(os.environ["PR_NUMBER"])
+          version = "e59949bd5f8c7e1e35c20a0603850319d8fd0bb7"
+          url = f"https://github.com/{repo}/blob/{version}/CLA.md"
+          marker = "<!-- mulimgviewer-cla-guide-v1 -->"
+
+          def api(path, *args):
+              data = subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/{path}", *args]
+              )
+              return json.loads(data)
+
+          pr = api(f"pulls/{number}")
+          if pr["state"] != "open" or pr["base"]["ref"] != "master":
+              raise SystemExit(0)
+          if pr["user"]["type"] != "User":
+              raise SystemExit(0)
+          head = pr["head"]
+          preview = (
+              (head["repo"] or {}).get("full_name") == repo
+              and head["ref"] == "cla-preview/autofill"
+          )
+          sha = head["sha"]
+          if not re.fullmatch("[0-9a-f]{40}", sha):
+              raise ValueError("Invalid PR head SHA")
+
+          # Use the examples from the trusted default-branch revision.
+          # Never read a contributor's version of the signing instructions.
+          ref = os.environ["GITHUB_SHA"]
+          doc = api(f"contents/CONTRIBUTING.md?ref={ref}")
+          guide = base64.b64decode(doc["content"]).decode("utf-8")
+          examples = guide.split("<!-- cla-examples:start -->")[1]
+          examples, end, _ = examples.partition("<!-- cla-examples:end -->")
+          blocks = re.findall(r"```text\n([^\n]+)\n```", examples)
+          if not end or len(blocks) != 2:
+              raise ValueError("Expected two CLA examples in CONTRIBUTING.md")
+
+          def render(text):
+              sample = "0123456789abcdef0123456789abcdef01234567"
+              if (text.count(version) != 1 or text.count(sample) != 1
+                      or text.count("PR #12345") != 1):
+                  raise ValueError("Check CLA revision and example values")
+              return text.replace("PR #12345", f"PR #{number}").replace(
+                  sample, sha
+              )
+
+          zh, en = map(render, blocks)
+          if preview:
+              title = "仅供演练 / Preview only"
+              zh = f"【演练，不构成签署或授权】示例原文：“{zh}”"
+              en = f"[TEST ONLY — no acceptance or grant] Sample: “{en}”"
+              intro = (
+                  "复制下方任一段，保留演练标识，在本 PR 下另发一条评论即可体验。"
+                  "请勿在此签署。\n\n"
+                  "Copy either sample with its test label into a new "
+                  "comment on this PR. Do not sign here."
+              )
+          else:
+              title = "贡献授权 / Contributor agreement"
+              intro = (
+                  "请先阅读协议，核对最新提交和权属。如同意，请用本人账号复制"
+                  "下方任一段，另发一条评论。若有排除项，请改写最后一句。"
+                  "新增贡献须另行确认。私下办理或仅按 GPLv3 贡献请联系 "
+                  "nachifur@qq.com。\n\n"
+                  "Read the agreement and verify the head and your rights. "
+                  "If you agree, post either block in a new comment from "
+                  "your own account. Replace the last sentence if you "
+                  "have exclusions. Confirm new contributions separately. "
+                  "For private or GPLv3-only review, email nachifur@qq.com."
+              )
+
+          body = (
+              f"{marker}\n## {title}\n\n[CLA v1.0]({url}) · "
+              f"[PR #{number} · `{sha[:7]}`]"
+              f"(https://github.com/{repo}/pull/{number}/commits/{sha})"
+              f"\n\n{intro}\n\n"
+              f"```text\n{zh}\n```\n\n```text\n{en}\n```"
+          )
+          path = f"issues/{number}/comments"
+          pages = api(f"{path}?per_page=100", "--paginate", "--slurp")
+          for page in pages:
+              for comment in page:
+                  user = comment.get("user") or {}
+                  if (user.get("login") == "github-actions[bot]"
+                          and user.get("type") == "Bot"
+                          and comment["body"].startswith(marker)):
+                      if comment["body"] != body:
+                          api(f"issues/comments/{comment['id']}",
+                              "-X", "PATCH", "-f", f"body={body}")
+                      raise SystemExit(0)
+          api(path, "-X", "POST", "-f", f"body={body}")

@@ -2,26 +2,90 @@
 name: Contributor rights review
 
 "on":
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
-    branches: [master]
+  workflow_run:
+    workflows: [CLA signing guide]
+    types: [requested]
   issue_comment:
     types: [created, edited, deleted]
 
-permissions:
-  pull-requests: read
-  statuses: write
-
-concurrency:
-  group: cla-${{ github.event.number || github.event.issue.number }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  review:
+  resolve:
     if: >-
       github.repository == 'nachifur/MulimgViewer' &&
-      (github.event_name == 'pull_request_target' ||
+      ((github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.path == '.github/workflows/cla-guide.yml') ||
        github.event.issue.pull_request)
+    permissions:
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      number: ${{ steps.lookup.outputs.number }}
+    steps:
+      # Only trust GitHub metadata. Never load PR code, caches or artifacts.
+      - name: Match the exact source repository, branch and revision
+        id: lookup
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json
+          import os
+          import subprocess
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as payload:
+              event = json.load(payload)
+          if "issue" in event:
+              number = event["issue"]["number"]
+          else:
+              # workflow_run.pull_requests can be empty for forks.
+              run = event["workflow_run"]
+              source = run["head_repository"]
+              if not source or not run["head_branch"]:
+                  raise SystemExit(0)
+              repo = os.environ["GITHUB_REPOSITORY"]
+              owner = source["full_name"].split("/")[0]
+              head = f"{owner}:{run['head_branch']}"
+              pulls = json.loads(subprocess.check_output([
+                  "gh", "api", f"repos/{repo}/pulls", "-X", "GET",
+                  "-f", "state=open", "-f", "base=master",
+                  "-f", f"head={head}",
+              ]))
+              matches = [
+                  pr["number"] for pr in pulls
+                  if (pr["head"]["repo"] or {}).get("id") == source["id"]
+                  and pr["head"]["ref"] == run["head_branch"]
+                  and pr["head"]["sha"] == run["head_sha"]
+              ]
+              if len(matches) != 1:
+                  raise SystemExit(0)
+              number = matches[0]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"number={int(number)}", file=output)
+
+  guide:
+    needs: resolve
+    if: >-
+      github.event_name == 'workflow_run' && needs.resolve.outputs.number
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/cla-guide.yml
+    with:
+      number: ${{ needs.resolve.outputs.number }}
+
+  review:
+    needs: resolve
+    if: needs.resolve.outputs.number
+    permissions:
+      pull-requests: read
+      statuses: write
+    concurrency:
+      group: cla-${{ needs.resolve.outputs.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -30,7 +94,7 @@ jobs:
         shell: python
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.number || github.event.issue.number }}
+          PR_NUMBER: ${{ needs.resolve.outputs.number }}
         run: |
           import json
           import os

@@ -18,31 +18,31 @@ GitHub comments are public. Keep signatures, IDs, employer letters and personal 
 
 ## 新 PR / New pull requests
 
-同意时，在自己的 GitHub 账号下单独留言，复制下方任一语言的声明并替换尖括号内容。使用 PR 最后一次提交的完整 40 位 SHA。后续新增的贡献须另行确认。请勿编辑原声明，需要更正时另发留言。
+向 `master` 提交 PR 后，GitHub Actions 会在评论中提供中英文声明，自动填入协议版本、PR 编号和最新提交的完整 SHA。创建 PR 和收到提示都不代表签署。
 
-To agree, post a separate comment from your own account on the PR. Use either language, replace all placeholders and use the full 40-character head commit ID. Confirm later additions separately. Post corrections as new comments.
+1. 阅读[固定版本的 CLA v1.0](https://github.com/nachifur/MulimgViewer/blob/e59949bd5f8c7e1e35c20a0603850319d8fd0bb7/CLA.md)，核对提交和授权范围。
+2. 如果同意，复制任一语言的声明。默认写明“无其他排除项”。如有例外，请将末句改为具体排除项。
+3. 用本人 GitHub 账号在该 PR 下另发一条评论。追加提交会更新机器人提示。新增贡献须另行确认，更正也请另发评论，保留原声明。
 
-```text
-我已阅读并同意 MulimgViewer CLA v1.0，包括不可撤销、免版税和闭源再许可条款。我有权许可本 PR 截至 <完整提交 SHA> 中属于我的原创贡献。排除内容为 <列明或填无>。
-```
+没有看到提示时请联系维护者。标有“仅供演练”的示例不能用于签署。
 
-```text
-I have read and agree to MulimgViewer CLA v1.0, including irrevocable, royalty-free proprietary sublicensing. I have authority to license my original work in this PR through <full head SHA>. I exclude <list or none>.
-```
+On PRs targeting `master`, GitHub Actions posts Chinese and English statements with the agreement revision, PR number and full head SHA. Opening a PR or receiving a prompt does not sign the CLA.
+
+1. Read the [pinned CLA v1.0](https://github.com/nachifur/MulimgViewer/blob/e59949bd5f8c7e1e35c20a0603850319d8fd0bb7/CLA.md) and check the commit and scope.
+2. If you agree, copy either language. Replace “No further exclusions” with your exclusions if needed.
+3. Post a new comment from your own account on that PR. Pushes refresh the bot’s prompt. Confirm new contributions and make corrections in separate comments, preserving earlier declarations.
+
+Contact the maintainer if the prompt is missing. Samples marked “Preview only” cannot be used to sign.
 
 ## 历史贡献 / Past contributions
 
-补签完全自愿，和新 PR 分开处理。请阅读[正式补签邀请 #238](https://github.com/nachifur/MulimgViewer/issues/238) 链接的固定版本，另发一条新留言或私下签署。草案阶段的回复不构成授权。核对本人账号所在行后，可直接复制 #238 中的声明，一次确认该行全部 PR 中本人有权许可的原创部分，无需逐项填写链接。若只授权部分贡献或另行指定表外贡献，可使用下方模板。请勿将含其他作者的整个 PR 当作自己的作品。未回复或拒绝不会改变已有许可和署名。
+补签完全自愿，与新 PR 分开处理。请阅读[正式补签邀请 #238](https://github.com/nachifur/MulimgViewer/issues/238) 中的固定协议，核对清单 v1 中本人账号所在行。如同意，可直接复制该 Issue 中的声明，在该 Issue 下另发评论或私下签署，无需逐项填写链接。范围仅限签署时该行所有 PR 中本人有权许可的原创部分，不含回退记录、表外提交、他人作品、第三方材料及签署后新增项。
 
-Past work is entirely optional and separate. Read the fixed text linked in [the formal invitation in #238](https://github.com/nachifur/MulimgViewer/issues/238). Sign in a new comment or privately. Replies during the draft stage grant no rights. After checking your row, copy the statement in #238 to cover your eligible original work in all PRs in that row. No individual links are needed. Use the template below for a subset or for work outside the table. Silence or refusal leaves prior licenses and credit intact.
+只授权部分内容时，请写明所选 PR 编号或排除项。表外贡献可另行指定提交或文件范围。草案阶段的回复不构成授权。未回复或拒绝不影响原有许可和署名。
 
-```text
-我已阅读并同意 MulimgViewer CLA v1.0，包括不可撤销、免版税和闭源再许可条款。我有权许可以下历史原创贡献，现仅就这些贡献授权：<已合并 PR 链接或提交 SHA，必要时列明文件及范围>。排除内容为 <列明或填无>。
-```
+Past contributions are voluntary and separate. Read the pinned agreement in [the formal invitation in #238](https://github.com/nachifur/MulimgViewer/issues/238) and check your account’s row in list v1. If you agree, copy the statement from that issue into a new comment there or sign privately. No individual links are needed. It covers only your eligible original work in the PRs in that row at signing. Revert references, outside commits, other authors’ work, third-party materials and later additions are excluded.
 
-```text
-I have read and agree to MulimgViewer CLA v1.0, including irrevocable, royalty-free proprietary sublicensing. I have authority to license and now grant rights only for my original past contributions in <merged PR links or commit IDs and any file limits>. I exclude <list or none>.
-```
+For a subset, specify PR numbers or exclusions. Identify outside contributions separately by commit or file scope. Draft-stage replies grant no rights. Silence or refusal leaves prior licenses and credit intact.
 
 ## 维护者核验 / Maintainer review
 
@@ -53,4 +53,4 @@ I have read and agree to MulimgViewer CLA v1.0, including irrevocable, royalty-f
 
 Verify authorship, authority, co-authors and dependencies. Keep versioned terms, account IDs, declarations, timestamps, links, scope, exclusions, evidence and corrections privately. Track pending, original-license-only and separately licensed material. Record the outcome and a public link or private reference in the PR. After review, the repository owner posts `CLA-reviewed-v1 <full head SHA>` as a separate comment. Recheck new commits. The PR status records review only. Check all components again before licensing a specific build.
 
-CLA v1.0 · SHA-256 (UTF-8, LF) · `35ad5586a6fe307643298eadb7c92a8e85862b513c696bfcef089c652433ddf6`
+[签署用固定版本 / Pinned CLA v1.0](https://github.com/nachifur/MulimgViewer/blob/e59949bd5f8c7e1e35c20a0603850319d8fd0bb7/CLA.md) · SHA-256 (UTF-8, LF) · `fba2cca88e459c3d97a0b759af55e2a097b976547cedd5599d611b8b73d8cd35`

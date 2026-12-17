@@ -1,0 +1,136 @@
+---
+name: CLA signing guide
+
+"on":
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [master]
+  # Exercise this workflow on the preview branch before it reaches master.
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [master]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: cla-guide-${{ github.event.number }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  guide:
+    if: >-
+      github.repository == 'nachifur/MulimgViewer' &&
+      github.event.pull_request.user.type == 'User' &&
+      (github.event_name == 'pull_request_target' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'cla-preview/autofill'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Never check out a PR or execute contributor-supplied code.
+      - name: Post or refresh the current head's copyable text
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          number = int(os.environ["PR_NUMBER"])
+          version = "e59949bd5f8c7e1e35c20a0603850319d8fd0bb7"
+          url = f"https://github.com/{repo}/blob/{version}/CLA.md"
+          marker = "<!-- mulimgviewer-cla-guide-v1 -->"
+
+          def api(path, *args):
+              data = subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/{path}", *args]
+              )
+              return json.loads(data)
+
+          pr = api(f"pulls/{number}")
+          if pr["state"] != "open" or pr["base"]["ref"] != "master":
+              raise SystemExit(0)
+          head = pr["head"]
+          preview = (
+              (head["repo"] or {}).get("full_name") == repo
+              and head["ref"] == "cla-preview/autofill"
+          )
+          if preview != (os.environ["GITHUB_EVENT_NAME"] == "pull_request"):
+              raise SystemExit(0)
+
+          sha = head["sha"]
+          if not re.fullmatch("[0-9a-f]{40}", sha):
+              raise ValueError("Invalid PR head SHA")
+          scope = f"MulimgViewer PR #{number}"
+          if preview:
+              title = "仅供演练 / Preview only"
+              zh = (
+                  "【演练，不构成签署或授权】我正在测试 MulimgViewer CLA v1.0"
+                  f"（{version}）的自动填充。范围为 {scope} 截至提交 {sha} "
+                  "中本人有权许可的原创贡献。无其他排除项（模拟）。"
+              )
+              en = (
+                  "[TEST ONLY — no acceptance or grant] Previewing "
+                  f"MulimgViewer CLA v1.0 ({version}) for my eligible "
+                  f"original work in {scope} through commit {sha}. "
+                  "No further exclusions (simulated)."
+              )
+              intro = (
+                  "复制下方任一段，保留演练标识，在本 PR 下另发一条评论即可体验。"
+                  "请勿在此签署。\n\n"
+                  "Copy either sample with its test label into a new "
+                  "comment on this PR. Do not sign here."
+              )
+          else:
+              title = "贡献授权 / Contributor agreement"
+              zh = (
+                  f"我已阅读并同意 MulimgViewer CLA v1.0（{version}），"
+                  "包括不可撤销、免版税和闭源再许可条款。"
+                  f"我仅就 {scope} 截至提交 {sha} 中本人有权许可的"
+                  "原创贡献按该协议授权。无其他排除项。"
+              )
+              en = (
+                  f"I have read and agree to MulimgViewer CLA v1.0 "
+                  f"({version}), including the irrevocable, royalty-free "
+                  "grant and proprietary sublicensing terms. I grant "
+                  "rights only for my original work that I have authority "
+                  f"to license in {scope} through commit {sha}. "
+                  "No further exclusions."
+              )
+              intro = (
+                  "请先阅读协议，核对最新提交和权属。如同意，请用本人账号复制"
+                  "下方任一段，另发一条评论。若有排除项，请改写最后一句。"
+                  "新增贡献须另行确认。私下办理或仅按 GPLv3 贡献请联系 "
+                  "nachifur@qq.com。\n\n"
+                  "Read the agreement and verify the head and your rights. "
+                  "If you agree, post either block in a new comment from "
+                  "your own account. Replace the last sentence if you "
+                  "have exclusions. Confirm new contributions separately. "
+                  "For private or GPLv3-only review, email nachifur@qq.com."
+              )
+
+          body = (
+              f"{marker}\n## {title}\n\n[CLA v1.0]({url}) · "
+              f"[PR #{number} · `{sha[:7]}`]"
+              f"(https://github.com/{repo}/pull/{number}/commits/{sha})"
+              f"\n\n{intro}\n\n"
+              f"```text\n{zh}\n```\n\n```text\n{en}\n```"
+          )
+          path = f"issues/{number}/comments"
+          pages = api(f"{path}?per_page=100", "--paginate", "--slurp")
+          for page in pages:
+              for comment in page:
+                  user = comment.get("user") or {}
+                  if (user.get("login") == "github-actions[bot]"
+                          and user.get("type") == "Bot"
+                          and comment["body"].startswith(marker)):
+                      if comment["body"] != body:
+                          api(f"issues/comments/{comment['id']}",
+                              "-X", "PATCH", "-f", f"body={body}")
+                      raise SystemExit(0)
+          api(path, "-X", "POST", "-f", f"body={body}")

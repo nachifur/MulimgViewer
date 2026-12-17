@@ -1,0 +1,72 @@
+---
+name: Contributor rights review
+
+"on":
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [master]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: cla-${{ github.event.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      github.repository == 'nachifur/MulimgViewer' &&
+      (github.event_name == 'pull_request_target' ||
+       github.event.issue.pull_request)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Never check out a PR or execute contributor-supplied code here.
+      - name: Report the owner's review of the current head
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number || github.event.issue.number }}
+        run: |
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          number = int(os.environ["PR_NUMBER"])
+          root = f"repos/{repo}"
+
+          def api(path, *args):
+              result = subprocess.check_output(
+                  ["gh", "api", f"{root}/{path}", *args]
+              )
+              return json.loads(result)
+
+          pr = api(f"pulls/{number}")
+          if pr["state"] != "open" or pr["base"]["ref"] != "master":
+              raise SystemExit(0)
+
+          sha = pr["head"]["sha"]
+          pages = api(f"issues/{number}/comments?per_page=100",
+                      "--paginate", "--slurp")
+          state = "pending"
+          summary = "Waiting for maintainer review of this revision"
+          link = f"https://github.com/{repo}/blob/master/CONTRIBUTING.md"
+          for page in pages:
+              for comment in page:
+                  user = comment["user"]
+                  if (user["id"] == 23144348 and user["type"] == "User"
+                          and comment["updated_at"] == comment["created_at"]
+                          and comment["body"].strip()
+                          == f"CLA-reviewed-v1 {sha}"):
+                      state = "success"
+                      summary = "Review recorded, see PR for scope"
+                      link = comment["html_url"]
+
+          api(f"statuses/{sha}", "-f", "context=CLA / review",
+              "-f", f"state={state}", "-f", f"description={summary}",
+              "-f", f"target_url={link}")

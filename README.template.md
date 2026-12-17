@@ -64,6 +64,15 @@
 
 ![从十张完整图像切换到原始分辨率局部对比](docs/media/walkthrough-sr-detail.gif)
 
+## 许可证与商业合作
+
+MulimgViewer 公开版本采用 [GPLv3](LICENSE)，允许个人和企业使用及合规分发，无需另购许可。
+如需闭源集成，请先[咨询商业授权与技术服务](COMMERCIAL.md)。仅对权利已核实的版本和组件另签合同。
+提交 PR 或自愿补签历史贡献，请阅读[贡献指南](CONTRIBUTING.md)和[贡献者许可协议](CLA.md)。
+
+The public release is available under [GPLv3](LICENSE), including for commercial use.
+See [alternative licensing and support](COMMERCIAL.md) or [contributor instructions](CONTRIBUTING.md).
+
 ## 交流与引用
 
 QQ 交流群 **945669929**。报告问题或提出功能建议，请前往 [GitHub Issues](https://github.com/nachifur/MulimgViewer/issues)。

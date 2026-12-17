@@ -32,9 +32,9 @@ I have read and agree to MulimgViewer CLA v1.0, including irrevocable, royalty-f
 
 ## 历史贡献 / Past contributions
 
-补签完全自愿，和新 PR 分开处理。请在[历史贡献讨论](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+%22CLA+v1.0%22+in%3Atitle)下留言或私下联系。逐项指定 PR、提交或文件范围，可仅同意部分贡献。请勿将含其他作者的整个 PR 当作自己的作品。未回复或拒绝不会改变已有许可和署名。
+补签完全自愿，和新 PR 分开处理。请先查看[历史贡献讨论 #238](https://github.com/nachifur/MulimgViewer/issues/238) 中的征集阶段和固定版本。草案讨论期间只核对范围，待正式邀请后再单独留言或私下签署。逐项指定 PR、提交或文件范围，可仅同意部分贡献。请勿将含其他作者的整个 PR 当作自己的作品。未回复或拒绝不会改变已有许可和署名。
 
-Past work is entirely optional and separate. Reply in the [historical contributions thread](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+%22CLA+v1.0%22+in%3Atitle) or privately. Identify individual PRs, commit IDs or file ranges. You can limit the scope. Silence or refusal leaves prior licenses and credit intact.
+Past work is entirely optional and separate. Check [issue #238](https://github.com/nachifur/MulimgViewer/issues/238) for the current stage and pinned text. Draft discussions only identify scope. After the formal invitation, sign in a new comment or privately. Identify individual PRs, commit IDs or file ranges. You can limit the scope. Silence or refusal leaves prior licenses and credit intact.
 
 ```text
 我已阅读并同意 MulimgViewer CLA v1.0，包括不可撤销、免版税和闭源再许可条款。我有权许可以下历史原创贡献，现仅就这些贡献授权：<已合并 PR 链接或提交 SHA，必要时列明文件及范围>。排除内容为 <列明或填无>。

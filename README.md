@@ -10,7 +10,7 @@
 
 在 Windows、macOS 和 Linux 上并排浏览图像、视频和算法结果。翻一页，各来源同步前进；画一个框，各来源显示同一处细节；点选一个位置，即可成组保存对应样本。
 
-**双重授权 / Dual licensing** · [GPLv3](LICENSE) · [商业许可（另签协议）/ Separate commercial license](COMMERCIAL.md)
+**[双重授权 / Dual licensing](LICENSE.md)** · [GPLv3](LICENSES/GPL-3.0.txt) · [商业许可（另签协议）/ Separate commercial license](COMMERCIAL.md)
 
 ![两路视频同步播放，右侧显示布局参数](docs/media/parallel-playback.gif)
 
@@ -68,11 +68,11 @@
 
 ## 许可与服务 / Licensing and services
 
-公开版采用 [GPLv3](LICENSE)，允许商业使用和合规分发，无需另购许可。
+公开版采用 [GPLv3](LICENSES/GPL-3.0.txt)，允许商业使用和合规分发，无需另购许可。
 如需闭源分发衍生作品，可[咨询商业授权](COMMERCIAL.md)。仅对权利已核实的版本和组件另签书面协议。
 购买技术服务不会改变软件许可。提交 PR 或自愿补签历史贡献，请阅读[贡献者许可协议](CLA.md)和[签署指南](CONTRIBUTING.md)。
 
-The public release is available under [GPLv3](LICENSE), including for commercial use and compliant distribution.
+The public release is available under [GPLv3](LICENSES/GPL-3.0.txt), including for commercial use and compliant distribution.
 For proprietary distribution of derivatives, [ask about a separate commercial license](COMMERCIAL.md).
 Only versions and components with verified rights are eligible under a separate written agreement.
 Paid support does not change the license. See the [contributor guide](CONTRIBUTING.md) for signing instructions.
@@ -86,10 +86,9 @@ QQ 交流群 **945669929**。报告问题或提出功能建议，请前往 [GitH
 ```bib
 @software{MulimgViewer,
   author  = {{nachifur}},
-  license = {GPL-3},
   title   = {{MulimgViewer: A multi-image viewer for image comparison and image stitching}},
   url     = {https://github.com/nachifur/MulimgViewer}
 }
 ```
 
-[引用信息](CITATION.cff) · [许可证](LICENSE) · [更新记录](CHANGELOG.md) · [下载软件](https://github.com/nachifur/MulimgViewer/releases)
+[引用信息](CITATION.cff) · [双重授权 / Dual licensing](LICENSE.md) · [更新记录](CHANGELOG.md) · [下载软件](https://github.com/nachifur/MulimgViewer/releases)

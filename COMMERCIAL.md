@@ -2,9 +2,9 @@
 
 ## 企业如何使用 / Using MulimgViewer at work
 
-公开版本按 [GPLv3](LICENSE) 提供。企业可以运行软件、在本单位内部修改使用，也可以在遵守 GPLv3 的前提下收费分发。无需为这些权利购买额外许可。仅使用软件处理图片或视频不会使自己的素材自动适用 GPLv3。分发时请注意保留声明、标明修改、附许可文本，并按适用条款提供对应源码。
+公开版本按 [GPLv3](LICENSES/GPL-3.0.txt) 提供。企业可以运行软件、在本单位内部修改使用，也可以在遵守 GPLv3 的前提下收费分发。无需为这些权利购买额外许可。仅使用软件处理图片或视频不会使自己的素材自动适用 GPLv3。分发时请注意保留声明、标明修改、附许可文本，并按适用条款提供对应源码。
 
-The public release is available under [GPLv3](LICENSE). Businesses may run it, modify it internally and sell copies in compliance with GPLv3. No separate purchase is required for these rights. Using the viewer alone does not put your images or videos under GPLv3. When distributing, follow the applicable requirements for notices, change records, license text and corresponding source.
+The public release is available under [GPLv3](LICENSES/GPL-3.0.txt). Businesses may run it, modify it internally and sell copies in compliance with GPLv3. No separate purchase is required for these rights. Using the viewer alone does not put your images or videos under GPLv3. When distributing, follow the applicable requirements for notices, change records, license text and corresponding source.
 
 ## 何时联系 / When to get in touch
 

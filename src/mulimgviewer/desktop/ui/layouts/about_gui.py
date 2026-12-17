@@ -46,7 +46,7 @@ class AboutGui ( wx.Frame ):
 		self.project_link = wx.adv.HyperlinkCtrl( self, wx.ID_ANY, u"GitHub", u"https://github.com/nachifur/MulimgViewer", wx.DefaultPosition, wx.DefaultSize, wx.adv.HL_DEFAULT_STYLE )
 		about_links_sizer.Add( self.project_link, 0, wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, 10 )
 
-		self.license_link = wx.adv.HyperlinkCtrl( self, wx.ID_ANY, u"License", u"https://github.com/nachifur/MulimgViewer/blob/master/LICENSE", wx.DefaultPosition, wx.DefaultSize, wx.adv.HL_DEFAULT_STYLE )
+		self.license_link = wx.adv.HyperlinkCtrl( self, wx.ID_ANY, u"License", u"https://github.com/nachifur/MulimgViewer/blob/master/LICENSE.md", wx.DefaultPosition, wx.DefaultSize, wx.adv.HL_DEFAULT_STYLE )
 		about_links_sizer.Add( self.license_link, 0, wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, 10 )
 
 		self.releases_link = wx.adv.HyperlinkCtrl( self, wx.ID_ANY, u"Releases", u"https://github.com/nachifur/MulimgViewer/releases", wx.DefaultPosition, wx.DefaultSize, wx.adv.HL_DEFAULT_STYLE )

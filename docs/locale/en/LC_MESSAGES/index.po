@@ -152,5 +152,5 @@ msgstr "Resume rotation"
 msgid "暂停轮播"
 msgstr "Pause rotation"
 
-msgid "**双重授权** 公开版采用 [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE)，允许商业使用。若需闭源分发衍生作品，可[咨询商业授权](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md)。仅对权利已核实的版本和组件另签书面协议。"
-msgstr "**Dual licensing** The public release uses [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE), which permits commercial use. To distribute a proprietary derivative, [ask about commercial licensing](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md). A separate written agreement is available only for versions and components with verified rights."
+msgid "**[双重授权](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE.md)** 公开版采用 [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSES/GPL-3.0.txt)，允许商业使用。若需闭源分发衍生作品，可[咨询商业授权](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md)。仅对权利已核实的版本和组件另签书面协议。"
+msgstr "**[Dual licensing](https://github.com/nachifur/MulimgViewer/blob/master/LICENSE.md)** The public release uses [GPLv3](https://github.com/nachifur/MulimgViewer/blob/master/LICENSES/GPL-3.0.txt), which permits commercial use. To distribute a proprietary derivative, [ask about commercial licensing](https://github.com/nachifur/MulimgViewer/blob/master/COMMERCIAL.md). A separate written agreement is available only for versions and components with verified rights."

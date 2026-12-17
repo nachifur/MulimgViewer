@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61", "setuptools_scm[toml]>=6.2"]
+requires = ["setuptools>=77.0.3", "setuptools_scm[toml]>=6.2"]
 build-backend = "setuptools.build_meta"
 
 # https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html
@@ -8,6 +8,9 @@ name = "mulimgviewer"
 description = "Compare images and videos side by side, inspect synchronized details, and export stitched results."
 readme = "README.md"
 requires-python = ">=3.9"
+# The public distributions use GPLv3. Commercial terms require a separate agreement.
+license = "GPL-3.0-only"
+license-files = ["LICENSE.md", "LICENSES/GPL-3.0.txt"]
 keywords = [
   "computer-vision",
   "deep-learning",
@@ -29,7 +32,6 @@ classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Topic :: Software Development :: Build Tools",
-  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
   "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX",
   "Operating System :: Unix",
@@ -46,9 +48,6 @@ dynamic = ["version", "dependencies", "optional-dependencies"]
 [[project.authors]]
 name = "nachifur"
 email = "nachifur@qq.com"
-
-[project.license]
-text = "GPL v3"
 
 [project.urls]
 Homepage = "https://mulimgviewer.readthedocs.io"

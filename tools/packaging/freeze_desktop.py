@@ -161,7 +161,7 @@ def main():
             directory = work / 'dist/MulimgViewer-release'
             directory.mkdir()
             shutil.move(str(work / 'dist/MulimgViewer.app'), directory / 'MulimgViewer.app')
-        shutil.copy2(ROOT / "LICENSE", directory)
+        shutil.copy2(app / "LICENSE", directory)
         if os.name == 'nt':
             # Identical launchers share _internal; the executable name selects the UI.
             shutil.copy2(directory / 'MulimgViewer.exe', directory / 'MulimgViewer-Web.exe')

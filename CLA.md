@@ -22,9 +22,9 @@ You retain copyright and may use or license your work elsewhere. The Project Fou
 
 ## 3. 权限与边界 / Authority and limits
 
-你确认有权授予上述许可，并已说明需要排除的第三方材料和已知限制。如权利属于雇主、学校或其他主体，请先取得授权或由权利人另行签署。本协议不授予专利权、商标权或以你名义背书的权利，不要求提供支持或维护，也不改变任何人已根据 [GPLv3](LICENSE) 或其他许可取得的权利。
+你确认有权授予上述许可，并已说明需要排除的第三方材料和已知限制。如权利属于雇主、学校或其他主体，请先取得授权或由权利人另行签署。本协议不授予专利权、商标权或以你名义背书的权利，不要求提供支持或维护，也不改变任何人已根据 [GPLv3](LICENSES/GPL-3.0.txt) 或其他许可取得的权利。
 
-You confirm your authority to grant these rights and identify third-party material and known restrictions. If an employer, university or other party controls rights, obtain its authorization first or arrange for it to sign separately. This agreement grants no patent, trademark or endorsement rights, requires no support or maintenance, and leaves existing rights under [GPLv3](LICENSE) and other licenses intact.
+You confirm your authority to grant these rights and identify third-party material and known restrictions. If an employer, university or other party controls rights, obtain its authorization first or arrange for it to sign separately. This agreement grants no patent, trademark or endorsement rights, requires no support or maintenance, and leaves existing rights under [GPLv3](LICENSES/GPL-3.0.txt) and other licenses intact.
 
 ## 4. 确认方式与生效 / Acceptance and effect
 

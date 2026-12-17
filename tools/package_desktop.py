@@ -56,8 +56,9 @@ def stage(prefix):
         target = app / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
-    for name in ("LICENSE", "MulimgViewer.py"):
-        shutil.copy2(ROOT / name, app)
+    shutil.copy2(ROOT / "MulimgViewer.py", app)
+    # The public desktop archive and Windows installer use the full GPL text.
+    shutil.copy2(ROOT / "LICENSES/GPL-3.0.txt", app / "LICENSE")
     shutil.copy2(ROOT / "tools/packaging/self_check.py", app)
 
 

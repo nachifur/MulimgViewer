@@ -12,12 +12,18 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE_CONFIGS = ('userdef_config.json', 'session_config.json', '.config_roles_migration.json')
+LICENSE_FILES = ("LICENSE.md", "LICENSES/GPL-3.0.txt")
 
 
 def verify_wheel(wheel, version):
     with ZipFile(wheel) as archive:
-        metadata = BytesParser().parsebytes(
-            archive.read(f"mulimgviewer-{version}.dist-info/METADATA"))
+        info = f"mulimgviewer-{version}.dist-info"
+        metadata = BytesParser().parsebytes(archive.read(f"{info}/METADATA"))
+        for path in LICENSE_FILES:
+            name = f"{info}/licenses/{path}"
+            if (name not in archive.namelist() or
+                    archive.read(name).splitlines() != (ROOT / path).read_bytes().splitlines()):
+                raise ValueError(f"Missing or stale license in wheel: {path}")
         package = ROOT / "src/mulimgviewer"
         # Confirm the wheel carries the same offline catalogs tested from source.
         for source in (package / "src/locales").glob("*.json"):
@@ -79,7 +85,7 @@ def verify_distributions(dist, version):
             name = f'mulimgviewer-{version}/src/mulimgviewer/configs/{private}'
             if name in source_archive.getnames():
                 raise ValueError(f'Personal configuration must not be bundled in a source archive: {private}')
-        for name in ('pyproject.toml', 'requirements.txt', 'src/mulimgviewer/release_version.py',
+        for name in (*LICENSE_FILES, 'pyproject.toml', 'requirements.txt', 'src/mulimgviewer/release_version.py',
                      'src/mulimgviewer/browser/command_receipts.py'):
             member = source_archive.extractfile(f'mulimgviewer-{version}/{name}')
             if member is None or member.read().splitlines() != (ROOT / name).read_bytes().splitlines():

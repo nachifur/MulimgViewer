@@ -17,9 +17,95 @@ from mulimgviewer.browser import app
 from mulimgviewer.browser.browser_controls import BrowserSession
 from mulimgviewer.src.config_values import CONTROL_NAMES, SessionProfile, write_config
 from mulimgviewer.src.languages import LANGUAGE_INFO
+from mulimgviewer.src.localization import catalog
+from mulimgviewer.src.source_drop import dropped_path_text, dropped_source
+from mulimgviewer.src.viewer_backend import UnsupportedVideoFile
+from mulimgviewer.src.viewer_session import NO_SUPPORTED_VIDEOS, ViewerSession
 from support.chromium import eventually, open_browser
 
 PACKAGE = Path(__file__).resolve().parents[2] / 'src' / 'mulimgviewer'
+VIDEOS = Path(__file__).resolve().parents[1] / 'assets' / 'videos'
+
+
+class SourceDropTests(unittest.TestCase):
+    def test_invalid_video_uses_each_tab_language_and_preserves_the_path_once(self):
+        template = UnsupportedVideoFile.template
+        path = str((VIDEOS.parent / 'images' / 'source_001').resolve())
+        options = dict(choice_input_mode=2, video_mode=True)
+        with patch('mulimgviewer.src.localization.language', 'de'):
+            first, second, desktop = BrowserSession(), BrowserSession(), ViewerSession()
+            first.language = 'zh_CN'
+            second.language = 'en'
+            pending = []
+            for session, code in ((first, 'zh_CN'), (second, 'en'), (desktop, 'de')):
+                self.addCleanup(session.close)
+                pending.append((session, code, session.submit_load([path], options)))
+            for session, code, result in pending:
+                with self.subTest(language=code):
+                    with self.assertRaises(ValueError) as caught:
+                        result.result(timeout=5)
+                    expected = catalog(code).get(template, template).format(path=path)
+                    self.assertEqual(str(caught.exception), expected)
+                    self.assertTrue(session.has_status_error(caught.exception))
+                    source, tip = session.status_fields(session._translate())[2]
+                    self.assertIn(expected, source)
+                    self.assertEqual(source.count(path), 1)
+                    self.assertEqual(tip, source)
+            first.language = 'es'
+            self.assertIn(catalog('es')[template].format(path=path), first.status_fields()[2][0])
+            self.assertIn(template.format(path=path), second.status_fields()[2][0])
+
+    def test_video_roots_keep_drop_order_across_refresh_and_reject_partial_loads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            parent, second = root / 'first', root / 'second'
+            nested = parent / 'nested'
+            nested.mkdir(parents=True)
+            second.mkdir()
+            first_video = parent / '01.mp4'
+            nested_video = nested / '02.mp4'
+            added = second / '03.mp4'
+            shutil.copyfile(VIDEOS / 'source_001.mp4', first_video)
+            shutil.copyfile(VIDEOS / 'source_002.mp4', nested_video)
+            self.assertEqual(dropped_source([parent], 2, True), (1, True, [parent]))
+            mode, video, roots = dropped_source([nested, parent], 2, True)
+            self.assertEqual((mode, video), (1, True))
+            inputs = [str(path) for path in roots]
+            options = dict(choice_input_mode=mode, video_mode=video, row_col='1,2')
+            session = BrowserSession()
+            try:
+                session.submit_load(inputs, options).result(timeout=20)
+                expected = [str(nested_video), str(first_video)]
+                self.assertEqual(session.cfg.real_video_path, expected)
+                self.assertEqual(session.sources, inputs)
+                pipeline = session.video_pipeline
+                with self.assertRaisesRegex(ValueError, 'No supported video files'):
+                    session.submit_load([*inputs, str(second)], options).result(timeout=20)
+                self.assertIs(session.video_pipeline, pipeline)
+                self.assertEqual(session.sources, inputs)
+                shutil.copyfile(VIDEOS / 'source_001.mp4', added)
+                session.submit_load([*inputs, str(second)], options).result(timeout=20)
+                self.assertEqual(session.cfg.real_video_path, [*expected, str(added)])
+                extra = parent / '00.mp4'
+                shutil.copyfile(VIDEOS / 'source_002.mp4', extra)
+                session.submit_refresh({}).result(timeout=20)
+                self.assertEqual(session.cfg.real_video_path,
+                                 [str(nested_video), str(extra), str(first_video), str(added)])
+            finally:
+                session.close()
+
+    def test_input_errors_have_translations_in_all_interface_languages(self):
+        with self.assertRaises(ValueError) as invalid:
+            dropped_path_text('https://example.invalid/movie.mp4', uri_list=True)
+        for code in LANGUAGE_INFO:
+            if code == 'en':
+                continue
+            messages = catalog(code)
+            for key in (str(invalid.exception), NO_SUPPORTED_VIDEOS, 'A source selection is already loading',
+                        UnsupportedVideoFile.template,
+                        'A source selection or refresh is already loading'):
+                with self.subTest(language=code, message=key):
+                    self.assertTrue(messages[key].strip())
 
 
 class FrontendParityTests(unittest.TestCase):
@@ -31,12 +117,13 @@ class FrontendParityTests(unittest.TestCase):
         desktop_cases.ConfigurationTests.setUpClass()
 
     def setUp(self):
+        # Cleanup is LIFO. Close desktop decoders before removing their inputs.
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
         self.desktop = desktop_cases.ConfigurationTests()
         self.desktop.setUp()
         self.addCleanup(self.desktop.doCleanups)
         self.addCleanup(self.desktop.tearDown)
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.web_configs = self.root / 'web-configs'
         for directory in (self.web_configs, self.desktop.directory):
@@ -46,8 +133,12 @@ class FrontendParityTests(unittest.TestCase):
 
     def native(self):
         directory = self.desktop.directory
-        return self.desktop.frame(session_profile=SessionProfile.for_application(
-            directory, user_directory=self.root / 'native-profile'))
+        profile = SessionProfile.for_application(directory, user_directory=self.root / 'native-profile')
+        # Both clients use copies of the checkout's config files and a
+        # separate session. An outer test runner's profile override would
+        # redirect only wx to an empty installed-app configuration.
+        with patch.dict(os.environ, {'MULIMGVIEWER_PROFILE_DIR': ''}):
+            return self.desktop.frame(session_profile=profile)
 
     @contextmanager
     def browser(self):
@@ -131,9 +222,10 @@ class FrontendParityTests(unittest.TestCase):
         frame.select_img_box.SetValue(False)
         for accelerated, expected in ((False, 40), (True, 100)):
             frame.accelerated_canvas = accelerated
-            for delta, offset in ((-120, expected), (120, 0)):
-                send(viewport.GetHandle(), 0x020A, (delta & 0xffff) << 16, position)
-                self.assertEqual(tuple(viewport.CalcUnscrolledPosition((0, 0))), (0, offset))
+            for receiver in (viewport, frame):
+                for delta, offset in ((-120, expected), (120, 0)):
+                    send(receiver.GetHandle(), 0x020A, (delta & 0xffff) << 16, position)
+                    self.assertEqual(tuple(viewport.CalcUnscrolledPosition((0, 0))), (0, offset))
 
         source = self.root / 'wide'
         source.mkdir()
@@ -169,6 +261,165 @@ class FrontendParityTests(unittest.TestCase):
                                'Vertical wheel did not move by the expected distance')
             self.assertEqual(browser.evaluate('stage.scrollLeft'), 0)
 
+    def test_pending_decode_preserves_the_visible_image_and_revision(self):
+        with self.browser() as browser:
+            self.open_web(browser, self.images('pages', 2), 2)
+            js = browser.evaluate
+            js("""
+                window.beforeDecode={src:img.src,revision,width:img.naturalWidth,alt:img.alt};
+                const decode=HTMLImageElement.prototype.decode;
+                HTMLImageElement.prototype.decode=async function(){
+                    await new Promise(resolve=>window.resumeDecode=resolve);
+                    return decode.call(this);
+                };
+                el('next').click();
+            """)
+            eventually(lambda: js("typeof window.resumeDecode==='function'"), 'Next page did not start decoding')
+            self.assertTrue(js("img===el('canvas') && img.src===beforeDecode.src && "
+                               "img.naturalWidth===beforeDecode.width && revision===beforeDecode.revision"))
+            js("window.resumeDecode()")
+            eventually(lambda: js('revision>beforeDecode.revision'), 'Decoded page did not appear')
+            self.assertTrue(js("img===el('canvas') && img.src!==beforeDecode.src && "
+                               "img.naturalWidth===beforeDecode.width && img.alt===beforeDecode.alt"))
+
+    def test_late_decode_cannot_replace_the_canvas_after_a_new_seek(self):
+        with self.browser() as browser:
+            self.open_web(browser, self.images('delayed-seek', 3), 3)
+            js = browser.evaluate
+            js("""
+                window.firstPage = {src: img.src, revision};
+                window.waitingPolls = 0;
+                const controls = presentPlaybackControls;
+                presentPlaybackControls = function(state, version){
+                    if(state.waiting && state.page===3 && state.presented_page===2)waitingPolls++;
+                    controls(state, version);
+                };
+                const decode = HTMLImageElement.prototype.decode;
+                HTMLImageElement.prototype.decode = async function(){
+                    await new Promise(resolve=>window.releaseSeekDecode=resolve);
+                    return decode.call(this);
+                };
+                void command('seek',{page:2});
+            """)
+            eventually(lambda: js('Boolean(window.releaseSeekDecode)'), 'Second page never started decoding')
+            ready = BrowserSession.ready_frame
+            with patch.object(BrowserSession, 'ready_frame',
+                              lambda session, batch: None if batch == 2 else ready(session, batch)):
+                js("command('seek',{page:3}).then(()=>true)")
+                js('{const release=window.releaseSeekDecode; delete window.releaseSeekDecode; release()}')
+                eventually(lambda: js('waitingPolls>=2 || Boolean(window.releaseSeekDecode)'),
+                           'No state polling while the third page was pending')
+                self.assertTrue(js('waitingPolls>=2 && !window.releaseSeekDecode && img.src===firstPage.src'),
+                                'Repeated state poll fetched the abandoned second page')
+            eventually(lambda: js('Boolean(window.releaseSeekDecode)'), 'Third page never started decoding')
+            self.assertTrue(js('img.src===firstPage.src && revision===firstPage.revision'))
+            js('window.releaseSeekDecode()')
+            eventually(lambda: js('revision===firstPage.revision+2 && pageSlider.value==="3"'),
+                       'Latest page did not replace the original')
+
+    def test_automatic_pages_wait_for_paint_but_navigation_can_interrupt(self):
+        with self.browser() as browser:
+            self.open_web(browser, self.images('paint-opportunities', 6), 6)
+            js = browser.evaluate
+            js("""
+                const mark = markCanvasPaint;
+                markCanvasPaint = function(){
+                    const raf = window.requestAnimationFrame;
+                    window.requestAnimationFrame = fn => {window.drawNext = fn; return 0};
+                    try{mark()}finally{window.requestAnimationFrame = raf}
+                };
+                void command('play', {interval:'0.01'});
+            """)
+            eventually(lambda: js("Boolean(canvasPaint?.resolve)"), 'The next page was not prepared')
+            self.assertEqual(js('pageSlider.value'), '2')
+            js('drawNext()')
+            eventually(lambda: js("pageSlider.value==='3' && Boolean(canvasPaint?.resolve)"),
+                       'The drawn page was not replaced')
+            other = browser.call('Target.createTarget', {'url': 'about:blank'})['targetId']
+            try:
+                eventually(lambda: js("document.hidden && pageSlider.value==='4' && !canvasPaint"),
+                           'Suspended animation callbacks blocked playback')
+            finally:
+                browser.call('Target.closeTarget', {'targetId': other})
+            eventually(lambda: js("!document.hidden && Boolean(canvasPaint?.resolve)"),
+                       'The restored canvas did not wait for a drawing opportunity')
+            self.assertEqual(js('pageSlider.value'), '4')
+            js('drawNext()')
+            eventually(lambda: js("pageSlider.value==='5' && Boolean(canvasPaint?.resolve)"),
+                       'Restoring the tab blocked further playback')
+            js("command('pause').then(()=>command('seek',{page:1})).then(()=>true)")
+            eventually(lambda: js("!playing && !publishingCanvas && pageSlider.value==='1' && !canvasPaint"),
+                       'An interrupted paint blocked manual navigation')
+
+    def test_playback_page_controls_follow_the_canvas_and_keep_a_manual_page_draft(self):
+        with self.browser() as browser:
+            self.open_web(browser, self.images('playback-page-controls', 4), 4)
+            js = browser.evaluate
+            js("""
+                const decode=HTMLImageElement.prototype.decode;
+                HTMLImageElement.prototype.decode=async function(){
+                    await new Promise(resolve=>window.releasePageDecode=resolve);
+                    return decode.call(this);
+                };
+                void command('play',{interval:'0.01'});
+            """)
+
+            def release_page_decode():
+                js('{const release=window.releasePageDecode; delete window.releasePageDecode; release()}')
+
+            eventually(lambda: js('Boolean(window.releasePageDecode)'), 'First playback frame did not start decoding')
+            self.assertEqual(js('[pageSlider.value,el("page").value]'), ['1', '1'])
+            release_page_decode()
+            eventually(lambda: js('Boolean(window.releasePageDecode)'), 'Second playback frame did not start decoding')
+            self.assertEqual(js('[pageSlider.value,el("page").value]'), ['2', '2'])
+            js("""
+                const field=el('page');
+                field.focus();field.value='4';field.dispatchEvent(new Event('input'));
+                command('pause');
+            """)
+            release_page_decode()
+            eventually(lambda: js("!playing&&pageSlider.value==='3'"), 'Paused frame never reached the playback controls')
+            self.assertTrue(js("document.activeElement===el('page')&&el('page').value==='4'"))
+            js("""
+                el('page').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
+            """)
+            eventually(lambda: js("Boolean(window.releasePageDecode)&&pageSlider.value==='4'"),
+                       'Explicit page jump did not update the controls before the frame decoded')
+            release_page_decode()
+
+    def test_queued_wheel_zoom_does_not_cross_a_source_change(self):
+        with self.browser() as browser:
+            self.open_web(browser, self.images('wheel-old-source', 2), 2)
+            js = browser.evaluate
+            js("""
+                window.oldWheelSource=displayedInputRevision;
+                window.wheelSources=[];
+                const viewerFetch=fetch;
+                fetch=async(path,options)=>{
+                    const data=path==='/command'&&typeof options?.body==='string'&&JSON.parse(options.body);
+                    if(data?.action!=='zoom-display')return viewerFetch(path,options);
+                    window.wheelSources.push(data.input_revision);
+                    const response=await viewerFetch(path,options);
+                    if(window.wheelSources.length===1)
+                        await new Promise(resolve=>window.releaseWheelReply=resolve);
+                    return response;
+                };
+                window.wheelZoomIn=()=>stage.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,ctrlKey:true}));
+                el('zoomTool').click();window.wheelZoomIn();window.wheelZoomIn();
+            """)
+            eventually(lambda: js('Boolean(window.releaseWheelReply)'), 'First wheel zoom did not reach the server')
+            self.open_web(browser, self.images('wheel-new-source', 3), 3)
+            eventually(lambda: js('displayedInputRevision!==window.oldWheelSource'), 'New source did not reach the canvas')
+            self.assertTrue(js("""
+                (async()=>{
+                    window.releaseWheelReply();await wheelZoom;
+                    if(window.wheelSources.length!==1)return false;
+                    window.wheelZoomIn();window.wheelZoomIn();await wheelZoom;
+                    return window.wheelSources.length===3 &&
+                        window.wheelSources.slice(1).every(source=>source===displayedInputRevision);
+                })()
+            """))
+
     def test_canvas_acceleration_menu_status_and_editable_shortcut(self):
         frame = self.native()
         frame._set_accelerator_focus(frame)
@@ -199,10 +450,14 @@ class FrontendParityTests(unittest.TestCase):
                     + json.dumps(dict(key=letter, bubbles=True, **options)) + "))")
 
             self.assertEqual(browser.evaluate("el('menu_accelerate_canvas').querySelector('kbd').textContent"), 'Shift+S')
+            checked = """getComputedStyle(el('menu_accelerate_canvas'),'::before').content.includes('✓')"""
+            self.assertFalse(browser.evaluate(checked))
             key('S', {'shiftKey': True})
             self.assertEqual(browser.evaluate("el('menu_accelerate_canvas').getAttribute('aria-pressed')"), 'true')
+            self.assertTrue(browser.evaluate(checked))
             self.assertIn('Fast scroll', browser.evaluate("el('mode').title"))
             browser.evaluate("el('menu_accelerate_canvas').click()")
+            self.assertFalse(browser.evaluate(checked))
             self.assertNotIn('Fast scroll', browser.evaluate("el('mode').title"))
             browser.evaluate("el('preferences_button').click()")
             selector = "document.querySelector('#prefFields [data-key=accelerate_canvas]')"
@@ -233,11 +488,11 @@ class FrontendParityTests(unittest.TestCase):
         self.assertEqual(frame.choice_input_mode.GetSelection(), 2)
         with self.browser() as browser:
             browser.evaluate("""el('video_mode').checked=false;el('row_col').value='1,2';
-            window.dropOnStage=(mime,text)=>{
+            window.dropOnStage=(mime,text,target=el('stage'))=>{
                 const dataTransfer=new DataTransfer();
                 if(mime)dataTransfer.setData(mime,text);
                 else dataTransfer.items.add(new File(['image'], '01.png', {type:'image/png'}));
-                return !el('stage').dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+                return !target.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
             };void 0""")
             paths = '# Paths copied from a local file manager\r\n' + second.as_uri() + '\r\n' + first.as_uri()
             self.assertTrue(browser.evaluate('dropOnStage("text/uri-list",' + json.dumps(paths) + ')'))
@@ -247,17 +502,58 @@ class FrontendParityTests(unittest.TestCase):
                              list(frame.session.sources))
 
             previous_revision = browser.evaluate('revision')
-            browser.evaluate("el('row_col').value='1,1';void 0")
+            browser.evaluate("el('row_col').value='1,1';showAbout();void 0")
             self.assertTrue(browser.evaluate('dropOnStage("text/plain",' +
                                              json.dumps(str(first / '01.png')) + ')'))
             eventually(lambda: browser.evaluate(f'revision>{previous_revision} && '
                                                 'el("inputMode").selectedIndex===0 && pageCount===2'),
                        'Browser did not open the containing folder of the dropped image')
+            self.assertTrue(browser.evaluate("el('about').open"))
             before = browser.evaluate('revision')
+            self.assertTrue(browser.evaluate("dropOnStage(null,null,el('about'))"))
+            self.assertFalse(browser.evaluate("Boolean(el('error').textContent)"))
+            browser.evaluate("el('about').close();el('about').showModal();void 0")
+            self.assertTrue(browser.evaluate("dropOnStage(null)"))
+            self.assertFalse(browser.evaluate("Boolean(el('error').textContent)"))
+            browser.evaluate("el('about').close()")
             self.assertTrue(browser.evaluate('dropOnStage(null)'))
             self.assertEqual(browser.evaluate('revision'), before)
             self.assertTrue(browser.evaluate("el('error').title===uiText("
                                              "'Use Open to select local files, or drop their full paths.')"))
+
+    def test_dropping_video_folders_from_manual_mode_switches_both_clients_to_auto(self):
+        first, second = self.root / 'first', self.root / 'second'
+        first.mkdir()
+        second.mkdir()
+        shutil.copyfile(VIDEOS / 'source_001.mp4', first / '01.mp4')
+        shutil.copyfile(VIDEOS / 'source_002.mp4', second / '02.mp4')
+        frame = self.native()
+        frame.video_mode.SetValue(True)
+        frame.choice_input_mode.SetSelection(2)
+        frame.row_col.ChangeValue('1,2')
+        paths = [str(second), str(first)]
+        self.assertTrue(frame.scrolledWindow_img.GetDropTarget().OnDropFiles(0, 0, paths))
+
+        def native_ready():
+            wx.YieldIfNeeded()
+            return frame.session.presented_batch == 0
+
+        eventually(native_ready, 'Desktop did not present both dropped video folders', timeout=20)
+        self.assertEqual(frame.choice_input_mode.GetSelection(), 1)
+        self.assertEqual(frame.session.sources, paths)
+        self.assertEqual(frame.session.cfg.real_video_path, [str(second / '02.mp4'), str(first / '01.mp4')])
+        with self.browser() as browser:
+            browser.evaluate("""
+                el('video_mode').checked=true;
+                el('inputMode').selectedIndex=2;
+                el('row_col').value='1,2';
+                const transfer=new DataTransfer();
+                transfer.setData('text/uri-list',""" + json.dumps(second.as_uri() + '\r\n' + first.as_uri()) + """);
+                stage.dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}));
+            """)
+            eventually(lambda: browser.evaluate("revision>0 && el('inputMode').selectedIndex===1 && "
+                                                "el('video_mode').checked && pageCount===8"),
+                       'Browser did not present both dropped video folders', timeout=20)
 
     def test_fullscreen_shortcut_and_escape_priorities(self):
         frame = self.native()
@@ -279,11 +575,14 @@ class FrontendParityTests(unittest.TestCase):
         self.assertFalse(frame.menu_fullscreen.IsChecked())
 
         with self.browser() as browser:
+            self.open_web(browser, self.images('fullscreen', 2), 2)
             key = {'key': 'F11', 'code': 'F11', 'windowsVirtualKeyCode': 122}
             browser.call('Input.dispatchKeyEvent', {**key, 'type': 'keyDown'})
             browser.call('Input.dispatchKeyEvent', {**key, 'type': 'keyUp'})
             eventually(lambda: browser.evaluate('Boolean(document.fullscreenElement)'),
                        'F11 did not enter browser fullscreen')
+            self.assertTrue(browser.evaluate("""fitViewer({fit:true,fit_ticket:'refresh',revision});
+                lastFitTicket==='refresh'&&!document.body.classList.contains('fit-window')"""))
             browser.evaluate("""window.sendEscape=()=>el('stage').dispatchEvent(new KeyboardEvent('keydown',
                 {key:'Escape',bubbles:true,cancelable:true}));
                 drag={};sendEscape();void 0""")
@@ -483,6 +782,23 @@ class FrontendParityTests(unittest.TestCase):
 
         self.assertEqual(read_title(native_source / '00.png'), title)
         self.assertEqual(read_title(web_source / '00.png'), title)
+
+    def test_save_shortcuts_track_paused_exports_and_invalid_bindings_keep_the_editor_open(self):
+        with self.browser() as browser:
+            browser.evaluate("applyPreferences({hotkeys:{save_img:'F6',pause_tasks:'F7'}})")
+            self.assertIn('F6', browser.evaluate("el('save').title"))
+            self.assertIn('F7', browser.evaluate("el('auto_save_all').title"))
+            browser.evaluate("""displayExportStatus({sequence:exportSequence+1,can_press:true,
+                                 resumable:true,text:'Paused'});void 0""")
+            self.assertEqual(browser.evaluate("el('save').title"), 'Continue saving (F6).')
+            browser.evaluate("""el('preferences_button').click();
+                document.querySelector('#prefFields [data-key=save_img]').value='F7';
+                el('prefOK').click();void 0""")
+            eventually(lambda: browser.evaluate("document.querySelectorAll('dialog:modal').length===2"),
+                       'Rejected shortcut did not produce an error in the editor')
+            self.assertTrue(browser.evaluate("el('preferences').open"))
+            self.assertEqual(browser.evaluate("prefs.hotkeys.save_img"), 'F6')
+            self.assertEqual(browser.evaluate("document.querySelector('#prefFields [data-key=save_img]').value"), 'F7')
 
     def test_preferences_persist_the_current_settings_draft(self):
         frame = self.native()
@@ -1027,6 +1343,10 @@ class FrontendParityTests(unittest.TestCase):
             buttons = browser.evaluate("[...el('fields').querySelectorAll('button')].map(node=>node.id)")
             checks = browser.evaluate("[...inputs].filter(([,field])=>field.input.type==='checkbox'&&field.input.closest('label')).map(([name])=>name)")
             menus = browser.evaluate("[...el('menus').querySelectorAll('button[id]')].map(node=>node.id)")
+            # The initial cache policy arrives asynchronously and replaces
+            # the generic checkbox captions with their effective values.
+            eventually(lambda: browser.evaluate('cachePolicyResult!==null'),
+                       'Initial cache policy did not arrive')
             for code in LANGUAGE_INFO:
                 with self.subTest(language=code):
                     localization.set_language(code)
@@ -1058,6 +1378,17 @@ class FrontendParityTests(unittest.TestCase):
                                      localization.tr('Parent folder'))
                     self.assertEqual(browser.evaluate("el('locations').getAttribute('aria-label')"),
                                      localization.tr('Locations'))
+                    for name in ('layout_vertical_label', 'addfunc'):
+                        self.assertEqual(browser.evaluate(f"el('{name}').title"),
+                                         getattr(frame, name).GetToolTipText())
+                    self.assertEqual(browser.evaluate("el('aboutClose').title"),
+                                     localization.tr('Close this window (Esc).'))
+                    access = ['choice_input_mode', 'output_directory', 'customfunc_choice', 'title_rename_text',
+                              'func_layout_vertical', 'img_vertical', 'one_img_vertical', 'img_unit_vertical',
+                              'magnifer_vertical']
+                    self.assertEqual(browser.evaluate(json.dumps(access) +
+                                     ".map(name=>inputs.get(name).input.getAttribute('aria-label'))"),
+                                     [getattr(frame, aliases.get(name, name)).GetName() for name in access])
 
     def test_source_dialog_labels_and_hints_match_in_every_language(self):
         from mulimgviewer.desktop.ui import localization
@@ -1162,6 +1493,24 @@ class FrontendParityTests(unittest.TestCase):
                     actual = browser.evaluate('Object.fromEntries(' + json.dumps(names) +
                                               '.map(name=>[name,!el(name).disabled]))')
                     self.assertEqual(actual, expected)
+
+    def test_toolbar_input_mode_survives_an_older_delayed_draft(self):
+        with self.browser() as browser:
+            browser.evaluate("""const sendPrevious=request;
+                request=(path,data)=>{
+                 if(path!=='/configuration'||data.action!=='draft')return sendPrevious(path,data);
+                 request=sendPrevious;
+                 return new Promise(resolve=>window.sendOldDraft=()=>resolve(sendPrevious(path,data)));
+                };
+                scheduleDraft();void flushDraft()""")
+            eventually(lambda: browser.evaluate('Boolean(window.sendOldDraft)'), 'Draft never started')
+            browser.evaluate("""el('inputMode').selectedIndex=2;
+                for(const name of ['input','change'])el('inputMode').dispatchEvent(new Event(name,{bubbles:true}));
+                controlCommands.then(()=>true)""")
+            browser.evaluate('window.sendOldDraft();flushDraft().then(()=>true)')
+            saved = self.root / 'web-profile' / 'session_config.json'
+            document = json.loads(saved.read_text(encoding='utf-8'))
+            self.assertEqual(document['output']['choice_input_mode'], 2)
 
     def test_latest_sidebar_and_section_changes_survive_close(self):
         frame = self.native()
@@ -1460,3 +1809,46 @@ class FrontendParityTests(unittest.TestCase):
             self.assertFalse(browser.evaluate("el('viewerMessage').open"))
             self.assertTrue(browser.evaluate("el('indexStatus').textContent.startsWith('Export failed:')"))
             self.assertEqual(existing.read_bytes(), b'existing workbook')
+
+    def test_expanded_sidebar_and_index_fit_narrow_widths_and_translated_headers(self):
+        with self.browser() as browser:
+            self.open_web(browser, self.images('layout', 2), 2)
+            browser.evaluate("el('expand').click();el('choice_output').selectedIndex=6;"
+                             "el('choice_output').dispatchEvent(new Event('change',{bubbles:true}))")
+            for language in ('en', 'de'):
+                browser.evaluate('language(' + json.dumps(language) + ')')
+                for width in (160, 290, 420):
+                    with self.subTest(language=language, width=width):
+                        browser.evaluate(f'setSidebarWidth({width})')
+                        self.assertLessEqual(browser.evaluate('settingsSidebar.scrollWidth-settingsSidebar.clientWidth'), 1)
+                        self.assertTrue(browser.evaluate("""(()=>{
+                            const choice=el('choice_output'), short=el('image_interp');
+                            return short.clientWidth>=100 && choice.title.includes(choice.selectedOptions[0].text)
+                                && choice.title.includes(uiText(inputs.get('choice_output').hint));
+                        })()"""))
+
+            browser.evaluate("language('en')")
+            self.open_index(browser)
+            for view in (2, 0):
+                if view == 0:
+                    browser.evaluate("el('view').value='0';el('view').dispatchEvent(new Event('change'))")
+                    eventually(lambda: browser.evaluate('indexRows.view===0'), 'Sources view did not open')
+                self.assertEqual(browser.evaluate("""[...indexTable.tHead.rows[0].cells]
+                    .filter(th=>th.scrollWidth>th.clientWidth+1).map(th=>th.textContent)"""), [])
+            self.assertTrue(browser.evaluate("""(()=>{
+                const input=el('indexSearch'), style=getComputedStyle(input);
+                const ctx=document.createElement('canvas').getContext('2d');
+                ctx.font=style.font;
+                // Text inputs can report clientWidth for the inner editor.
+                // Measure the border box and subtract the insets exactly once.
+                const content=input.getBoundingClientRect().width-
+                    parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth)-
+                    parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+                return input.title===input.placeholder &&
+                    content>=ctx.measureText(input.placeholder).width &&
+                    el('offset').getBoundingClientRect().top>el('pathDetails').getBoundingClientRect().bottom;
+            })()"""))
+            width = browser.evaluate("""indexTable.querySelector('.index-column-handle').dispatchEvent(
+                new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));indexRows.widths[0]""")
+            browser.evaluate("language('de')")
+            self.assertEqual(browser.evaluate('indexRows.widths[0]'), width)

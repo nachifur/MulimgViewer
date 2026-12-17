@@ -11,42 +11,114 @@ from pathlib import Path
 from artifact_path import external_output
 
 
+def add_video_options(parser):
+    parser.add_argument('--inputs', type=Path, nargs='+', help='Explicit ordered mixed-input matrix')
+    parser.add_argument('--tile-size', nargs=2, type=int, default=(320, 180), metavar=('WIDTH', 'HEIGHT'),
+                        help='Exact display size per video, in pixels (default 320 180)')
+    parser.add_argument('--seconds', type=float, default=15)
+    parser.add_argument('--cache-format', choices=('png', 'jpeg', 'auto'), default='png',
+                        help='Use the same preview encoding on both clients (default png)')
+    parser.add_argument('--defer-originals', action='store_true', help='Enable the optional deferred video frame cache')
+
+
+def video_inputs(args, count):
+    import av
+    from mulimgviewer.src.video_source import VIDEO_EXTENSIONS
+
+    files = args.inputs or sorted(p for p in args.folder.resolve().rglob('*')
+                                  if p.is_file() and p.suffix.lower() in VIDEO_EXTENSIONS)[:count]
+    paths = [p.resolve(strict=True) for p in files]
+    if count <= 0 or len(paths) != count or len(set(paths)) != count:
+        raise ValueError('Expected one distinct input file per stream')
+    rates = []
+    for path in paths:
+        with av.open(str(path), metadata_errors='replace') as source:
+            rates.append(float(source.streams.video[0].average_rate))
+    return paths, rates
+
+
+def decoder_snapshot(video):
+    """Record independent work by source path, even when every tile looks alike."""
+    bank = video._decoder_bank
+    with bank.lock:
+        decoders = [dict(path=str(d.path), opens=d.opens, seeks=d.seeks,
+                         decoded=d.decoded, threads=d.threads, resident=d.container is not None)
+                    for d in bank.sessions.values()]
+        fallback = sorted(bank.disabled)
+    # Never acquire the cache lock while a native decoder lock is held.
+    with video._cache_guard:
+        return dict(decoders=decoders, fallback_paths=fallback,
+                    source_paths=list(map(str, video.shared_config.real_video_path)),
+                    frame_directories=list(map(str, video.shared_config.video_path)))
+
+
+def video_settings(args, rates):
+    if min(args.tile_size) < 8:
+        raise ValueError('Each tile must contain the 8x8 sample')
+    if not rates or min(rates) <= 0 or not math.isfinite(args.seconds) or args.seconds <= 0:
+        raise ValueError('Expected positive frame rates and duration')
+    count = len(rates)
+    columns = math.ceil(math.sqrt(count * (1.5 if count > 4 else 1)))
+    rows = math.ceil(count / columns)
+    settings = dict(row_col=f'{rows},{columns}', row_col_one_img='1,1', row_col_img_unit='1,1',
+                    img_resolution=','.join(map(str, args.tile_size)), gap='0,0,0,0,0,0,0,0,0,0',
+                    cache_frames='2', cache_multiplier='3', skip_frames='0', interval=str(1 / max(rates)),
+                    cache_save_format=('jpeg', 'png', 'auto').index(args.cache_format),
+                    parallel_sequential=False, parallel_to_sequential=False, show_magnifer=False,
+                    title_show=False, auto_layout_check=False, show_original=True, power_mode=3,
+                    show_scale='1,1', follow_system_scale=False,
+                    video_defer_original_frames=args.defer_originals)
+    return rows, columns, settings
+
+
+def bitmap_samples(canvas, points):
+    """Read submitted wx bitmaps, never reconstruct a missing tile from the input image."""
+    full = canvas.GetBitmap()
+    images = {}
+    samples = []
+    for x, y in points:
+        bitmap = full
+        left = top = 0
+        if bitmap is None:
+            step = canvas.tile_size
+            left, top = x // step * step, y // step * step
+            bitmap, _ = canvas.tiles.get((left, top), (None, None))
+        if bitmap is None or not bitmap.IsOk():
+            raise ValueError('Cannot verify a missing or evicted display bitmap')
+        if (left, top) not in images:
+            images[left, top] = bitmap.ConvertToImage()
+        image = images[left, top]
+        if not image.IsOk() or not (0 <= x-left < image.Width and 0 <= y-top < image.Height):
+            raise ValueError('Tile center outside the submitted bitmap')
+        samples.append(tuple(get(x-left, y-top) for get in (image.GetRed, image.GetGreen, image.GetBlue)))
+    return samples
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--folder', type=Path, required=True)
-    parser.add_argument('--inputs', type=Path, nargs='+', help='Explicit ordered mixed-input matrix')
+    add_video_options(parser)
     parser.add_argument('--streams', type=int, required=True)
-    parser.add_argument('--seconds', type=float, default=15)
+    parser.add_argument('--window-size', type=int, nargs=2, default=(1200, 850), metavar=('WIDTH', 'HEIGHT'))
     parser.add_argument('--fit-desktop', action='store_true', help='Maximize and require all tiles to fit the viewport')
-    parser.add_argument('--isolated-index', action='store_true', help='Start with a private empty persistent seek index')
+    parser.add_argument('--isolated-index', action='store_true', help=argparse.SUPPRESS)  # Now always isolated.
     parser.add_argument('--diagnose-clock', action='store_true',
                         help='Diagnostic only: request at the source period, retaining the page presentation barrier')
     parser.add_argument('--sample-pixels', action='store_true', help='Record central RGB for independent frame verification')
     parser.add_argument('--output', type=external_output, required=True)
-    parser.add_argument('--defer-originals', action='store_true', help='Enable the optional deferred video frame cache')
     parser.add_argument('--hash-pages', action='store_true', help='Hash full painted pages in a separate fidelity run')
     parser.add_argument('--verify-restore', action='store_true',
                         help='Verify that minimizing pauses progression and restoring resumes it')
     args = parser.parse_args()
     sys.path.insert(0, str(args.root.resolve() / 'src'))
-    import av
     import psutil
     import wx
     from mulimgviewer.desktop.ui.main import MulimgViewer
     from mulimgviewer.src.config_values import SessionProfile
-    from mulimgviewer.src.video_source import VIDEO_EXTENSIONS
 
-    paths = args.inputs or sorted(p for p in args.folder.rglob('*')
-                                  if p.suffix.lower() in VIDEO_EXTENSIONS)[:args.streams]
-    if len(paths) != args.streams:
-        raise ValueError('Insufficient independent inputs')
-    rates = []
-    for path in paths:
-        with av.open(str(path), metadata_errors='replace') as source:
-            rates.append(float(source.streams.video[0].average_rate))
-    columns = math.ceil(math.sqrt(len(paths) * 1.5)) if len(paths) > 4 else math.ceil(math.sqrt(len(paths)))
-    rows = math.ceil(len(paths) / columns)
+    paths, rates = video_inputs(args, args.streams)
+    rows, columns, settings = video_settings(args, rates)
     process = psutil.Process()
     now = time.perf_counter
     frames, resources, errors, pixel_samples, full_pixels = [], [], [], [], []
@@ -85,16 +157,21 @@ def main():
             # Fingerprint each tile independently on a fixed central crop. Static
             # content can conservatively undercount distinct source timestamps.
             signatures = []
-            pixels = []
+            centers = []
             for i in range(len(paths)):
                 x = int((i % columns + .5) * drawable.width / columns)
                 y = int((i // columns + .5) * drawable.height / rows)
-                crop = drawable.crop((x-24, y-24, x+24, y+24))
+                crop = drawable.crop((x-4, y-4, x+4, y+4))
                 signatures.append(hashlib.blake2s(crop.tobytes(), digest_size=8).hexdigest())
                 if args.sample_pixels:
-                    pixels.append(drawable.getpixel((x,y))[:3])
-            if pixels:
-                pixel_samples.append([batch, pixels])
+                    centers.append((x, y))
+            if centers:
+                try:
+                    pixel_samples.append([batch, bitmap_samples(self.img_last, centers)])
+                except (RuntimeError, MemoryError, ValueError) as error:
+                    errors.append(str(error))
+                    wx.CallAfter(app.ExitMainLoop)
+                    return
             if args.hash_pages:
                 full_pixels.append([batch, hashlib.sha256(drawable.tobytes()).hexdigest()])
             frames.append([batch, stamp, signatures, list(drawable.size)])
@@ -106,32 +183,28 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='viewer-delivery-') as temporary:
         directory = Path(temporary)
+        # An absent manual profile can fall back to a developer's saved file.
+        (directory / 'userdef_config.json').write_text('{}', encoding='utf-8')
         os.environ['MULIMGVIEWER_PROFILE_DIR'] = temporary
-        if args.isolated_index:
-            os.environ['MULIMGVIEWER_INDEX_CACHE'] = str(directory/'indexes')
+        os.environ['MULIMGVIEWER_INDEX_CACHE'] = str(directory/'indexes')
         started = now()
         app = wx.App(False)
         window = Window(None, session_profile=SessionProfile(directory/'session.json'),
                         cache_root=directory/'cache_frames')
         if args.diagnose_clock:
             window.session.play_interval = lambda: 1 / max(rates)
-        window.SetSize((1200, 850))
-        window.Show()
+        window.SetSize(tuple(args.window_size))
+        window.ShowWithoutActivating()
         if args.fit_desktop:
             window.Maximize()
-        for name, value in dict(row_col=f'{rows},{columns}', row_col_one_img='1,1',
-                                row_col_img_unit='1,1', img_resolution='320,180',
-                                gap='0,0,0,0,0,0,0,0,0,0', cache_frames='2',
-                                cache_multiplier='3', row_col13='0',
-                                interval=str(1 / max(rates))).items():
-            getattr(window, name).ChangeValue(value)
-        for name in ('parallel_sequential', 'parallel_to_sequential', 'show_magnifer',
-                     'title_show', 'auto_layout_check'):
-            getattr(window, name).SetValue(False)
-        window.show_original.SetValue(True)
-        if args.defer_originals:
-            window.video_defer_original_frames.SetValue(True)
-        window.power_mode.SetSelection(2)
+        for name, value in settings.items():
+            control = getattr(window, 'row_col13' if name == 'skip_frames' else name)
+            if name in ('power_mode', 'cache_save_format'):
+                control.SetSelection(value - 1 if name == 'power_mode' else value)
+            elif isinstance(value, bool):
+                control.SetValue(value)
+            else:
+                control.ChangeValue(value)
         window._interval_user_edited = True
 
         def open_media():
@@ -221,15 +294,10 @@ def main():
                 # Snapshot at the end of playback. Pausing and the midpoint
                 # seek change codec positions, cache inventory and pacing.
                 vm = window.session.video_pipeline
-                bank = vm._decoder_bank
-                with bank.lock:
-                    decoders = [dict(path=str(d.path), opens=d.opens, seeks=d.seeks,
-                                     decoded=d.decoded, threads=d.threads,
-                                     resident=d.container is not None)
-                                for d in bank.sessions.values()]
+                pipeline = decoder_snapshot(vm)
                 with vm._cache_guard:
                     times['pipeline'] = dict(
-                        decoders=decoders, fallback_paths=sorted(bank.disabled),
+                        **pipeline,
                         extract_threads=vm._extract_threads, stitch_threads=vm._stitch_threads,
                         pages_produced=vm._produced_pages, raw_batches_ready=len(vm._raw_ready_batches),
                         stitch_window=list(vm._stitch_window), pending_stitches=len(vm._window_stitches),
@@ -258,7 +326,14 @@ def main():
                             times['pipeline']['deferred_limit'] = deferred.limit
                 if window.session.playing:
                     window.toggle_play(None)
-                times['seek_page'] = max(1, window.session.navigation_state()[1] // 2)
+                total = window.session.navigation_state()[1]
+                # A no-op seek need not paint again. Always time a real page change.
+                if total < 2:
+                    errors.append('A seek requires at least two pages')
+                    app.ExitMainLoop()
+                    return
+                target = max(1, total // 2)
+                times['seek_page'] = target if target != frames[-1][0] + 1 else total
                 times['seek'] = now()
                 window._seek_display_page(times['seek_page'])
             wx.CallLater(200, monitor)
@@ -266,7 +341,7 @@ def main():
         wx.CallAfter(open_media)
         wx.CallLater(250, monitor)
         app.MainLoop()
-        result = dict(paths=[str(p.resolve()) for p in paths], fps=rates, layout=[rows, columns],
+        result = dict(paths=[str(p) for p in paths], fps=rates, layout=[rows, columns], settings=settings,
                       open_after_window_s=times['open']-started, seconds=args.seconds,
                       end=times.get('end'), seek_ms=times.get('seek_ms'), frames=frames,
                       resources=resources, errors=errors, logical_cpus=psutil.cpu_count(),
@@ -275,8 +350,9 @@ def main():
         viewport = window.scrolledWindow_img.GetClientSize()
         virtual = window.scrolledWindow_img.GetVirtualSize()
         result.update(viewport=list(viewport), virtual_canvas=list(virtual),
+                      window_size=list(window.GetSize()), device_scale=window.GetDPIScaleFactor(),
                       all_visible=virtual.width<=viewport.width and virtual.height<=viewport.height,
-                      isolated_index=args.isolated_index, diagnostic_clock=args.diagnose_clock,
+                      isolated_index=True, diagnostic_clock=args.diagnose_clock,
                       deferred_originals=args.defer_originals, full_pixels=full_pixels,
                       supply_samples=supply_samples, stalled=stalled, visibility=visibility,
                       restore_check=restore_check)
@@ -288,8 +364,8 @@ def main():
             playback_states = before_warm[-1:] + [state for state in visibility if warm < state[0] <= end]
             if any(not state[1] for state in playback_states):
                 errors.append('Window was minimized during the measurement')
-            if args.fit_desktop and any(not state[2] for state in playback_states):
-                errors.append('The canvas exceeded the viewport during the measurement')
+            if any(not state[2] for state in playback_states):
+                result['all_visible'] = False
         if args.fit_desktop and not result['all_visible']:
             errors.append('A tile extends outside the desktop viewport')
         args.output.parent.mkdir(parents=True, exist_ok=True)

@@ -3,10 +3,12 @@
 function buildMenus(menuLayout) {
  const menuIcons={file_menu:'file',edit_menu:'edit',help_menu:'help',open_menu:'folder',menu_open_sequential:'file',menu_open_auto:'grid',menu_open_manual:'folder',menu_open_filelist:'list',menu_output:'folder',load_parallel_file_list_menu_item:'list',save_parallel_file_list_menu_item:'save',menu_next:'next',menu_last:'previous',menu_save:'save',menu_pause_tasks:'pause',menu_cancel_save:'close',menu_refresh:'refresh',menu_hidden:'panel',menu_up:'up',menu_down:'down',menu_right:'next',menu_left:'previous',menu_delete_box:'delete',index_table:'grid',menu_about:'info'};
  function addMenuIcon(control,name){
-  const iconName=name==='menu_fullscreen'?'fullscreen':menuIcons[name];if(!iconName)return;
+  const iconName=menuIcons[name];if(!iconName)return;
   const svg=el('open').querySelector('svg').cloneNode(true);
   svg.querySelector('use').setAttribute('href','#icon-'+iconName);control.prepend(svg);
  }
+ menuIcons.menu_fullscreen='fullscreen';
+ menuIcons.menu_accelerate_canvas='accelerate';
  const menuItem=node=>{
   if(node.children.length){const menu=document.createElement('details'),summary=document.createElement('summary'),items=document.createElement('div');
    menu.className='menu';summary.textContent=node.label;addMenuIcon(summary,node.name);items.append(...node.children.map(menuItem));menu.append(summary,items);return menu}

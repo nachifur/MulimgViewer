@@ -12547,7 +12547,7 @@
               <property name="bitmap"></property>
               <property name="checked">0</property>
               <property name="enabled">1</property>
-              <property name="help">one dir mul limg</property>
+              <property name="help"></property>
               <property name="id">wxID_ANY</property>
               <property name="kind">wxITEM_NORMAL</property>
               <property name="label">Sequential</property>
@@ -12561,7 +12561,7 @@
               <property name="bitmap"></property>
               <property name="checked">0</property>
               <property name="enabled">1</property>
-              <property name="help">one dir mul dir</property>
+              <property name="help"></property>
               <property name="id">wxID_ANY</property>
               <property name="kind">wxITEM_NORMAL</property>
               <property name="label">Parallel auto</property>
@@ -12575,7 +12575,7 @@
               <property name="bitmap"></property>
               <property name="checked">0</property>
               <property name="enabled">1</property>
-              <property name="help">one dir mul dir</property>
+              <property name="help"></property>
               <property name="id">wxID_ANY</property>
               <property name="kind">wxITEM_NORMAL</property>
               <property name="label">Parallel manual</property>
@@ -12589,7 +12589,7 @@
               <property name="bitmap"></property>
               <property name="checked">0</property>
               <property name="enabled">1</property>
-              <property name="help">one dir mul dir</property>
+              <property name="help"></property>
               <property name="id">wxID_ANY</property>
               <property name="kind">wxITEM_NORMAL</property>
               <property name="label">Image/Video File List</property>

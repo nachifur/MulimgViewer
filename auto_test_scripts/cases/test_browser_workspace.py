@@ -87,6 +87,25 @@ class BrowserWorkspaceTests(unittest.TestCase):
         self.assertEqual(feedback['format_label'], 'JPG (lossy)')
         self.assertFalse(feedback['applied'])
 
+    def test_browser_start_retries_an_unusable_os_assigned_port(self):
+        from unittest.mock import Mock, patch
+        from mulimgviewer.browser import app
+
+        blocked, usable = Mock(server_port=5060), Mock(server_port=51234)
+        with patch.object(app, 'ViewerServer', side_effect=[blocked, usable]), \
+                patch.object(app.webbrowser, 'open') as launch:
+            server = app.start(self.session)
+        self.assertIs(server, usable)
+        blocked.server_close.assert_called_once_with()
+        blocked.serve_forever.assert_not_called()
+        launch.assert_called_once_with('http://127.0.0.1:51234/')
+
+        with patch.object(app, 'ViewerServer', return_value=blocked), \
+                patch.object(app.webbrowser, 'open') as launch:
+            with self.assertRaisesRegex(OSError, 'local port'):
+                app.start(self.session)
+        launch.assert_not_called()
+
     def test_standalone_start_opens_the_viewer_directly_and_handles_launch_failure(self):
         from unittest.mock import patch
         from urllib.request import ProxyHandler, build_opener
@@ -295,16 +314,17 @@ class BrowserWorkspaceTests(unittest.TestCase):
             self.assertTrue(session.preferences({'verify': wanted})['matches'])
             self.assertEqual(persist.call_count, 1)
             duplicate = dict(hotkeys={'next_img': session.default_hotkeys['last_img']})
-            session.preferences(duplicate)
-            verified = session.preferences({'verify': duplicate})
-            self.assertTrue(verified['matches'])
-            self.assertEqual(verified['hotkeys'], session.default_hotkeys)
-            self.assertEqual(persist.call_count, 2)
+            with self.assertRaisesRegex(ValueError, 'Invalid shortcut'):
+                session.preferences(duplicate)
+            with self.assertRaisesRegex(ValueError, 'Invalid shortcut'):
+                session.preferences({'verify': duplicate})
+            self.assertTrue(session.preferences({'verify': wanted})['matches'])
+            self.assertEqual(persist.call_count, 1)
             for invalid in ({'verify': [],}, {'verify': wanted, 'hotkeys': {}},
                             {'verify': {'exif_display': {field: 'yes'}}}):
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     session.preferences(invalid)
-            self.assertEqual(persist.call_count, 2)
+            self.assertEqual(persist.call_count, 1)
 
     def test_failed_latest_draft_blocks_older_writes_but_can_be_retried(self):
         import json
@@ -592,6 +612,122 @@ class BrowserWorkspaceTests(unittest.TestCase):
             request(endpoint + '/0/0')
         self.assertEqual(stale.exception.code, 404)
 
+    def _waiting_state_client(self):
+        import json
+        from unittest.mock import patch
+        from urllib.request import Request, ProxyHandler, build_opener
+        from mulimgviewer.browser.app import start
+
+        with patch('webbrowser.open'):
+            server = start(self.session)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = build_opener(ProxyHandler({}))
+
+        def read(revision, *, frame=False):
+            headers = {'X-Viewer': '1', 'X-Wait-Frame': '1', 'X-Presented': revision, 'X-Display-Seconds': '.012'}
+            if frame:
+                headers['X-Viewer-Frame'] = "1"
+            request = Request('http://' + server.address + '/state', headers=headers)
+            with client.open(request, timeout=5) as response:
+                if response.headers.get('X-Viewer-State'):
+                    return json.loads(response.headers['X-Viewer-State']), response.read(), response.headers.get_content_type()
+                return json.load(response)
+
+        return server.RequestHandlerClass, read
+
+    def test_http_opt_in_video_state_streams_exact_frame_and_keeps_json_fallback(self):
+        from unittest.mock import patch
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images')], settings={'choice_input_mode': 1}))
+        handler, read = self._waiting_state_client()
+        state = dict(mode='Video', playing=True, revision=session.revision, awaiting_presentation=True,
+                     title='\u9875\r\n\u9762')
+        with patch.object(handler, 'playback_state', side_effect=lambda *args: state.copy()):
+            ordinary = read('0')
+            meta, data, kind = read('0', frame=True)
+            self.assertEqual(meta, ordinary)
+            self.assertEqual(data, session.frame.read_bytes())
+            self.assertEqual(kind, 'image/png' if session.frame.suffix.lower() == '.png' else 'image/jpeg')
+            self.assertEqual(read(str(session.revision), frame=True), ordinary)
+            for change in (dict(mode='Image'), dict(playing=False), dict(canvas={'width': 1}),
+                           dict(title='x' * 4096), dict(awaiting_presentation=False),
+                           dict(revision=session.revision + 1)):
+                with self.subTest(key=next(iter(change))), patch.dict(state, change):
+                    self.assertEqual(read('0', frame=True), read('0'))
+
+    def test_http_deadline_and_frame_notice_build_only_the_final_presentation(self):
+        from unittest.mock import call, patch
+
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images')], settings={'choice_input_mode': 1}))
+        revision = str(session.revision)
+        handler, read = self._waiting_state_client()
+        session.playing = True
+
+        def tick():
+            if session.waiting_for_page:
+                session.waiting_for_page = session.playing = False
+            elif timer.called:
+                session.waiting_for_page = True
+                # Completion between the readiness check and Event.wait must be observed.
+                session.image_notice.set()
+
+        with patch.object(handler, 'wait_until_playback_deadline', return_value=True) as timer, \
+                patch.object(session, 'playback_delay', return_value=.014), \
+                patch.object(session, 'collect_frame'), \
+                patch.object(session, 'tick', side_effect=tick), \
+                patch.object(session, 'poll_playback', wraps=session.poll_playback) as poll, \
+                patch.object(session, 'presentation_snapshot', wraps=session.presentation_snapshot) as snapshot:
+            state = read(revision)
+        timer.assert_called_once_with(.014)
+        snapshot.assert_called_once()
+        self.assertEqual(poll.call_args_list, [call(revision, display_seconds=value) for value in (.012, None, None)])
+        self.assertFalse(state['waiting'] or state['playing'] or state['awaiting_presentation'])
+        self.assertNotIn('grid_origins', state)
+        with patch.object(handler, 'wait_until_playback_deadline') as timer:
+            self.assertIn('grid_origins', read('0'))
+        timer.assert_not_called()
+
+    def test_http_unavailable_deadline_keeps_the_browser_timer_and_single_acknowledgement(self):
+        from unittest.mock import patch
+
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images')], settings={'choice_input_mode': 1}))
+        revision = str(session.revision)
+        handler, read = self._waiting_state_client()
+        session.playing = True
+        with patch.object(handler, 'wait_until_playback_deadline', return_value=False) as timer, \
+                patch.object(session, 'playback_delay', return_value=.015), \
+                patch.object(session, 'poll_playback', wraps=session.poll_playback) as poll:
+            state = read(revision)
+        timer.assert_called_once_with(.015)
+        poll.assert_called_once_with(revision, display_seconds=.012)
+        self.assertEqual(state['wait'], .015)
+        self.assertTrue(state['playing'])
+        self.assertFalse(state['awaiting_presentation'])
+
+    def test_http_notice_timeout_reports_cancellation_without_replaying_acknowledgement(self):
+        from unittest.mock import patch
+
+        session = self.session
+        _, read = self._waiting_state_client()
+        session.cfg.video_mode = True
+        session.waiting_for_page = True
+
+        def cancel_while_waiting(timeout):
+            session.waiting_for_page = False
+            return False
+
+        with patch.object(session, 'poll_playback') as poll, \
+                patch.object(session.video_notice, 'wait', side_effect=cancel_while_waiting) as wait, \
+                patch.object(session, 'presentation_snapshot', wraps=session.presentation_snapshot) as snapshot:
+            state = read('0')
+        wait.assert_called_once_with(.040)
+        poll.assert_called_once_with('0', display_seconds=.012)
+        snapshot.assert_called_once()
+        self.assertFalse(state['waiting'])
+
     def test_http_remains_interactive_and_only_publishes_last_requested_page(self):
         import json
         import time
@@ -845,13 +981,14 @@ class BrowserWorkspaceTests(unittest.TestCase):
         session.handle(dict(action='video-mode', enabled=False))
         self.assertEqual(session.input_mode_prompt(), '')
 
-    def test_browser_rejects_conflicting_hotkey_aliases_with_desktop_defaults(self):
+    def test_browser_rejects_conflicting_hotkey_aliases_and_preserves_existing_bindings(self):
         session = self.session
         result = session.preferences({'hotkeys': {'next_img': 'Control+J'}})
         self.assertEqual(result['edit_menu']['menu_next']['key'], 'J')
         self.assertEqual(result['edit_menu']['menu_next']['modifiers'], ('CTRL',))
-        result = session.preferences({'hotkeys': {'last_img': 'CTRL+J'}})
-        self.assertEqual(result['hotkeys'], session.default_hotkeys)
+        with self.assertRaisesRegex(ValueError, 'Invalid shortcut'):
+            session.preferences({'hotkeys': {'last_img': 'CTRL+J'}})
+        self.assertEqual(session.preferences({})['hotkeys'], result['hotkeys'])
 
     def test_backend_works_without_wx_or_http(self):
         script = """
@@ -896,6 +1033,9 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
                     self.assertIn('Frame 1/' if video else 'Image 1/',bar[1][0])
                     self.assertIn('Video 1/' if video else 'Folder 1/',bar[1][0])
                     if video:self.assertIn('00:00:00.000',bar[2][0])
+                    if mode == 3:
+                        self.assertIn('Image/Video File List', bar[2][0])
+                        self.assertEqual(session.index({})['summary']['input'], 'Image/Video File List')
 
                     with Image.open(path) as frame:
                         with expected_pair(1,0,1 if mode==0 else 2,1 if mode==0 else 0) as expected:
@@ -1405,6 +1545,25 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
         finally:
             session._input_replacing.clear()
 
+    def test_canvas_edits_ignore_blank_margins_and_coordinates_outside_the_page(self):
+        from unittest.mock import patch
+
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images')], settings={
+            'choice_input_mode': 1, 'row_col': '1,2', 'img_resolution': '64,48',
+            'gap': '12,12,12,12,12,12,12,12,12,12', 'title_show': False,
+        }))
+        width, height = session.canvas_info[0]
+        x, y = map(int, session.manager.xy_grid[0])
+        cell_width = session.manager.img_resolution_show[0]
+        self.assertLess(x + cell_width, session.manager.xy_grid[1][0])
+        with patch.object(session, 'commit_canvas_image_edit') as edit:
+            for point in ((x + cell_width, y), (width, y), (x, height), (-1, y), (x, -1)):
+                self.assertIsNone(session.press_canvas(*point, tool='rotate')['edit'])
+            edit.assert_not_called()
+            self.assertEqual(session.press_canvas(x, y, tool='flip')['edit'], 'flip')
+            edit.assert_called_once()
+
     def test_canvas_hold_pauses_and_rejects_edits_from_the_previous_page(self):
         session = self.session
         session.handle(dict(action='open', paths=[str(ASSETS / 'images')], settings={
@@ -1542,10 +1701,35 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
             self.assertEqual(session.cfg.batch_idx, 0)
             self.assertTrue(session.tick(now=10.5))
             self.assertEqual(session.cfg.batch_idx, 1)
+            state, _ = session.snapshot()
+            self.assertTrue(state['automatic_page'])
+            self.assertEqual((state['page'], state['presented_page']), (2, 1))
             session.acknowledge_display(revision)
             self.assertFalse(session.tick(now=15))
+            self.assertEqual(session.handle({'action': 'seek', 'page': 2}), {'page': 2})
+            state, _ = session.snapshot()
+            self.assertFalse(state['automatic_page'])
+            self.assertEqual((state['page'], state['presented_page']), (2, 1))
+
+    def test_wheel_command_checks_the_source_when_it_reaches_the_backend(self):
+        from unittest.mock import patch
+
+        session = self.session
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images/source_001')]))
+        previous_input = session.input_revision
+        session.handle(dict(action='open', paths=[str(ASSETS / 'images/source_002')]))
+        self.assertNotEqual(session.input_revision, previous_input)
+        command = dict(action='zoom-display', direction=1, settings={}, input_revision=previous_input)
+        with patch.object(session, 'submit_refresh') as submit:
+            self.assertIsNone(session.submit_refresh_command(command))
+            submit.assert_not_called()
+            command['input_revision'] = session.input_revision
+            self.assertIs(session.submit_refresh_command(command), submit.return_value)
+            submit.assert_called_once()
 
     def test_play_interval_tracks_supply_without_overwriting_manual_value(self):
+        from unittest.mock import patch
+
         s = self.session
         s.handle(dict(action='open',paths=[str(ASSETS/'images')],settings=dict(choice_input_mode=1)))
         s.handle(dict(action='play',interval='0.001'))
@@ -1553,7 +1737,12 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
         s.image_pipeline.supply_pacer.publish('timed',1,10.125)
         state,_ = s.snapshot()
         self.assertEqual((state['manual_interval'],state['interval'],state['interval_text']),('0.001',.125,'0.125'))
-        self.assertIn('Supply: 8.00 FPS',s.resource_tip())
+        # The scheduler learned 8 FPS while busy. Two seconds later the
+        # rolling window also includes the idle second between completions.
+        with patch('mulimgviewer.src.viewer_backend.perf_counter', return_value=12.125):
+            s.image_pipeline.supply_pacer.request('timed',[2],(2,2),1,1,11.)
+            s.image_pipeline.supply_pacer.publish('timed',2,11.125)
+            self.assertIn('Supply: 0.50 FPS',s.resource_tip())
         self.assertIn('Requested: 1000.0 FPS',s.resource_tip())
         s.handle(dict(action='interval',interval='0.5'))
         self.assertEqual(s.play_interval(),.5)
@@ -1602,6 +1791,40 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
         result = session.handle({'action': 'refresh', 'settings': {'interval': '0.35'}, 'interval_edited': True})
         self.assertEqual(session.cfg.manual_interval, 0.35)
         self.assertEqual(result['values']['interval'], '0.35')
+
+    def test_fractional_recommendation_does_not_become_the_manual_interval(self):
+        session = self.session
+        session.set_input_video_mode(True)
+        session.cfg.manual_interval = .001
+        period = 1001 / 30000
+        session.cfg.interval = session.cfg.interval_recommend = period
+        text = session.playback_controls().interval_text
+        self.assertEqual(text, '0.034')
+        for value in (text, str(period)):
+            with self.subTest(value=value):
+                settings = {'interval': value}
+                captured = session.capture_input_settings(settings, 2, True, interval_edited=False)
+                self.assertEqual(captured['interval'], '0.001')
+                self.assertFalse(session.commit_interval(value, edited=False))
+                self.assertEqual(session.cfg.manual_interval, .001)
+                self.assertEqual(session.cfg.interval, period)
+
+        captured = session.capture_input_settings({'interval': text}, 2, True, interval_edited=True)
+        self.assertEqual(captured['interval'], text)
+        session.commit_interval(text, edited=True)
+        self.assertEqual(session.cfg.manual_interval, .034)
+
+    def test_unedited_rounded_interval_follows_fractional_changes_during_refresh(self):
+        session = self.session
+        session.set_input_video_mode(True)
+        session.cfg.manual_interval = None
+        session.cfg.interval = session.cfg.interval_recommend = 1001 / 30000
+        job = session.begin_refresh_command({'action': 'refresh', 'settings': {'interval': '0.034'}})
+        session.cfg.interval = session.cfg.interval_recommend = .0401
+        result = session.finish_refresh_command(job, 'refresh')
+        self.assertIsNone(session.cfg.manual_interval)
+        self.assertEqual(session.cfg.interval, .0401)
+        self.assertEqual(result['interval_text'], '0.041')
 
     def test_invalid_interval_uses_the_same_fallback_when_editing_refreshing_and_playing(self):
         session = self.session

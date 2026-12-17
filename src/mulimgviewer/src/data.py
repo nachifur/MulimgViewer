@@ -59,6 +59,11 @@ class SharedConfig:
 INPUT_NAMES = ('Sequential', 'Parallel auto', 'Parallel manual', 'Image File List')
 
 
+def input_mode_label(name):
+    """Match the Open menu without changing cache keys or exported metadata."""
+    return 'Image/Video File List' if name == INPUT_NAMES[3] else name
+
+
 def seek_page(manager, config, value, total):
     """Select a one-based page and update both the source cursor and playback state."""
     try:
@@ -135,13 +140,10 @@ class ImgData():
     def init_flist(self):
         self.csv_flag = 0
         if self.type == 0:
-            # one_dir_mul_dir_auto
-            with os.scandir(self.input_path) as entries:
-                self.path_list = [entry.path for entry in entries if entry.is_dir()]
-            if len(self.path_list) == 0:
-                self.path_list = [self.input_path]
-            self.path_list = np.sort(self.path_list)
-            self.name_list = self.get_name_list()
+            # A flat folder in Parallel auto is a single image source.
+            folders, files = self._scan_folder(self.input_path, detect_folders=True)
+            self.path_list = np.sort(folders or [self.input_path])
+            self.name_list = self.get_name_list(flat_names=None if folders else files)
         elif self.type == 1:
             # one_dir_mul_dir_manual
             self.path_list = [path
@@ -212,14 +214,32 @@ class ImgData():
         namelist = [Path(item).name for item in dataset]
         return namelist
 
-    def get_name_list(self):
+    def _scan_folder(self, path, *, detect_folders=False):
+        folders, names = [], []
+        formats = tuple(dict.fromkeys(ext.lower() for ext in self.format_group))
+        with os.scandir(str(path)) as entries:
+            for entry in entries:
+                if detect_folders and entry.is_dir():
+                    # Once a child directory exists, only its siblings matter.
+                    if not folders:
+                        names.clear()
+                    folders.append(entry.path)
+                elif not folders:
+                    name = entry.name
+                    # Leading dots alone are not a basename (e.g. ".jpg").
+                    if (name.lower().endswith(formats)
+                            and (name[0] != '.' or os.path.splitext(name)[1])
+                            and entry.is_file()):
+                        names.append(name)
+        return folders, names
+
+    def get_name_list(self, *, flat_names=None):
         output = []
-        formats = set(self.format_group)
         self.dataset_mode = False
         for path in self.path_list:
-            with os.scandir(str(path)) as listing:
-                names = [entry.name for entry in listing
-                         if os.path.splitext(entry.name)[1].lower() in formats and entry.is_file()]
+            names = flat_names
+            if names is None:
+                _, names = self._scan_folder(path)
             large_dataset = len(names) > 100
             self.dataset_mode |= large_dataset
             if not large_dataset:

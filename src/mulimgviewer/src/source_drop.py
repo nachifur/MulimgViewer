@@ -19,9 +19,12 @@ def dropped_source(paths, mode, video):
     if len(videos) == len(paths):
         return (0 if len(paths) == 1 else 2), True, paths
     if len(folders) == len(paths):
+        if video:
+            # Keep roots for background discovery and subsequent refreshes.
+            return 1, True, paths
         if len(paths) > 1 or mode == 2:
-            return 2, video, paths
-        return (1 if mode == 1 or video else 0), video, paths
+            return 2, False, paths
+        return (1 if mode == 1 else 0), False, paths
     if all(path.is_file() and path.suffix.lower() in ('.png', '.jpg', '.jpeg', '.bmp', '.tif', '.tiff')
            for path in paths):
         # Image browsing uses source directories, including when launched with an image path.

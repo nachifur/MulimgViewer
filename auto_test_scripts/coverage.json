@@ -52,6 +52,8 @@
       "test_cache_quality",
       "test_performance_cache",
       "test_video_cache",
+      "test_video_writer",
+      "test_memory_delivery",
       "test_cache_shutdown"
     ]
   },
@@ -71,6 +73,7 @@
       "test_admission_optimizer",
       "test_thread_optimizer",
       "test_stage_allocator",
+      "test_decoder_scheduling",
       "test_dependency_scheduler",
       "test_buffer_policy",
       "test_resource_monitor",

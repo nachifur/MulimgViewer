@@ -9,6 +9,7 @@ from .index_model import (INDEX_CACHE_PROBE_LIMIT, IndexCatalog, export_filename
 from .export_controller import (EXPORT_SETTINGS, ExportControl, ExportPresentation, ExportRequest,
                                 prepare_export, start_session_export)
 import json
+from io import BytesIO
 import weakref
 import shutil
 import os
@@ -16,9 +17,9 @@ import math
 import re
 from pathlib import Path
 from contextlib import contextmanager
-from .canvas import CanvasTileReader, DISPLAY_TILE_SIZE, tiled_display
+from .canvas import CanvasTileReader, DISPLAY_TILE_SIZE, display_tile, tiled_display
 from .config_values import DISPLAY_SETTINGS, PENDING_DISPLAY_SETTINGS
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from threading import Condition, RLock, Event
 from time import monotonic, perf_counter as presentation_clock
 from .custom_func.main import get_available_algorithms
@@ -27,14 +28,15 @@ from .image_pipeline import ImagePipeline
 from .playback_policy import AdaptiveThreadAllocator, available_memory_bytes
 from .resources import MemoryReclaimer, ResourceMonitor, resource_budget, positive_cache_integer
 from .render_layout import title_font_catalog
-from .data import INPUT_NAMES, ImgData, SharedConfig, loaded_input_mode
+from .data import INPUT_NAMES, ImgData, SharedConfig, input_mode_label, loaded_input_mode
 from .status_bar import display_grid_order, image_memory_tooltip, output_status_text, selection_fields, source_slot
-from .viewer_backend import ViewerBackend, ViewerParameters, PublishedPage
+from .viewer_backend import PageEncoding, ViewerBackend, ViewerParameters, PublishedPage, UnsupportedVideoFile
 from .utils import PickerLocations
 from .utils_img import ImgManager
 from .video_source import folder_videos, page_count, read_video_file_list
 
 PACKAGE = Path(__file__).resolve().parents[1]
+NO_SUPPORTED_VIDEOS = 'No supported video files found in the selected input. Turn off Video mode to open image directories'
 
 
 @dataclass(frozen=True)
@@ -118,6 +120,9 @@ class ViewerSession:
         if frame_output not in ("file", "pixels"):
             raise ValueError("frame_output must be file or pixels")
         self.frame_output = frame_output
+        # The HTTP transport opts in separately. Programmatic file consumers
+        # still get a real, pinned path even when they poll asynchronously.
+        self.memory_frames = frame_output == 'pixels'
         self.picker_locations = PickerLocations()
         self.lock = RLock()
         self.directory = TemporaryDirectory(prefix="mulimg-session-") if cache_root is None else None
@@ -260,6 +265,8 @@ class ViewerSession:
         self.cancel_export()
         self._canvas_tiles.close()
         with self.lock:
+            if isinstance(self.frame, PageEncoding):
+                self.frame = None
             input_executor, self._input_executor = self._input_executor, None
             pending, self._pending_input = self._pending_input, None
             completion, self._command_completion = self._command_completion, None
@@ -274,36 +281,43 @@ class ViewerSession:
             # A completion callback can still need the session lock before the worker exits.
             input_executor.shutdown(wait=wait, cancel_futures=True)
         with self.lock:
-            if self.save_pool is not None:
-                self.save_pool.shutdown(wait=wait, cancel_futures=True)
-            self.resource_monitor.close()
-            self.memory_reclaimer.close()
-            if self.video_pipeline is not None:
-                self.video_pipeline.shutdown(wait=wait)
-            images = self.image_pipeline
-            images.close()
+            save_pool, video, images = self.save_pool, self.video_pipeline, self.image_pipeline
+        # A pending original-frame edit can finish on the writer thread and
+        # take the session lock to reject the now-closed request. Never join
+        # its executor (or an export callback) while holding that lock.
+        if save_pool is not None:
+            save_pool.shutdown(wait=wait, cancel_futures=True)
+        self.resource_monitor.close()
+        self.memory_reclaimer.close()
+        if video is not None:
+            video.shutdown(wait=wait)
+        images.close()
+        with self.lock:
             if self.manager is not None:
                 self.manager.clear_cache()
             self._image_snapshot = self._image_snapshot_key = None
-            if wait and self.directory is None:
-                self.processing.cleanup_future.result()
-            if self.directory is None and not remove_cache:
-                return
-            pools = [images.coordinator, images.pool, images.display, *images.retired_pools,
-                     self.save_pool, input_executor]
-            video = self.video_pipeline
-            if video is not None:
-                if self.directory is None and Path(video.cache_dir).absolute() != images.cache_root.absolute():
-                    raise ValueError('Image and video cache roots differ; refusing recursive cleanup')
-                pools.extend((video._cache_executor, video.executor, video.stitch_executor,
-                              video._maintenance_executor, video._display_executor))
+        if wait and self.directory is None:
+            self.processing.cleanup_future.result()
+        if self.directory is None and not remove_cache:
+            return
+        pools = [images.coordinator, images.pool, images.display, *images.retired_pools,
+                 save_pool, input_executor]
+        if video is not None:
+            if self.directory is None and Path(video.cache_dir).absolute() != images.cache_root.absolute():
+                raise ValueError('Image and video cache roots differ; refusing recursive cleanup')
+            pools.extend((video._cache_executor, video.executor, video.stitch_executor,
+                          video._maintenance_executor, video._display_executor,
+                          video._page_writer, video._raw_writer))
         from .cache_layout import schedule_cache_removal
 
         cleanup = schedule_cache_removal(images.cache_root, pools, (self.processing.cleanup_future,),
                                          temporary=self.directory)
-        if self.directory is not None and wait:
+        # A caller may remove the parent directory as soon as a blocking
+        # close returns, including when it supplied the cache root itself.
+        if wait:
             cleanup.result()
-            return
+            if self.directory is not None:
+                return
         return cleanup
 
     def configuration_store(self, directory, **options):
@@ -324,7 +338,7 @@ class ViewerSession:
                 values[field] = str(effective)
         if 'interval' in values:
             interval = self.play_interval_setting(values['interval'])
-            if not interval_edited and cfg.manual_interval is not None and abs(interval - cfg.interval) <= 1e-9:
+            if not interval_edited and cfg.manual_interval is not None and self._is_interval_writeback(interval):
                 interval = cfg.manual_interval
             values['interval'] = str(interval)
         if 'skip_frames' in values:
@@ -456,18 +470,17 @@ class ViewerSession:
 
     def prepare_preferences(self, changes, hotkeys, default_hotkeys):
         """Validate and normalize an editor submission without changing the session."""
-        from .config_values import normalize_hotkeys
+        from .config_values import INVALID_SHORTCUT, normalize_hotkeys
 
         if not isinstance(changes, dict):
             raise ValueError('Invalid preferences')
         bindings = changes.get('hotkeys', {})
         fields = changes.get('exif_display', {})
-        if not isinstance(bindings, dict) or any(k not in default_hotkeys or not isinstance(v, str)
-                                                  for k, v in bindings.items()):
-            raise ValueError('Invalid hotkeys')
+        if not isinstance(bindings, dict):
+            raise ValueError(INVALID_SHORTCUT)
         if not isinstance(fields, dict) or any(k not in self.exif or type(v) is not bool for k, v in fields.items()):
             raise ValueError('Invalid exif_display')
-        return dict(hotkeys=normalize_hotkeys({**hotkeys, **bindings}, default_hotkeys),
+        return dict(hotkeys=normalize_hotkeys({**hotkeys, **bindings}, default_hotkeys, strict=True),
                     exif_display={**self.exif, **fields})
 
     def update_preferences(self, changes, hotkeys, default_hotkeys, *, persist=None):
@@ -519,7 +532,7 @@ class ViewerSession:
         options = {**values, 'choice_input_mode': mode, 'video_mode': video}
         if self.cfg.video_mode and self.cfg.manual_interval is not None and not interval_edited:
             try:
-                if self.normalize_play_interval(options['interval']) == self.cfg.interval:
+                if self._is_interval_writeback(self.normalize_play_interval(options['interval'])):
                     options['interval'] = str(self.cfg.manual_interval)
             except (ValueError, TypeError, OverflowError):
                 pass
@@ -691,6 +704,10 @@ class ViewerSession:
                     shutil.rmtree(previous_root, ignore_errors=True)
             if pipeline is not None and backend.config.video_mode:
                 pipeline.init_video_frame_cache()
+                if self.directory is None:
+                    # Only a fixed root reuses image page and catalog names.
+                    # Bind the lock before the new video can schedule a page.
+                    pipeline._cache_io_lock = self.image_pipeline.page_io_lock
         except Exception:
             if pipeline is not None:
                 pipeline.shutdown(wait=True)
@@ -742,11 +759,21 @@ class ViewerSession:
         self.input_feedback = ('Loading', 'Loading videos' if video else 'Loading images',
                                options['choice_input_mode'], video, label)
 
+    @staticmethod
+    def _translate():
+        from .localization import tr
+        return tr
+
+    @staticmethod
+    def _input_error_feedback(error, mode, video, path):
+        if isinstance(error, UnsupportedVideoFile):
+            return 'Input error', error.template, mode, video, error.path
+        return 'Input error', str(error), mode, video, path
+
     def _report_input_error(self, error):
         if self.input_feedback is None:
             self._begin_input_feedback(None, self.options)
-        _, _, mode, video, path = self.input_feedback
-        self.input_feedback = ('Input error', str(error), mode, video, path)
+        self.input_feedback = self._input_error_feedback(error, *self.input_feedback[2:])
 
     def report_input_failure(self, error, *, mode=None, video=None, path=''):
         if self._pending_input is not None or self._pending_refresh is not None:
@@ -755,7 +782,7 @@ class ViewerSession:
             mode = self.options['choice_input_mode']
         if type(video) is not bool:
             video = self.input_video_mode
-        self.input_feedback = ('Input error', str(error), mode, video, path)
+        self.input_feedback = self._input_error_feedback(error, mode, video, path)
 
     def _show_action_notice(self, label, **arguments):
         self.action_notice = (label, arguments)
@@ -765,10 +792,9 @@ class ViewerSession:
     def has_status_error(self, error):
         if self._pending_refresh is not None:
             return False
-        message = str(error)
         if self.input_feedback:
-            return self.input_feedback[:2] == ('Input error', message)
-        return not self._display_error and self.action_notice == (message, {})
+            return self.input_feedback == self._input_error_feedback(error, *self.input_feedback[2:])
+        return not self._display_error and self.action_notice == (str(error), {})
 
     def cancel_source_selection(self, mode, video, *, input_revision=None):
         if type(mode) is not int or not 0 <= mode <= 3 or type(video) is not bool:
@@ -784,7 +810,9 @@ class ViewerSession:
                         self.options['choice_input_mode'] if mode is None else mode, self.input_video_mode, '')
         state, message, mode, video, path = feedback
         first = f"{translate('Video' if video else 'Image')} | {translate(state)}"
-        source = translate(INPUT_NAMES[mode] if 0 <= mode < len(INPUT_NAMES) else 'Input')
+        source = translate(input_mode_label(INPUT_NAMES[mode]) if 0 <= mode < len(INPUT_NAMES) else 'Input')
+        if message == UnsupportedVideoFile.template:
+            return first, source + ' | ' + translate(message).format(path=path)
         if message:
             source += ' | ' + translate(message)
         if path:
@@ -844,7 +872,7 @@ class ViewerSession:
         self.commit_playback_settings(options, interval_edited=True)
         self.publish_layout(params)
         self.backend.select_refresh_page(previous_page + 1)
-        if previous_frame:
+        if isinstance(previous_frame, Path):
             previous_frame.unlink(missing_ok=True)
         return self.render(layout_ready=True)
 
@@ -857,7 +885,7 @@ class ViewerSession:
         choice = options['choice_input_mode']
         if type(choice) is not int or not 0 <= choice <= 3:
             raise ValueError('Invalid input mode')
-        if choice != 2 and len(paths) != 1:
+        if choice != 2 and len(paths) != 1 and not (choice == 1 and options['video_mode']):
             raise ValueError('This input mode requires one path')
         kind = (2, 0, 1, 3)[choice]
         cfg = SharedConfig()
@@ -879,13 +907,13 @@ class ViewerSession:
                 if videos is None:
                     videos = [str(path) for path in self.video_source_paths(paths, choice)]
                 if not videos:
-                    raise ValueError('No supported video files found in the selected input. Turn off Video mode to open image directories')
+                    raise ValueError(NO_SUPPORTED_VIDEOS)
                 budget = resource_budget(options['power_mode'], True)
                 cfg.power_mode = options['power_mode']
                 cfg.thread, cfg.memory_budget = budget.workers, budget.memory
                 cache_dir = self.root / str(self.serial + 1) if self.directory is not None else self.root
                 pipeline = self._new_video_pipeline(cfg, manager, cache_dir=cache_dir, page_event=self.video_notice)
-                backend.prepare_video_sources(pipeline, videos)
+                backend.prepare_video_sources(pipeline, videos, translate=self._translate())
             else:
                 source = [str(path) for path in paths] if choice == 2 else str(paths[0])
                 backend.stage_images(source, kind, cfg.parallel_to_sequential)
@@ -950,7 +978,18 @@ class ViewerSession:
     @staticmethod
     def video_source_paths(paths, choice):
         if choice == 1:
-            return sorted(folder_videos(paths[0]))
+            if len(paths) == 1:
+                return sorted(folder_videos(paths[0]))
+            # Preserve drop order across roots and the usual sort within each.
+            # An overlapping root must not allocate a second decoder per file.
+            videos = {}
+            for root in dict.fromkeys(paths):
+                files = folder_videos(root)
+                if not files:
+                    raise ValueError(NO_SUPPORTED_VIDEOS)
+                for filename in sorted(files):
+                    videos.setdefault(os.path.normcase(filename), filename)
+            return list(videos.values())
         if choice == 3:
             return read_video_file_list(paths[0], diagnose_empty=True)
         return paths
@@ -968,8 +1007,10 @@ class ViewerSession:
         previous = cfg.interval
         interval = self.play_interval_setting(value)
         if cfg.video_mode:
-            if edited or abs(previous - interval) > 1e-9:
+            if edited or not self._is_interval_writeback(interval):
                 cfg.manual_interval = interval
+            elif cfg.manual_interval is None:
+                interval = previous
             if cfg.manual_interval is not None:
                 interval = max(cfg.manual_interval, cfg.interval_recommend or 0.)
         cfg.interval = interval
@@ -1081,8 +1122,9 @@ class ViewerSession:
                     future = self._input_executor.submit(
                         self._prepare_image_refresh, copy.copy(self.manager), options['parallel_to_sequential'])
             live = ('interval', 'video_mode', 'choice_input_mode', 'power_mode', 'cache_frames', 'cache_multiplier')
-            preserve_interval = (not interval_edited and
-                                 self.play_interval_setting(options['interval']) == float(self.playback_controls().manual_interval))
+            submitted = self.play_interval_setting(options['interval'])
+            preserve_interval = not interval_edited and (
+                self._is_interval_writeback(submitted) or self.cfg.video_mode and submitted == self.cfg.manual_interval)
             if page is None and self.has_source:
                 page = self.requested_page() + 1
             job = RefreshJob(options, page, magnifier, interval_edited, future,
@@ -1100,7 +1142,7 @@ class ViewerSession:
             # Some in-process clients prepare a frame-backed video source directly.
             if not inputs and not current_paths:
                 return PreparedRefresh()
-            raise ValueError('No supported video files found in the selected input. Turn off Video mode to open image directories')
+            raise ValueError(NO_SUPPORTED_VIDEOS)
         skip = self._skip_frames(options['skip_frames'])
         index = ViewerBackend.video_index_key(paths, skip)
         if inputs and (paths != current_paths or loaded_index is not None and index[1] != loaded_index[1]):
@@ -1518,18 +1560,27 @@ class ViewerSession:
             # The presenter marshals control updates when notified by a worker.
             self._present_video_event(pipeline, event, *args)
         else:
+            if event == 'video_page_published':
+                # A slow UI must not pin every superseded raster in its event
+                # queue. The receiver acquires the current page by identity.
+                page, = args
+                args = page.batch, page.token
             self._dispatch(self._present_video_event, pipeline, event, *args)
 
     def _present_video_event(self, pipeline, event, *args):
         if self.closed.is_set() or self.replacing_input or self.video_pipeline is not pipeline:
             return
         if event == 'video_page_published':
-            page, = args
-            if self.pixel_video_page_ready(page.batch, page.token):
+            if self.pixel_video_page_ready(*args):
                 self.request_current_pixels(submitted=True)
         elif event == 'video_status_changed':
             if self.video_mode and self.waiting_for_page:
                 self.request_current_pixels(submitted=True)
+        elif event == 'video_cache_error':
+            if self.video_mode and self.waiting_for_page and pipeline.cache_error_for(self.cfg.batch_idx):
+                self.request_current_pixels(submitted=True)
+            elif self.video_mode and self._pixel_state_changed is not None:
+                self._pixel_state_changed()
         elif event == 'video_layout_required':
             if self.video_mode:
                 self.rebuild_current_page()
@@ -1883,10 +1934,13 @@ class ViewerSession:
             self.schedule_image(batch, self.image_context, self.boxes)
 
     def ready_frame(self, batch):
-        """Read the current generation's published file and geometry without waiting."""
+        """Read one generation's available pixels or committed file and geometry."""
         if self.cfg.video_mode:
             pipeline = self.video_pipeline
-            return pipeline.published_page(batch) if pipeline is not None else None
+            page = pipeline.published_page(batch) if pipeline is not None else None
+            if page is not None and (self.memory_frames or page.path is not None):
+                return page
+            return None
         pipeline = self.image_pipeline
         with pipeline.lock:
             entry = pipeline.cache.get(batch)
@@ -1899,10 +1953,20 @@ class ViewerSession:
         try:
             os.link(path, target)
         except OSError:
-            shutil.copyfile(path, target)
+            # A previous attempt can leave a hard link at this revision. Never
+            # open that inode for writing, even when copying across volumes.
+            with NamedTemporaryFile(dir=target.parent, delete=False) as staging:
+                temporary = Path(staging.name)
+            try:
+                shutil.copyfile(path, temporary)
+                os.replace(temporary, target)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
 
     def video_page_published(self, page):
-        self.video_notice.set()
+        if self.memory_frames or page.path is not None:
+            self.video_notice.set()
 
     def _image_ready(self, batch, generation, error):
         self.image_notice.set()
@@ -1951,7 +2015,10 @@ class ViewerSession:
 
     def _page_render_error(self, batch):
         if self.video_mode:
-            return self.cfg.video_last_message if self.waiting_for_page else None
+            if not self.waiting_for_page:
+                return None
+            error_for = getattr(self.video_pipeline, 'cache_error_for', None)
+            return self.cfg.video_last_message or (error_for(batch) if error_for is not None else None)
         with self.image_pipeline.lock:
             return self.image_pipeline.last_error if batch in self.image_pipeline.failed else None
 
@@ -1993,9 +2060,13 @@ class ViewerSession:
                     raise ValueError(error)
                 return None
             try:
-                result = self._publish_file_page(page)
+                if self.memory_frames and page.encoding is not None:
+                    result = self._publish_memory_page(page)
+                else:
+                    result = self._publish_file_page(page)
             except FileNotFoundError:
-                if self.cfg.video_mode and not Path(page.path).is_file() and self._retry_lost_video_page(page):
+                if (self.cfg.video_mode and page.path is not None and not Path(page.path).is_file()
+                        and self._retry_lost_video_page(page)):
                     return None
                 raise
             self._pending_file_page = None
@@ -2009,17 +2080,33 @@ class ViewerSession:
             self.presentation_failed(error)
             raise
 
+    def _publish_memory_page(self, page):
+        """Pin one raster for HTTP without encoding or waiting under the session lock."""
+        source = page.encoding
+        mode = 'RGB' if source.extension == 'jpeg' else source.pixels.mode
+        if isinstance(self.frame, Path):
+            self.frame.unlink(missing_ok=True)
+        self.frame = source
+        self._canvas_tiles.set_source(source)
+        self._accept_rendered_page(page.batch, page.state, (source.pixels.size, mode), video_token=page.token)
+        return replace(page, token=self.revision)
+
     def _publish_file_page(self, page):
         target = self.root / f'page-{self.revision+1}{Path(page.path).suffix}'
         self._publish_frame_file(page.path, target)
         from PIL import Image
-        with Image.open(target) as header:
-            size, mode = header.size, header.mode
-        old, self.frame = self.frame, target
+        old = self.frame
+        try:
+            with Image.open(target) as header:
+                size, mode = header.size, header.mode
+            if isinstance(old, Path) and old != target:
+                old.unlink(missing_ok=True)
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+        self.frame = target
         # Tiles and pixel reads decode on demand, including ordinary opaque pages.
         self._canvas_tiles.set_source(target)
-        if old:
-            old.unlink(missing_ok=True)
         self._accept_rendered_page(page.batch, page.state, (size, mode),
                                    video_token=page.token if self.cfg.video_mode else None)
         return PublishedPage(page.batch, self.revision, str(target), page.state)
@@ -2038,6 +2125,11 @@ class ViewerSession:
         except (ValueError, TypeError, OverflowError):
             return 1.0
 
+    def _is_interval_writeback(self, submitted):
+        # Controls submit milliseconds, but the scheduler keeps fractional
+        # periods. Compare in editor units without quantizing the clock.
+        return submitted == self.normalize_play_interval(self.cfg.interval)
+
     def image_play_interval(self, manual):
         return max(manual, self.image_pipeline.supply_pacer.supply_period() or 0.)
 
@@ -2053,7 +2145,7 @@ class ViewerSession:
         manual = cfg.manual_interval if self.video_mode and cfg.manual_interval is not None else cfg.interval
         interval = self.play_interval()
         shown = interval if self.video_mode or self.playing else manual
-        text = str(math.ceil(shown * 1000 - 1e-9) / 1000) if shown > manual else str(manual)
+        text = str(self.normalize_play_interval(shown))
         return PlaybackControls(str(manual), interval, text, cfg.cache_num, cfg.cache_multiplier, cfg.skip_frames)
 
     @staticmethod
@@ -2164,7 +2256,7 @@ class ViewerSession:
     def _retry_lost_video_page(self, page):
         """Invalidate only the publication that failed, then rebuild the same page."""
         pipeline = self.video_pipeline
-        if (self.closed.is_set() or self.replacing_input or not self.cfg.video_mode
+        if (page.path is None or self.closed.is_set() or self.replacing_input or not self.cfg.video_mode
                 or pipeline is None or page.batch != self.cfg.batch_idx):
             return False
         with pipeline._cache_guard:
@@ -2180,7 +2272,9 @@ class ViewerSession:
         """Prepare a published video canvas off-thread and guard against stale delivery."""
         vm = self.video_pipeline
         batch, path = page.batch, page.path
-        key = (batch, path, page.token)
+        # The path can appear during preparation. A file commit is not a new
+        # rendering of this page and must not restart or duplicate the paint.
+        key = (batch, id(page.state), page.token)
         if key == self.displayed_video_key:
             vm._display_serial += 1
             vm._display_delivery_pending = False
@@ -2201,7 +2295,8 @@ class ViewerSession:
 
         def prepare():
             start = presentation_clock()
-            pixels = vm._prepare_video_image(path, gap_color, page.state.get('_rendered_canvas_size'))
+            source = page.pixels if page.pixels is not None else path
+            pixels = vm._prepare_video_image(source, gap_color, page.state.get('_rendered_canvas_size'))
             return pixels, presentation_clock() - start
 
         def deliver(completed):
@@ -2289,6 +2384,10 @@ class ViewerSession:
 
     def canvas_source_at(self, x, y, *, inside_image=False):
         """Resolve a visible source and its cell-relative coordinates."""
+        if self.canvas_info is not None:
+            width, height = self.canvas_info[0]
+            if not (0 <= x < width and 0 <= y < height):
+                return None
         manager = self.manager
         if x >= 0 and y >= 0 and manager is not None and len(getattr(manager, 'xy_grid', ())):
             grid = self.backend.grid_at(x, y)
@@ -2314,10 +2413,10 @@ class ViewerSession:
             if enabled:
                 self.selected_box = -1
 
-    def select_canvas_point(self, x, y, *, select_box=False, hold=False):
+    def select_canvas_point(self, x, y, *, select_box=False, hold=False, inside_image=False):
         if self.replacing_input or self.waiting_for_page:
             return None
-        source = self.canvas_source_at(x, y)
+        source = self.canvas_source_at(x, y, inside_image=inside_image)
         if source is None:
             return None
         grid, self.slot, local_x, local_y = source
@@ -2357,8 +2456,10 @@ class ViewerSession:
                 raise ValueError(message)
         drawing = not context and tool == 'magnifier' and not select_box
         edit = tool if not context and tool in ('rotate', 'flip') else None
+        # Grid hit testing also accepts captions and gutters for navigation.
+        # A destructive edit must land on the source image itself.
         grid = None if message else self.select_canvas_point(
-            x, y, select_box=select_box, hold=context or drawing or bool(edit))
+            x, y, select_box=select_box, hold=context or drawing or bool(edit), inside_image=bool(edit))
         if grid is not None and edit:
             self.commit_canvas_image_edit(edit, self.slot, revision=self.revision)
         result = dict(revision=self.revision, grid=grid, slot=self.slot if grid is not None else None,
@@ -2557,9 +2658,17 @@ class ViewerSession:
     def performance_tooltip(self, translate):
         with self._export_lock:
             save_workers = self.export_control.active_count() if self.saving else 0
-        return self.backend.resource_tip(self.cfg, self.video_pipeline, self.image_pipeline,
+        text = self.backend.resource_tip(self.cfg, self.video_pipeline, self.image_pipeline,
                                          translate, save_workers, self.resource_monitor.read_snapshot(),
                                          self.playing)
+        if self.cfg.video_mode and self.cfg.video_defer_original_frames and self.video_pipeline:
+            status = self.video_pipeline.deferred_status(self.presented_batch)
+            if status:
+                count, total, reasons = status
+                text += '\n' + translate('Deferred originals: {count}/{total}').format(count=count, total=total)
+                if reasons:
+                    text += ' · ' + ', '.join(translate(reason) for reason in sorted(reasons))
+        return text
 
     def page_status(self, batch, box, translate):
         grid = self.status_grid
@@ -2568,7 +2677,7 @@ class ViewerSession:
         fields, tips = selection_fields(self.manager, self.cfg, grid, batch, box, len(self.boxes), translate)
         prompt = self.input_mode_prompt()
         if prompt:
-            input_mode = translate(INPUT_NAMES[self.options['choice_input_mode']])
+            input_mode = translate(input_mode_label(INPUT_NAMES[self.options['choice_input_mode']]))
             fields = fields[0], f"{input_mode} | {translate(prompt)}"
             tips = tips[0], f"{fields[1]}\n{tips[1]}"
         mode = translate('Video' if self.cfg.video_mode else 'Image')
@@ -2606,7 +2715,12 @@ class ViewerSession:
             first = f"{translate('Video' if self.video_mode else 'Image')} | {translate(state)}"
             source = source_tip = translate(self._display_error or state)
         if not feedback and not self._display_error:
-            if self.action_notice:
+            write_error = getattr(self.video_pipeline, 'cache_write_error', None) if self.video_mode else None
+            if write_error:
+                # A failed background write must remain visible without
+                # presenting a successfully rendered frame as a display error.
+                source = source_tip = str(write_error)
+            elif self.action_notice:
                 label, arguments = self.action_notice
                 if label == 'Title':
                     notice = f"{translate(label)}: {arguments['title']} | {arguments['path']}"
@@ -2629,6 +2743,10 @@ class ViewerSession:
         return [(first, self.image_status_tooltip(first, translate)), (position, position_tip),
                 (source, source_tip), (output, output)]
 
+    @property
+    def visible_revision(self):
+        return self.revision if self.frame else 0
+
     def presentation_snapshot(self, translate):
         """Read navigation, status, timing and canvas metadata together."""
         page, total = self.navigation_state()
@@ -2636,7 +2754,7 @@ class ViewerSession:
         return dict(page=page, total=total, mode='Video' if self.video_mode else 'Image',
                     playing=self.playing, waiting=self.waiting_for_page,
                     awaiting_presentation=self.awaiting_presentation(),
-                    revision=self.revision if self.frame else 0, input_revision=self.input_revision,
+                    revision=self.visible_revision, input_revision=self.input_revision,
                     status=self.status, canvas=self.canvas_tile_geometry(),
                     save=self.save_status, status_fields=self.status_fields(translate),
                     follow_system_scale=self.options['follow_system_scale'],
@@ -2648,13 +2766,22 @@ class ViewerSession:
 
     def poll_presentation(self, presented, translate, *, display_seconds=None):
         self.poll_playback(presented, display_seconds=display_seconds)
+        return self.read_presentation(presented, translate)
+
+    def read_presentation(self, presented, translate):
+        """Describe the current frame without ticking or acknowledging playback again."""
         state = self.presentation_snapshot(translate)
         if state['revision'] and str(state['revision']) != presented:
             state['grid_origins'] = self.canvas_origins()
         return state
 
     def published_canvas_file(self, revision):
-        return self.frame if str(self.revision) == revision else None
+        source = self.published_canvas_source(revision)
+        return source if isinstance(source, Path) else None
+
+    def published_canvas_source(self, revision):
+        """Pin the exact memory revision or return a path to its committed file."""
+        return self.frame if not self.closed.is_set() and str(self.revision) == revision else None
 
     def canvas_tile_geometry(self):
         if self.frame is None or self.canvas_info is None:
@@ -2666,6 +2793,12 @@ class ViewerSession:
 
     @contextmanager
     def _pin_tile_source(self, path):
+        if isinstance(path, PageEncoding):
+            # JPEG pixel reads and tiles must see the same encoded colours and
+            # matte as the full HTTP response, even before the file exists.
+            with BytesIO(path.get_bytes()) as stream:
+                yield stream
+            return
         # Keep publication free to unlink old pages while a decoder still reads.
         with TemporaryDirectory(prefix='.preview-', dir=self.root) as directory:
             pinned = Path(directory) / path.name
@@ -2677,22 +2810,34 @@ class ViewerSession:
 
     def published_canvas_tile(self, revision, x, y):
         with self.lock:
-            path, canvas = self.published_canvas_file(revision), self.canvas_tile_geometry()
+            path, canvas = self.published_canvas_source(revision), self.canvas_tile_geometry()
             if self.closed.is_set() or path is None or canvas is None:
                 raise FileNotFoundError('Canvas is no longer displayed')
             step = canvas['step']
             if x % step or y % step or not (0 <= x < canvas['width'] and 0 <= y < canvas['height']):
                 raise ValueError('Invalid display tile')
+        if self._direct_canvas_pixels(path):
+            with display_tile(path.pixels, x, y) as crop, BytesIO() as output:
+                crop.save(output, format='PNG', compress_level=1)
+                return output.getvalue()
         return self._canvas_tiles.read(path, x, y, self._pin_tile_source)
+
+    @staticmethod
+    def _direct_canvas_pixels(source):
+        return (isinstance(source, PageEncoding) and source.extension == 'png'
+                and source.pixels.mode in ('RGB', 'RGBA') and 'transparency' not in source.pixels.info)
 
     def published_canvas_pixel(self, revision, x, y):
         with self.lock:
-            path = self.published_canvas_file(revision)
+            path = self.published_canvas_source(revision)
             if self.closed.is_set() or path is None or self.canvas_info is None:
                 raise FileNotFoundError('Canvas is no longer displayed')
             width, height = self.canvas_info[0]
             if not (0 <= x < width and 0 <= y < height):
                 raise ValueError('Invalid display pixel')
+        if self._direct_canvas_pixels(path):
+            value = path.pixels.getpixel((x, y))
+            return (*value, 255) if len(value) == 3 else value
         return self._canvas_tiles.pixel(path, x, y, self._pin_tile_source)
 
     def image_status_tooltip(self, text, translate):
@@ -2736,7 +2881,10 @@ class ViewerSession:
                 batch=self.presented_batch if self.playing else None,
                 direction=self.direction, display_seconds=display_seconds)
         if self.playing:
-            self.resource_monitor.frame_presented(self.presented_batch, self.direction)
+            self._record_presented_frame()
+
+    def _record_presented_frame(self):
+        self.resource_monitor.frame_presented(self.presented_batch, self.direction)
 
     def _acknowledge_video_cache(self):
         if self.video_pipeline is not None and self._presented_video_token is not None:

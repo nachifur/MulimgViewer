@@ -83,6 +83,25 @@ class StatusInfoTests(unittest.TestCase):
         self.assertEqual(selection_info(model, SimpleNamespace(video_mode=False))['position'],
                          'Image 200000/200000 | Folder 1/1')
 
+    def test_pending_seek_uses_the_painted_page_without_indexing_the_directory(self):
+        from mulimgviewer.src.status_bar import selection_fields
+        model = self.image(2, ['faces'], ['0.png', '1.png'], ['faces/0.png'])
+        model.xy_grids_id_list = [0]
+        model.max_action_num = 2
+        model.action_count = 1
+        fields, _ = selection_fields(model, SimpleNamespace(video_mode=False), 0, 0, -1, 0, str)
+        self.assertIn('Image 1/2', fields[0])
+        self.assertFalse(model._status_source_index._reverse_names)
+
+    def test_pending_seek_keeps_the_painted_occurrence_of_a_duplicate_path(self):
+        from mulimgviewer.src.status_bar import selection_fields
+        model = self.image(3, ['a/x.png', 'a/x.png'], ['x.png', 'x.png'], ['a/x.png'])
+        model.xy_grids_id_list = [0]
+        model.max_action_num = 2
+        model.action_count = 0
+        fields, _ = selection_fields(model, SimpleNamespace(video_mode=False), 0, 1, -1, 0, str)
+        self.assertIn('Image 2/2', fields[0])
+
     def test_video_modes_skips_clamped_short_video_and_layout_order(self):
         model = SimpleNamespace(flist=['cache/a.jpeg', 'cache/b.jpeg'], xy_grids_id_list=[1, 0],
             _status_video_sources=((0, 7), (1, 2)), _status_video_paths=('a/one.mp4', 'b/two.mp4'),

@@ -6,7 +6,7 @@ import wx
 from .layouts.main_gui import MulimgViewerGui
 from ... import __version__ as VERSION
 from . import localization
-from ...src.localization import tr
+from ...src.localization import tr, unlabelled_control_names
 from ...src.config_values import FIT_WINDOW_MINIMUM, STAGED_VIEW_CONTROLS
 from .dialogs.about import About
 from .canvas_menu import CanvasMenuMixin
@@ -25,7 +25,7 @@ from .dialogs.source_selection import ManualSourcesMixin
 from .playback_controls import NavigationMixin, PerformanceTooltip, VideoPlaybackMixin
 from .playback_timer import playback_timer
 from .status_bar import StatusBarMixin
-from .configuration import ConfigurationMixin, WX_KEY_EDITORS, control_value
+from .configuration import ConfigurationMixin, WX_KEY_EDITORS, control_value, settings_controls
 from .dialogs.dialogs import confirm_viewer_action
 from .settings_panel import SettingsPanelMixin, SettingsSection
 
@@ -130,6 +130,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
 
         self.refresh_algorithm_list()
         self._initialize_settings_panels()
+        self._config_controls = settings_controls(self)
         localization.install_language_menu(self)
         self._capture_configuration_defaults()
 
@@ -159,6 +160,8 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
 
     def _refresh_language(self):
         self._language_items[localization.current_language()].Check(True)
+        for name, label in unlabelled_control_names(tr).items():
+            self._config_controls[name].SetName(label)
         for section in self._settings_sections().values():
             if isinstance(section, SettingsSection):
                 section._update_caption()
@@ -750,6 +753,12 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             self._schedule_frame_wait()
         else:
             self._cancel_pending_frame_wait()
+            # A published video page may only be waiting for its pixel
+            # conversion. The completion (including failure) refreshes the
+            # controls. Avoid flashing a loading status on every timed tick.
+            if (submitted and self.session.video_mode and self.session.playing
+                    and self.session.waiting_for_page and self.session.presented_batch is not None):
+                return
         self._sync_page_presentation()
 
     def _present_navigation(self, preserve_text_value=False):
@@ -757,7 +766,8 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         video = self.session.video_mode
         batch = page - 1
         if video or total:
-            self.slider_img.SetRange(1, max(1, total))
+            if self.slider_img.GetMin() != 1 or self.slider_img.GetMax() != max(1, total):
+                self.slider_img.SetRange(1, max(1, total))
             if self.slider_img.GetValue() != batch + 1:
                 self.slider_img.SetValue(batch + 1)
             if not preserve_text_value and not self._page_text_edited and self.slider_value.GetValue() != str(page):
@@ -798,15 +808,22 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         # MSW StaticBitmap scales its bitmap bundle for monitor DPI, even
         # when the child itself is sized in physical pixels. Draw explicitly
         # so the native control cannot enlarge and centre-crop the canvas.
-        tiled=(scale != 1 or tiled_display(pil_img.size)
+        large = tiled_display(pil_img.size)
+        tiled=(scale != 1 or large
                or (wx.Platform == '__WXMSW__' and self.GetDPIScaleFactor() != 1))
-        bmp=None
-        if not tiled:
+        # wxMSW StaticBitmap converts and reassigns the native image on
+        # every SetBitmap. Draw bounded video frames directly on our canvas.
+        stream = (video_mode and wx.Platform == '__WXMSW__' and not large
+                  and logical_w * logical_h * 4 <= TiledImageCanvas.cache_limit)
+        bmp = None
+        if not tiled or stream:
             try:
                 bmp = _canvas_bitmap(pil_img, prepared_rgba)
-                tiled=not bmp.IsOk()
-            except (RuntimeError,MemoryError):
-                tiled=True
+                if not bmp.IsOk():
+                    bmp = None
+            except (RuntimeError, MemoryError):
+                pass
+        tiled = tiled or stream or bmp is None
         self._last_display_logical_size = logical_size
         frozen = False
         try:
@@ -817,7 +834,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
             pass
 
         viewport_size = self.scrolledWindow_img.GetClientSize()
-        viewport_backed = tiled and (tiled_display(pil_img.size) or max(logical_size) > 32767
+        viewport_backed = tiled and (large or max(logical_size) > 32767
                                     or logical_size.width > viewport_size.width
                                     or logical_size.height > viewport_size.height)
         previous = getattr(self, 'img_last', None)
@@ -836,7 +853,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         if (previous and isinstance(previous,TiledImageCanvas)==tiled
                 and getattr(previous,'viewport_backed',False)==viewport_backed
                 and getattr(previous,'display_scale',1)==scale):
-            if tiled:previous.SetImage(pil_img)
+            if tiled:previous.SetImage(pil_img, bmp)
             else:previous.SetBitmap(bmp)
         else:
             if previous:
@@ -844,7 +861,7 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
                 previous.Destroy()
             self.img_last = (TiledImageCanvas(self.scrolledWindow_img if viewport_backed else self.img_panel,
                                              self.scrolledWindow_img,pil_img,scale,
-                                             viewport_backed=viewport_backed)
+                                             viewport_backed=viewport_backed, bitmap=bmp)
                              if tiled else wx.StaticBitmap(self.img_panel,bitmap=bmp))
             size_changed = True  # 新控件必须走一次完整 layout
         self._ensure_img_bindings()
@@ -888,6 +905,8 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
                 self.scrolledWindow_img.Thaw()
         except Exception:
             pass
+        if stream and bmp is not None:
+            self.img_last.Update()
         # ★ 删除 Refresh()：Thaw() 本身触发延迟重绘，再调 Refresh() 造成第二次绘制
         # ★ 删除 CallAfter(Scroll, 0,0)：show_img 里已有此调用，不需要在这里重复
 

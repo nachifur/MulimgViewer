@@ -41,7 +41,6 @@ async function persistPendingDraft(){
  await flushDraft();
  if(failedDraft)throw failedDraft.error;
 }
-document.addEventListener('input',event=>{if(inputs.has(event.target.id))scheduleDraft()});
 
 let browserGeometryRevision=0, lastBrowserBounds=null, browserBoundsWriting=false;
 function isBrowserWindowMaximized(){

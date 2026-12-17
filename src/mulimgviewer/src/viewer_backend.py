@@ -13,11 +13,13 @@ pixels; navigation uses one-based pages. For a client without a GUI loop:
 from concurrent.futures import CancelledError
 from copy import deepcopy
 from dataclasses import dataclass
+from io import BytesIO
 from math import prod
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
 from types import MappingProxyType
-from typing import Mapping, NamedTuple
+from typing import Mapping, NamedTuple, Optional
 
 from .image_encoding import CACHE_POLICY_FIELDS, PNG_LEVELS, cache_policy
 
@@ -52,13 +54,51 @@ class ViewerParameters:
                    tuple(Colour(*colour) for colour in colours), tuple(fonts), bool(magnifier))
 
 
+class PageEncoding:
+    """Share one immutable encoding between the cache writer and HTTP readers.
+
+    A request can hold the object beyond a window change. No session or
+    filesystem lock is held while encoding, and a failed attempt is retryable.
+    """
+
+    def __init__(self, pixels, extension, jpeg_quality, png_level):
+        self.pixels = pixels
+        self.extension = extension
+        self._jpeg_quality = jpeg_quality
+        self._png_level = png_level
+        self._lock = Lock()
+        self._data = None
+
+    def get_bytes(self):
+        from .cache_layout import save_cache_image
+
+        with self._lock:
+            if self._data is None:
+                with BytesIO() as output:
+                    save_cache_image(self.pixels, output, self.extension,
+                                     jpeg_quality=self._jpeg_quality, png_level=self._png_level)
+                    self._data = output.getvalue()
+            return self._data
+
+
 @dataclass(frozen=True)
 class PublishedPage:
-    """Path and render metadata published together for a zero-based page."""
+    """One zero-based page. Only a committed file may have a path."""
     batch: int
     token: object
-    path: str
+    path: Optional[str]
     state: dict
+    pixels: Optional[object] = None
+    encoding: Optional[PageEncoding] = None
+
+
+class UnsupportedVideoFile(ValueError):
+    """Keep the rejected path available when the status bar changes language."""
+    template = 'Not a supported video file: {path}. Turn off Video mode to open image directories'
+
+    def __init__(self, path, translate):
+        self.path = str(path)
+        super().__init__(translate(self.template).format(path=self.path))
 
 
 class ViewerBackend:
@@ -173,11 +213,9 @@ class ViewerBackend:
             cfg.image_cache_img = []
             cfg.image_cache_paths = []
 
-    def prepare_video_sources(self, pipeline, paths):
+    def prepare_video_sources(self, pipeline, paths, *, translate=str):
         """Probe on an unpublished pipeline without clearing active frame directories."""
-        error = pipeline._validate_video_inputs(paths)
-        if error:
-            raise ValueError(error)
+        pipeline._validate_video_inputs(paths, translate=translate)
         from .video_source import resolve_video_tools
         pipeline._video_tools, pipeline._video_tools_env = resolve_video_tools()
         cfg = self.config
@@ -230,14 +268,13 @@ class ViewerBackend:
             if group is not None:
                 with group.lock:
                     admitted, decode = group.total_budget, group.active[0]
-        period = ready_fps = None
+        ready_fps = None
         if playing:
             pacer = video._playback_pacer if cfg.video_mode and video else images.supply_pacer
-            period = pacer.supply_period()
             ready_fps = pacer.observed_fps(perf_counter())
         manual = cfg.manual_interval if cfg.video_mode and cfg.manual_interval else cfg.interval
         return power_tooltip(translate, cfg.thread, admitted, getattr(cfg, 'memory_budget', None),
-                             decode, stages, save, usage, playing, period, max(.001, manual), ready_fps)
+                             decode, stages, save, usage, playing, max(.001, manual), ready_fps)
 
     @staticmethod
     def prepare_page(stack, processing, manager, paths, batch, owner, epoch,

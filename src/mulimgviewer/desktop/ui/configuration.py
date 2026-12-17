@@ -166,11 +166,14 @@ class ConfigurationMixin:
 
     def _update_shortcut_help(self):
         hints = shortcut_help(self.hotkeys, localization.tr)
+        self._shortcut_help = hints
         for identifier, control in (
             ('previous', self.left_arrow_button), ('next', self.right_arrow_button),
             ('apply', self.refresh_button), ('play', self.play),
+            ('auto_save_all', self.auto_save_all),
         ):
             control.SetToolTip(hints[identifier])
+        self._update_save_tooltip(self.session.export_state()['resumable'])
         self.settings_apply_hint.SetLabel(hints['settingsApplyHint'])
 
     def _editor_keeps_shortcut(self, binding):
@@ -455,6 +458,5 @@ class ConfigurationMixin:
     def _capture_configuration_defaults(self):
         # Capture pristine GUI values before loading the saved session.
         self._gui_section_defaults = self._capture_settings_sections()
-        self._config_controls = settings_controls(self)
         self._gui_config_defaults = {name: control_value(name, control)
                                      for name, control in self._config_controls.items()}

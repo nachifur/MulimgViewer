@@ -84,8 +84,8 @@ msgstr "Öffnen → Sequenz / Parallel Auto"
 msgid "**Ctrl+E** 打开单个来源；**Ctrl+A** 打开并自动发现并行来源。"
 msgstr "**Ctrl+E** eine Quelle öffnet; **Ctrl+A** öffnet einen Ordner und entdeckt parallele Quellen."
 
-msgid "Open → Parallel manual / Image File List"
-msgstr "Öffnen → Parallelhandbuch / Bilddatei-Liste"
+msgid "Open → Parallel manual / Image/Video File List"
+msgstr "Öffnen → Manuell parallel / Bild-/Videodateiliste"
 
 msgid "**Ctrl+M** 手动选择来源；**Ctrl+F** 打开图像或视频文件清单。"
 msgstr "**Ctrl+M** die Quellen manuell auswählt; **Ctrl+F** öffnet eine Liste von Bild- oder Videodateien."
@@ -150,8 +150,23 @@ msgstr "Das sind die Standard-Funktionen. Wenn Sie eine benutzerdefinierte Abkü
 msgid "右键菜单与底部反馈"
 msgstr "Kontextmenü und Status-Feedback"
 
-msgid "鼠标在图像区时，滚轮可上下移动画布，Shift 加滚轮可横向移动。开启工具栏放大镜后，Ctrl 加滚轮会改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
-msgstr "Mit dem Zeiger über dem Bildbereich kann man das Rad vertikal und das Rad horizontal verlegen. Wenn der Vergrößerer der Werkzeugleiste aktiviert ist, ändert sich Ctrl mit dem Rad **Ausstellungsgrad** und erfrischt die Seite. Für Pflanzen mit nativer Auflösung setzen Sie die Anzeige- und Zoomskalien wie in [Praktische Tipps](large-images.md)."
+msgid "**拖放输入。** 桌面端可直接拖入文件或文件夹。网页端可向图像区拖入本机绝对路径或本地文件 URI，每行一个。浏览器未提供路径时，请用 **Open** 选择。"
+msgstr "**Ziehen und Ablegen.** In der Desktop-App können Sie Dateien oder Ordner direkt ablegen. Ziehen Sie im Browser absolute lokale Pfade oder lokale Datei-URIs in den Bildbereich, je einen pro Zeile. Wenn der Browser die Pfade verbirgt, wählen Sie **Open**."
+
+msgid "勾选 **Video mode** 后拖入一个或多个文件夹，程序会切换到 **Parallel auto**，按拖入顺序递归扫描各目录。每个目录内按路径排序，重复路径只保留第一次。若任一目录没有支持的视频，原画面会保留。按 **Ctrl+R** 可重新扫描。用 **Parallel manual** 手动输入时，每行填一个视频文件路径。"
+msgstr "Wenn **Video mode** aktiv ist und Sie einen oder mehrere Ordner ablegen, wechselt die App zu **Parallel auto**. Sie durchsucht die Ordner in der abgelegten Reihenfolge einschließlich aller Unterordner und sortiert die Dateien innerhalb jedes Ordners nach Pfad. Jeder Pfad zählt nur beim ersten Auftreten. Enthält ein Ordner keine unterstützten Videos, bleibt die aktuelle Ansicht erhalten. **Ctrl+R** startet die Suche erneut. Geben Sie bei **Parallel manual** pro Zeile einen Videodateipfad ein."
+
+msgid "Full screen"
+msgstr "Vollbild"
+
+msgid "**F11** 切换全屏。默认按 **Esc** 时，优先取消正在拖画的框，其次暂停播放和批量保存。两者都无需处理时退出全屏。"
+msgstr "**F11** schaltet den Vollbildmodus um. Standardmäßig bricht **Esc** zuerst das Zeichnen eines Rahmens ab. Andernfalls pausiert die Taste Wiedergabe und Stapelspeicherung. Ist beides nicht nötig, beendet sie den Vollbildmodus."
+
+msgid "如果浏览器拦截快捷键，请改用相应的菜单项或工具栏按钮。"
+msgstr "Wenn der Browser ein Tastenkürzel abfängt, verwenden Sie den entsprechenden Menüeintrag oder die Schaltfläche in der Symbolleiste."
+
+msgid "鼠标在图像区时，纵向滚轮可上下平移画布，选框模式下则移动选中的框。横向滚轮或 **Shift+滚轮** 可左右平移画布。开启工具栏放大镜后，**Ctrl+滚轮** 可改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
+msgstr "Im Bildbereich verschiebt das vertikale Mausrad die Ansicht nach oben oder unten, im Auswahlmodus den ausgewählten Rahmen. Das horizontale Mausrad oder **Umschalt+Mausrad** verschiebt die Ansicht seitlich. Bei aktivierter Lupe in der Symbolleiste ändert **Strg+Mausrad** den Wert von **Display scale** und aktualisiert die Seite. Die Maßstäbe für eine 1:1-Ansicht finden Sie unter [Praxistipps](large-images.md)."
 
 msgid "右键目标图可直接刷新、翻页、保存，或用 **Select image** 按点击位置挑图。放大镜开启后可追加同尺寸框；已有框时可清空，选中单框后可移动或删除该框。填写 **Rename** 旁的文字后，右键菜单还会出现 **Inject title**，仅作用于点中的图。挑图范围和输出示例见{ref}`挑图和导出 <select-export>`。"
 msgstr "Richter Klicken Sie auf ein Ziel, um das Ziel zu aktualisieren, Seiten zu drehen, zu speichern oder zu verwenden **Bild auswählen** Sie können nach Position auswählen. Mit dem Vergrößerer aktiviert, können Sie eine Übereinstimmungsbox hinzufügen. Bestehende Felder können gelöscht werden und eine ausgewählte Fläche kann verlegt oder gelöscht werden. Eingabe Text neben **Umbenennen** zu machen **Injektionsbezeichnung** für das geklickte Bild verfügbar. Sieh mal . {ref}`Auswahl und Ausfuhr <select-export>` für Auswahlbereich und Ausgabebeispiele."

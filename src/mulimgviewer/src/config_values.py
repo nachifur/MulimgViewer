@@ -158,16 +158,31 @@ def shortcut_editor_scope(modifiers, key):
     return None
 
 
-def normalize_hotkeys(hotkeys, defaults):
+INVALID_SHORTCUT = 'Invalid shortcut. Use a valid, unique shortcut that is not reserved.'
+
+
+def normalize_hotkeys(hotkeys, defaults, *, strict=False):
+    """Recover old configuration files, but never silently repair a submitted edit."""
     candidate = dict(defaults)
     reserved = {hotkey_parts(key) for key in STATIC_MENU_HOTKEYS.values()}
+    if strict and (not isinstance(hotkeys, dict) or hotkeys.keys() - defaults.keys()):
+        raise ValueError(INVALID_SHORTCUT)
     if isinstance(hotkeys, dict):
         for action in defaults:
-            value = hotkeys.get(action)
-            if isinstance(value, str) and value.strip() and hotkey_parts(value) not in reserved:
-                candidate[action] = value.strip().upper()
+            if action not in hotkeys:
+                continue
+            value = hotkeys[action]
+            if not isinstance(value, str) or not value.strip() or hotkey_parts(value) in reserved:
+                if strict:
+                    raise ValueError(INVALID_SHORTCUT)
+                continue
+            if strict and not all(token.strip() for token in value.split('+')):
+                raise ValueError(INVALID_SHORTCUT)
+            candidate[action] = value.strip().upper()
     bindings = [hotkey_parts(name) for name in candidate.values()]
     if None in bindings or len(set(bindings)) != len(bindings):
+        if strict:
+            raise ValueError(INVALID_SHORTCUT)
         return dict(defaults)
     return candidate
 
@@ -200,8 +215,18 @@ def shortcut_help(hotkeys, translate):
         'settingsApplyHint': ('refresh', 'Refresh to apply settings ({shortcut})'),
         'play': ('pause_tasks', 'Play / pause. {shortcut} pauses playback.'),
     }
-    return {identifier: translate(label).format(shortcut=format_hotkey_for_menu(hotkeys[action]))
-            for identifier, (action, label) in hints.items()}
+    result = {identifier: translate(label).format(shortcut=format_hotkey_for_menu(hotkeys[action]))
+              for identifier, (action, label) in hints.items()}
+    save = format_hotkey_for_menu(hotkeys['save_img'])
+    pause = format_hotkey_for_menu(hotkeys['pause_tasks'])
+    result['save'] = translate(
+        'Save using Save Settings ({save}). {pause} pauses bulk saving; click Save to continue.'
+    ).format(save=save, pause=pause)
+    result['auto_save_all'] = translate(
+        'Save every page in the background. {pause} pauses; click Save to continue. Changed parameters start a new export.'
+    ).format(pause=pause)
+    result['resumeSave'] = translate('Continue saving ({save}).').format(save=save)
+    return result
 
 
 ALIASES = {'keep_magnifer_size': 'zoom_match_aspect', 'show_unit': 'show_original_panel', 'm_checkBox33': 'video_mode', 'row_col12': 'cache_frames',

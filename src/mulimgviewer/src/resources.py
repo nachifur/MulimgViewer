@@ -173,7 +173,7 @@ def run_video_process(command, **kwargs):
     return result
 
 
-def power_tooltip(tr, workers, admitted, memory_budget, decode, stages, save, stats, playing, period,
+def power_tooltip(tr, workers, admitted, memory_budget, decode, stages, save, stats, playing,
                   requested_interval, ready_fps):
     text=tr("Budget: {n} CPU slots").format(n=workers)
     if admitted!=workers:text+=tr(" (limit: {n})").format(n=admitted)
@@ -192,10 +192,10 @@ def power_tooltip(tr, workers, admitted, memory_budget, decode, stages, save, st
     text += (('\n'+tr('Playback: paused')) if not playing else
              '\n'+tr('Playback: {fps:.1f} FPS').format(fps=fps) if fps is not None else ('\n'+tr('Playback: sampling...')))
     if playing:
-        text+=(" | "+tr("Supply: {fps:.2f} FPS").format(fps=1/period) if period is not None and period>0
-               else " | "+tr("Supply: sampling..."))
-        if ready_fps is not None:
-            text += " | " + tr("Ready (10s): {fps:.1f} FPS").format(fps=ready_fps)
+        # The scheduler's active production period excludes idle time. Users
+        # need completed pages per elapsed second, including stalls and idle.
+        text += " | " + (tr("Supply: {fps:.2f} FPS").format(fps=ready_fps)
+                         if ready_fps is not None else tr("Supply: sampling..."))
         text += " | " + tr("Requested: {fps:.1f} FPS").format(fps=1/requested_interval)
         if stats.get('frame_gap_p95') is not None:
             text += " | " + tr("Page gap p95: {ms:.0f} ms").format(ms=1000*stats['frame_gap_p95'])

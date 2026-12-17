@@ -11,6 +11,7 @@ dependencies:
   - numpy
   - libblas=*=*openblas
   - pillow
+  - python-isal>=1.6
   - av>=12
   - psutil>=5.9
   - reportlab

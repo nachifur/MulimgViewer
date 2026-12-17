@@ -44,7 +44,7 @@ class IndexTable(IndexTableGui):
         self._cache_states = {}
         self._probe_future = None
         self._selected_entry = None
-        self.m_search_txt.SetDescriptiveText('Name, path, page:12 or id:25')
+        self._search_min_width = self.m_search_txt.GetMinSize().width
         self._stop = threading.Event()
         self._search_cancel = threading.Event()
         self._workers = ThreadPoolExecutor(2, thread_name_prefix='index-table')
@@ -53,6 +53,8 @@ class IndexTable(IndexTableGui):
         self.m_search_txt.Bind(wx.EVT_TEXT, self._search_text_changed)
         self.path_details.Bind(wx.EVT_KILL_FOCUS, self._on_details_blur)
         self.index_table.Bind(wx.EVT_LIST_COL_CLICK, self._pick_resize_column)
+        if hasattr(wx, 'EVT_DPI_CHANGED'):
+            self.Bind(wx.EVT_DPI_CHANGED, self._index_dpi_changed)
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
         path_actions = self.copy_frame_button.GetContainingSizer()
         self.row_id_label = wx.StaticText(self.m_panel1, label='Go to ID')
@@ -101,8 +103,10 @@ class IndexTable(IndexTableGui):
                           if caption in (name, tr(name))), 0)
         self.index_table.SetItemCount(0)
         self.index_table.DeleteAllColumns()
+        self._column_defaults = []
         for number,column in enumerate(view_columns(self.view,self.catalog.video)):
-            self.index_table.InsertColumn(number,tr(column.label),width=column.width)
+            self.index_table.InsertColumn(number, tr(column.label), width=self.FromDIP(column.width))
+            self._column_defaults.append(self.index_table.GetColumnWidth(number))
         self.index_table.get_row = self._display_row
         self.index_table.SetItemCount(self.catalog.rows(self.view))
         self.index_table.Refresh()
@@ -115,8 +119,34 @@ class IndexTable(IndexTableGui):
         self.copy_frame_button.Disable(); self.copy_source_button.Disable(); self.jump_button.Disable()
         self._update_buttons()
 
+    def _index_dpi_changed(self, event):
+        event.Skip()
+        wx.CallAfter(self._fit_index_controls)
+
+    def _fit_index_controls(self):
+        if not self or self._closed:
+            return
+        search = self.m_search_txt
+        hint = tr('Name, path, page:12 or id:25')
+        # Reserve space for the native search and cancel buttons.
+        width = max(self._search_min_width, search.GetTextExtent(hint).width + self.FromDIP(56))
+        search.SetMinSize((width, search.GetMinSize().height))
+        table = self.index_table
+        for n, column in enumerate(view_columns(self.view, self.catalog.video)):
+            # A drag or keyboard resize takes precedence over subsequent translations.
+            if table.GetColumnWidth(n) != self._column_defaults[n]:
+                self._column_defaults[n] = None
+                continue
+            label = table.GetColumn(n).GetText()
+            width = max(self.FromDIP(column.width), table.GetTextExtent(label).width + self.FromDIP(24))
+            table.SetColumnWidth(n, width)
+            self._column_defaults[n] = table.GetColumnWidth(n)
+        self.Layout()
+
     def _refresh_language(self):
-        self.m_search_txt.SetDescriptiveText(tr('Name, path, page:12 or id:25'))
+        hint = tr('Name, path, page:12 or id:25')
+        self.m_search_txt.SetDescriptiveText(hint)
+        self.m_search_txt.SetToolTip(hint)
         caption = tr('Go to ID')
         self.row_id_label.SetLabel(caption)
         self.row_id.SetName(caption)
@@ -130,6 +160,7 @@ class IndexTable(IndexTableGui):
             item = self.index_table.GetColumn(n)
             item.SetText(tr(column.label))
             self.index_table.SetColumn(n, item)
+        self._fit_index_controls()
         summary = self.catalog.summary_fields()
         summary.update(mode=tr(summary['mode']), input=tr(summary['input']))
         self.summary.SetLabel(tr('{mode} | {input} | {pages} pages | {sources} source entries | {items} visual items').format(**summary))

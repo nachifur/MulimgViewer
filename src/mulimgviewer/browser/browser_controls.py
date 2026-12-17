@@ -3,6 +3,7 @@ from ..src.viewer_session import ViewerSession
 import json
 from functools import lru_cache
 from pathlib import Path
+from time import perf_counter
 from ..src.status_bar import STATUS_WIDTH_POLICY
 from ..src.config_values import (COMMAND_ERROR_DURATION_MS, CONFIGURATION_DRAFT_DELAY_MS, EDIT_MENU_ACTIONS, FIT_WINDOW_MINIMUM, configuration_export_path, format_hotkey_for_menu,
                                  SIDEBAR_AUTO_WIDTH, SIDEBAR_KEYBOARD_STEP_DIP, SIDEBAR_RESIZE_KEYS, SIDEBAR_RESIZE_MODIFIERS,
@@ -43,6 +44,8 @@ class BrowserSession(ViewerSession):
         self._configuration_restores = {}
         self.command_receipts = CommandReceipts()
         self._window_geometry_revision = 0
+        self._automatic_page = None
+        self._paint_report = self._pending_paint = None
         if config_path:
             try:
                 self._restore_configuration('session')
@@ -231,7 +234,7 @@ class BrowserSession(ViewerSession):
 
     def translations(self,code=None):
         from ..src.languages import LANGUAGE_INFO
-        from ..src.localization import CANVAS_MENU_LABELS, catalog
+        from ..src.localization import CANVAS_MENU_LABELS, catalog, unlabelled_control_names
         if code is not None:
             if code not in LANGUAGE_INFO:
                 raise ValueError('Unknown language')
@@ -248,6 +251,7 @@ class BrowserSession(ViewerSession):
         canvas_menu = {action: messages.get(label, label) for action, label in CANVAS_MENU_LABELS.items()}
         return dict(code=code,languages={k:v[0] for k,v in LANGUAGE_INFO.items()},
                     messages=messages,canvas_menu=canvas_menu,manual=LANGUAGE_INFO[code][1],
+                    control_names=unlabelled_control_names(self._translate()),
                     shortcut_help=shortcut_help(self.hotkeys, self._translate()),
                     cache_error_templates={
                         key: self.cache_validation_message(key, '{effective}', self._translate())
@@ -340,6 +344,66 @@ class BrowserSession(ViewerSession):
 
     def presented_state(self, revision, *, display_seconds=None):
         return self.poll_presentation(revision, self._translate(), display_seconds=display_seconds)
+
+    def current_presentation(self, revision):
+        return self.read_presentation(revision, self._translate())
+
+    def report_browser_paint(self, header):
+        """Match a rendering opportunity to its original page, never the next one."""
+        if header is None:
+            # Older clients acknowledge the completed DOM replacement.
+            self._paint_report = self._pending_paint = None
+            return
+        try:
+            revision, age = header.split(',', 1)
+            age = float(age)
+            if not 0 <= age <= 60:
+                raise ValueError
+        except ValueError:
+            revision, age = '', 0.
+        self._paint_report = revision, perf_counter() - age
+        self._consume_paint()
+
+    def _record_presented_frame(self):
+        if self._paint_report is None or not self.video_mode:
+            return super()._record_presented_frame()
+        # Only one image can be decoding while its predecessor is visible.
+        # A superseded page without a paint confirmation contributes no FPS.
+        self._pending_paint = (str(self.revision), self.presented_batch, self.direction,
+                               self.input_revision, self._navigation_revision)
+        self._consume_paint()
+
+    def _consume_paint(self):
+        if self._pending_paint is None or self._pending_paint[0] != self._paint_report[0]:
+            return
+        _, batch, direction, source, navigation = self._pending_paint
+        self._pending_paint = None
+        if (source, navigation) == (self.input_revision, self._navigation_revision):
+            self.resource_monitor.frame_presented(batch, direction, now=self._paint_report[1])
+
+    def toggle_playback(self):
+        self._pending_paint = None
+        return super().toggle_playback()
+
+    def advance(self, direction, *, timer=False):
+        advanced = super().advance(direction, timer=timer)
+        if advanced and timer:
+            self._automatic_page = self.input_revision, self._navigation_revision, self.requested_page() + 1
+        return advanced
+
+    def presentation_snapshot(self, translate):
+        state = super().presentation_snapshot(translate)
+        state['automatic_page'] = self._automatic_page == (
+            self.input_revision, self._navigation_revision, state['page'])
+        state['presented_page'] = None if self.presented_batch is None else self.presented_batch + 1
+        return state
+
+    def submit_refresh_command(self, data, *, check_sources=True):
+        with self.lock:
+            if (data['action'] == 'zoom-display' and 'input_revision' in data
+                    and data['input_revision'] != self.input_revision):
+                return None
+            return super().submit_refresh_command(data, check_sources=check_sources)
 
     def settings_changed(self, *fields):
         super().settings_changed(*fields)

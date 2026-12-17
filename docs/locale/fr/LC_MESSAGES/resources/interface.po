@@ -84,8 +84,8 @@ msgstr "Ouverture → Auto séquentielle / parallèle"
 msgid "**Ctrl+E** 打开单个来源；**Ctrl+A** 打开并自动发现并行来源。"
 msgstr "**Ctrl+E** ouvre une source; **Ctrl+A** ouvre un dossier et découvre des sources parallèles."
 
-msgid "Open → Parallel manual / Image File List"
-msgstr "Ouvrir → manuel parallèle / Liste de fichiers d'image"
+msgid "Open → Parallel manual / Image/Video File List"
+msgstr "Ouvrir → Parallèle manuel / Liste de fichiers image/vidéo"
 
 msgid "**Ctrl+M** 手动选择来源；**Ctrl+F** 打开图像或视频文件清单。"
 msgstr "**Ctrl+M** sélectionne manuellement les sources; **Ctrl+F** ouvre une liste de fichiers d'image ou vidéo."
@@ -150,8 +150,23 @@ msgstr "Ce sont les défauts. Si vous chargez une configuration de raccourci per
 msgid "右键菜单与底部反馈"
 msgstr "Réponse au menu de contexte et à l'état"
 
-msgid "鼠标在图像区时，滚轮可上下移动画布，Shift 加滚轮可横向移动。开启工具栏放大镜后，Ctrl 加滚轮会改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
-msgstr "Avec le pointeur sur la zone d'image, utilisez la roue pour faire du pan verticalement et Shift avec la roue pour faire du pan horizontalement. Avec l'amplificateur de la barre d'outils activé, Ctrl avec la roue change **Équelle d'affichage** et renouvelle la page. Pour les cultures à résolution native, définissez l'affichage et la taille des échelles comme indiqué dans [Conseils pratiques](large-images.md)."
+msgid "**拖放输入。** 桌面端可直接拖入文件或文件夹。网页端可向图像区拖入本机绝对路径或本地文件 URI，每行一个。浏览器未提供路径时，请用 **Open** 选择。"
+msgstr "**Glisser-déposer.** Dans l’application de bureau, déposez directement des fichiers ou des dossiers. Dans le navigateur, faites glisser des chemins locaux absolus ou des URI de fichiers locaux dans la zone d’image, à raison d’un par ligne. Si le navigateur masque les chemins, utilisez **Open**."
+
+msgid "勾选 **Video mode** 后拖入一个或多个文件夹，程序会切换到 **Parallel auto**，按拖入顺序递归扫描各目录。每个目录内按路径排序，重复路径只保留第一次。若任一目录没有支持的视频，原画面会保留。按 **Ctrl+R** 可重新扫描。用 **Parallel manual** 手动输入时，每行填一个视频文件路径。"
+msgstr "En **Video mode**, déposer un ou plusieurs dossiers active **Parallel auto**. L’application parcourt les dossiers et leurs sous-dossiers dans l’ordre du dépôt. Elle trie les fichiers par chemin dans chaque dossier et conserve la première occurrence de chaque chemin. Si un dossier ne contient aucune vidéo prise en charge, l’affichage actuel reste en place. Relancez la recherche avec **Ctrl+R**. En **Parallel manual**, saisissez un chemin de fichier vidéo par ligne."
+
+msgid "Full screen"
+msgstr "Plein écran"
+
+msgid "**F11** 切换全屏。默认按 **Esc** 时，优先取消正在拖画的框，其次暂停播放和批量保存。两者都无需处理时退出全屏。"
+msgstr "**F11** active ou désactive le plein écran. Par défaut, **Esc** annule en priorité le tracé d’un cadre, puis met en pause la lecture et l’enregistrement par lot. Si aucune de ces actions ne s’applique, la touche quitte le plein écran."
+
+msgid "如果浏览器拦截快捷键，请改用相应的菜单项或工具栏按钮。"
+msgstr "Si le navigateur intercepte un raccourci, utilisez la commande du menu ou le bouton correspondant de la barre d’outils."
+
+msgid "鼠标在图像区时，纵向滚轮可上下平移画布，选框模式下则移动选中的框。横向滚轮或 **Shift+滚轮** 可左右平移画布。开启工具栏放大镜后，**Ctrl+滚轮** 可改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
+msgstr "Dans la zone d’image, la molette verticale déplace la vue de haut en bas ou déplace le cadre sélectionné en mode de sélection individuelle. La molette horizontale ou **Maj+molette** déplace la vue latéralement. Si la loupe de la barre d’outils est activée, **Ctrl+molette** modifie **Display scale** et actualise la page. Pour examiner un détail à 1:1, réglez les échelles d’affichage et de zoom selon les [conseils pratiques](large-images.md)."
 
 msgid "右键目标图可直接刷新、翻页、保存，或用 **Select image** 按点击位置挑图。放大镜开启后可追加同尺寸框；已有框时可清空，选中单框后可移动或删除该框。填写 **Rename** 旁的文字后，右键菜单还会出现 **Inject title**，仅作用于点中的图。挑图范围和输出示例见{ref}`挑图和导出 <select-export>`。"
 msgstr "Cliquez à droite sur une cible pour mettre à jour, faire tourner les pages, enregistrer ou utiliser **Sélectionnez l'image** pour choisir par position. Avec l'amplificateur actif, vous pouvez ajouter une boîte correspondante. Les cases existantes peuvent être effacées et une case sélectionnée peut être déplacée ou supprimée. Entrez du texte à côté **Rénommé** à faire **Titre d'injection** disponible pour l'image cliquée. Vous voyez ? {ref}`Sélection et exportation <select-export>` pour les exemples de champs de sélection et d'exemples de sortie."

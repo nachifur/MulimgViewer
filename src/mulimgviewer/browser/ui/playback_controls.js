@@ -155,6 +155,11 @@ window.addEventListener('blur',()=>{
  pageSliderPointer=null;
  wakePlaybackStatus();
 });
+function presentRequestedPage(page,pageVersion){
+ if(pageEditVersion!==pageVersion)return;
+ el('page').value=String(page);
+ if(pageSliderPointer===null)pageSlider.value=String(page);
+}
 pageSlider.oninput=()=>{
  const page=Number(pageSlider.value),pageVersion=++pageEditVersion;
  if(queuedSliderSeek){
@@ -165,7 +170,7 @@ pageSlider.oninput=()=>{
  run(()=>queuePageCommand(async()=>{
   if(queuedSliderSeek===seek)queuedSliderSeek=null;
   const result=await sendCommand('seek',{page:seek.page},seek.pageVersion);
-  if(pageEditVersion===seek.pageVersion)el('page').value=String(result.page);
+  presentRequestedPage(result.page,seek.pageVersion);
  }));
 };
 
@@ -179,7 +184,7 @@ el('page').onkeydown=e=>{
   const submitted=el('page').value;
   const pending=command('seek',{page:submitted}),pageVersion=pageEditVersion;
   const {page}=await pending;
-  if(pageEditVersion===pageVersion)el('page').value=page;
+  presentRequestedPage(page,pageVersion);
  });
 };
 el('apply').onclick=()=>run(()=>refreshCanvas('refresh'));
@@ -190,6 +195,7 @@ async function refreshCanvas(action, extra={}){
  const focus=document.activeElement,cacheVersions={...cacheEditVersions};
  const result=await command(action,{settings,page,interval_edited:edited,
   magnifier:el('zoomTool').getAttribute('aria-pressed')==='true',...extra});
+ if(!result)return;
  if(pageEditVersion===pageVersion && result.page!==null){
   pageEdited=false;
   el('page').value=String(result.page);

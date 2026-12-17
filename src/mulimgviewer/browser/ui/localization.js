@@ -7,11 +7,13 @@ function formatMessage(key,values){
 }
 
 const originals=new WeakMap();
-const localizedAttributes=Array.from(document.querySelectorAll('nav [aria-label],nav [title],aside [title],#catalog [aria-label],#catalog [title],#sources [title],#picker [aria-label],#picker [title],#aboutInfo,#stage,#canvas,#tileLayer')).flatMap(node=>
+const localizedAttributes=Array.from(document.querySelectorAll('nav [aria-label],nav [title],aside [title],#catalog [aria-label],#catalog [title],#sources [title],#picker [aria-label],#picker [title],#about [title],#aboutInfo,#stage,#canvas,#tileLayer')).flatMap(node=>
  ['aria-label','title','alt'].filter(name=>node.hasAttribute(name)&&!(node.id==='save'&&name==='title')
   &&!(node.id==='play'&&name==='aria-label')).map(name=>[node,name,node.getAttribute(name)]));
 function presentShortcutHelp(hints){
- for(const id of ['previous','next','apply','play'])el(id).title=hints[id];
+ for(const id of ['previous','next','apply','play','auto_save_all'])el(id).title=hints[id];
+ saveShortcutHelp=hints;
+ updateSaveTooltip();
  el('settingsApplyHint').textContent=hints.settingsApplyHint;
 }
 async function applyPreferences(data,options){
@@ -75,10 +77,17 @@ async function presentLanguage(info){
  for(const button of imageMenu.querySelectorAll('[data-canvas-menu]')){
   button.textContent=canvasMenuLabels[button.dataset.canvasMenu];
  }
- for(const [node,name,key] of localizedAttributes)node.setAttribute(name,uiText(key));
+ for(const [node,name,key] of localizedAttributes){
+  // The canvas swaps its decoded image into the document on publication.
+  const target=node.id==='canvas'?el('canvas'):node;
+  target.setAttribute(name,uiText(key));
+ }
  for(const [node,hint,label] of formText){
   if(hint&&node.id!=='power_mode')node.title=uiText(hint);
   if(label)node.setAttribute('aria-label',uiText(label));
+ }
+ for(const [name,label] of Object.entries(info.control_names)){
+  inputs.get(name).input.setAttribute('aria-label',label);
  }
  el('play').setAttribute('aria-label',uiText(playing?'Playing':'Paused'));
  el('empty').textContent=uiText('Image show area');

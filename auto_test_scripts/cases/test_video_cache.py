@@ -39,6 +39,9 @@ source = Path(__file__).resolve().parents[2] / 'src/mulimgviewer/src/video_manag
 sys.path.insert(0, str(source.parent))
 from pipeline_executor import prepared, gather, run_inline
 from mulimgviewer.src.data import SharedConfig
+from mulimgviewer.src.viewer_backend import PageEncoding, PublishedPage
+from mulimgviewer.src.cache_layout import CachedCanvas
+from mulimgviewer.src.video_writer import CacheWriter, FileLocks
 from video_source import VIDEO_EXTENSIONS, folder_videos, page_count, page_segments, raw_dependencies, stream_metadata
 from image_encoding import jpeg_quality, ffmpeg_jpeg_args, ffmpeg_jpeg_options
 from video_source import frame_filename, video_source_names
@@ -47,16 +50,41 @@ from mulimgviewer.src.cache_layout import open_rendered_canvas, page_name, save_
 from playback_policy import (AdaptiveThreadAllocator, optimize_thread_allocation,
                               available_memory_bytes, stitch_memory_limit, buffer_levels, buffer_priority, ThreadAllocation)
 from resources import run_video_process
-from playback_policy import allocate_stages
+from playback_policy import allocate_stages, decode_allocation, prefetch_groups
 from pipeline_executor import PipelineWorkers
 from playback_policy import AdaptiveAdmissionBudget
-from video_decoder import DecoderBank
-from canvas import PixelCache, source_resolution, rgba_display
+from video_decoder import DecoderBank, DecoderSession, NativePreview, NativePngEncoder
+from canvas import DiskCanvas, PixelCache, source_resolution, rgba_display, video_preview_gap
 from playback_policy import PlaybackPacer, ProductionJob, completion_estimates, refill_guard
 tree = ast.parse(source.read_text(encoding='utf-8'))
 classes = [node for node in tree.body if isinstance(node, ast.ClassDef)
-           and node.name in ('PerformanceMonitor', 'VideoManager')]
+           and node.name in ('PerformanceMonitor', 'VideoManager', 'VideoPageCache')]
 exec(compile(ast.Module(body=classes, type_ignores=[]), str(source), 'exec'), globals())
+
+
+class VideoMetadataTests(unittest.TestCase):
+    def test_unavailable_average_rate_does_not_collapse_a_long_video_to_one_frame(self):
+        for invalid, duration in (('0/0', '1001'), ('0/1', '0'), ('N/A', None), ('-1/1', '1001'), (None, 'N/A')):
+            with self.subTest(rate=invalid, duration=duration):
+                stream = dict(codec_type='video', avg_frame_rate=invalid, r_frame_rate='30000/1001',
+                              duration=duration)
+                _, fps, count = stream_metadata({'streams': [stream], 'format': {'duration': '1001'}})
+                self.assertAlmostEqual(fps, 30000 / 1001)
+                self.assertEqual(count, 30000)
+
+    def test_longer_audio_track_does_not_slow_the_video_clock(self):
+        stream = dict(codec_type='video', nb_frames='240', r_frame_rate='24/1')
+        info = {'streams': [stream], 'format': {'duration': '20'}}
+        self.assertEqual(stream_metadata(info)[1:], (24., 240))
+        del stream['r_frame_rate']
+        self.assertEqual(stream_metadata(info)[1:], (12., 240))
+
+    def test_frame_count_and_duration_take_precedence_over_nominal_rate(self):
+        stream = dict(codec_type='video', avg_frame_rate='0/0', r_frame_rate='50/1',
+                      nb_frames='240', duration='10')
+        self.assertEqual(stream_metadata({'streams': [stream]})[1:], (24., 240))
+        stream.update(avg_frame_rate='25/1', duration='0')
+        self.assertEqual(stream_metadata({'streams': [stream]})[1:], (25., 240))
 
 
 @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg executable required')
@@ -291,12 +319,15 @@ class VideoCacheTests(unittest.TestCase):
 
     def test_quality_change_invalidates_raw_files_and_rejects_old_producers(self):
         path=Path(self.cfg.video_path[0])/'cached.jpeg';path.write_bytes(b'old')
+        temporary = path.with_name('__tmp_native_active.jpeg')
+        temporary.write_bytes(b'pending')
         old=copy.copy(self.cfg)
         self.cfg.save_quality=70
         self.assertNotEqual(self.vm._cache_context_token(old),self.vm._cache_context_token())
         self.assertFalse(self.vm._raw_format_current(old))
         self.assertTrue(self.vm._prepare_raw_quality(self.cfg))
         self.assertFalse(path.exists())
+        self.assertTrue(temporary.exists(), 'Only the active producer may retire its temporary file')
         path.write_bytes(b'new')
         self.assertTrue(self.vm._prepare_raw_quality(self.cfg))
         self.assertEqual(path.read_bytes(),b'new')
@@ -434,12 +465,57 @@ class VideoCacheTests(unittest.TestCase):
         self.assertEqual(a,Path('cache_frames/sources/frames/video/clip'))
         self.assertEqual(b,Path('cache_frames/sources/frames/video/clip_002'))
 
+    def test_reusing_source_folder_retries_locked_frames_and_skips_busy_temporaries(self):
+        self.cfg.real_video_path = ['first/clip.mp4']
+        self.vm.init_video_frame_cache()
+        directory = Path(self.cfg.video_path[0])
+        temporary = directory / '__tmp_old.png'
+        frames = [directory / self.vm._filename_converter(index, 0) for index in range(2)]
+        for path in [temporary, *frames]:
+            path.write_bytes(b'old')
+        self.cfg.real_video_path = ['second/clip.mp4']
+        unlink = Path.unlink
+        attempts = []
+
+        def busy(path, *args, **kwargs):
+            if path == temporary:
+                raise PermissionError('temporary still in use')
+            if path == frames[0]:
+                attempts.append(path)
+                if len(attempts) == 1:
+                    raise PermissionError('recently closed frame')
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, 'unlink', busy):
+            self.vm.init_video_frame_cache()
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(self.vm._list_missing_range(0, 0, 1), [0, 1])
+        self.assertTrue(temporary.exists())
+
+    def test_reusing_source_folder_rejects_a_persistently_locked_frame(self):
+        self.cfg.real_video_path = ['first/clip.mp4']
+        self.vm.init_video_frame_cache()
+        frame = Path(self.cfg.video_path[0]) / self.vm._filename_converter(0, 0)
+        frame.write_bytes(b'old')
+        self.cfg.real_video_path = ['second/clip.mp4']
+        with patch.object(Path, 'unlink', side_effect=PermissionError('frame still in use')):
+            with self.assertRaisesRegex(PermissionError, 'frame still in use'):
+                self.vm.init_video_frame_cache()
+        self.assertIsNone(self.vm._window_token)
+        self.assertEqual(frame.read_bytes(), b'old')
+        self.vm.init_video_frame_cache()
+        self.assertEqual(self.vm._list_missing_range(0, 0, 0), [0])
+
     def test_byte_identical_files_are_independent_playback_sources(self):
         from mulimgviewer.src.video_manager import VideoManager as SessionVideoManager
         from mulimgviewer.src.viewer_session import ViewerSession
 
         original = Path('sample.mp4').resolve()
         replica = Path(shutil.copyfile(original, 'copy.mp4')).resolve()
+        nested = Path('another')
+        nested.mkdir()
+        same_name = Path(shutil.copyfile(original, nested / original.name)).resolve()
+        paths = list(map(str, (original, replica, same_name)))
         original_extract = SessionVideoManager._save_frame
         extracted = set()
         lock = threading.Lock()
@@ -452,12 +528,14 @@ class VideoCacheTests(unittest.TestCase):
             return original_extract(pipeline, path, first, last, video_idx, *args, **kwargs)
 
         with patch.object(SessionVideoManager, '_save_frame', extract), closing(ViewerSession()) as session:
-            session.load([str(original), str(replica)], dict(
-                video_mode=True, choice_input_mode=2, row_col='1,2', power_mode=4))
+            session.load(paths, dict(video_mode=True, choice_input_mode=2, row_col='1,3', power_mode=4))
             session.seek(page)
             session.render(layout_ready=True)
             self.assertEqual(session.presented_batch, page - 1)
-            self.assertEqual(extracted, {(str(original), 0), (str(replica), 1)})
+            self.assertEqual(extracted, {(path, i) for i, path in enumerate(paths)})
+            config = session.video_pipeline.shared_config
+            self.assertEqual(list(map(str, config.real_video_path)), paths)
+            self.assertEqual(len(set(config.video_path)), len(paths))
 
     def test_raw_cleanup_preserves_custom_results_and_inflight_temporaries(self):
         self.vm.update_cache();self.settle()
@@ -512,6 +590,30 @@ class VideoCacheTests(unittest.TestCase):
         self.cfg.cache_multiplier = 1
         self.vm.update_cache()
         self.assert_window(18, 22)
+
+    def test_single_stream_throughput_refills_in_small_waves_without_changing_capacity(self):
+        cfg = self.cfg
+        cfg.video_path, cfg.real_video_path = cfg.video_path[:1], cfg.real_video_path[:1]
+        cfg.video_num_list, cfg.video_fps_list = [80], [10.]
+        cfg.is_playing, cfg.power_mode, cfg.manual_interval = True, 4, .001
+        cfg.cache_num, cfg.cache_multiplier = 10, 2
+        self.owner.memory_frames = True
+        with patch.object(type(self.vm._decoder_bank), 'available', True), \
+                patch.object(self.vm, '_queue_extract_run'), patch.object(self.vm, '_queue_window_stitch'):
+            for direction in (1, -1):
+                cfg.play_direction = direction
+                self.vm._invalidate_stitch_cache()
+                for step, shift in ((0, 0), (3, 0), (4, 4)):
+                    cfg.batch_idx = 40 + direction * step
+                    self.vm.update_cache()
+                    self.settle()
+                    center = 40 + direction * shift
+                    self.assertEqual(self.vm._stitch_window, (center - 20, center + 20))
+            cfg.manual_interval = .034
+            cfg.batch_idx = 32
+            self.vm.update_cache()
+            self.settle()
+            self.assertEqual(self.vm._stitch_window, (16, 56))
 
     def test_refill_threshold_in_both_directions(self):
         for multiplier in (2, 3):
@@ -659,6 +761,26 @@ class VideoCacheTests(unittest.TestCase):
         self.vm.update_cache()
         self.assert_window(19, 26)
 
+    def test_cli_missing_middle_frame_retries_only_that_ordinal(self):
+        calls = []
+
+        def write_partial(cmd, **kwargs):
+            start = int(cmd[cmd.index('-start_number') + 1])
+            calls.append(start)
+            for index in ((2, 4) if len(calls) == 1 else (start,)):
+                Path(cmd[-1].replace('%d', str(index))).write_bytes(bytes([index]))
+            return SimpleNamespace(returncode=0)
+
+        with patch.object(self.vm, '_decode_incremental', return_value=False), \
+                patch.object(ffmpeg, 'input', None), \
+                patch.object(sys.modules[__name__], 'run_video_process', write_partial):
+            self.vm._save_frame(self.cfg.real_video_path[0], 2, 4, 0)
+        directory = Path(self.cfg.video_path[0])
+        self.assertEqual(calls, [2, 3])
+        for index in range(2, 5):
+            self.assertEqual((directory / self.vm._filename_converter(index, 0)).read_bytes(), bytes([index]))
+        self.assertFalse(list(directory.glob('__tmp_*')))
+
     def test_cli_fallback_matches_absolute_frame_selection(self):
         self.vm._decoder_bank.disabled.update(self.cfg.real_video_path)
         self.cfg.video_path = self.cfg.video_path[:1]
@@ -747,6 +869,81 @@ class VideoCacheTests(unittest.TestCase):
         self.assert_window(14,26)
         self.assertTrue(raw.exists())
 
+    def test_moving_window_retires_path_and_geometry_before_disk_cleanup(self):
+        self.vm.update_cache()
+        self.assert_window(14, 26)
+        old = self.vm.published_page(20)
+        self.assertEqual(old.state['_rendered_canvas_size'], (80, 48))
+        with patch.object(self.vm, '_schedule_video_cleanup'):
+            self.cfg.batch_idx = 55
+            self.vm.update_cache()
+            self.settle()
+            self.assertTrue(Path(old.path).is_file())
+            self.assertIsNone(self.vm.published_page(20))
+            self.assertIsNone(self.vm._cached_batch_path(20, validate=False))
+            self.cfg.batch_idx = 20
+            self.vm.update_cache()
+            self.settle()
+        current = self.vm.published_page(20)
+        self.assertEqual(current.state['_rendered_canvas_size'], (80, 48))
+        self.assertTrue(Path(current.path).is_file())
+
+    def test_missing_page_invalidates_its_render_state(self):
+        self.vm.update_cache()
+        self.assert_window(14, 26)
+        cache = self.cfg.cache_img
+        self.assertEqual(cache, list(cache))
+        Path(self.vm.published_page(20).path).unlink()
+        self.assertIsNone(self.vm._cached_batch_path(20))
+        self.assertIsNone(cache[20])
+        self.assertNotIn(20, self.vm._batch_render_states)
+        self.assertIsNone(self.vm.published_page(20))
+        self.assertIsNotNone(self.vm.published_page(21))
+
+    def test_cleanup_of_old_encoding_preserves_current_page(self):
+        self.vm.update_cache()
+        self.assert_window(14, 26)
+        current = self.vm.published_page(20)
+        stale = Path(current.path).with_suffix('.png')
+        Image.new('RGB', (16, 16)).save(stale)
+        self.vm._trim_video_window()
+        self.assertFalse(stale.exists())
+        self.assertEqual(self.vm.published_page(20), current)
+        self.assertTrue(Path(current.path).is_file())
+
+    def test_far_seek_tracks_only_active_pages(self):
+        self.cfg.video_num_list = [2_000_000] * 2
+        self.cfg.batch_idx = 1_500_000
+        with patch.object(self.vm, '_queue_extract_run'), patch.object(self.vm, '_queue_window_stitch'):
+            self.vm.update_cache()
+            self.settle()
+        batch = self.cfg.batch_idx
+        self.assertLess(sys.getsizeof(self.cfg.cache_img), 1024**2)
+        self.vm._publish_stitched_page(batch, [], self.vm._window_token, None, self.cfg,
+                                      None, Image.new('RGB', (16, 16)), {}, 0, time.perf_counter())
+        self.assertEqual(set(self.cfg.cache_img._paths), {batch})
+        self.assertEqual(set(self.vm._batch_render_states), {batch})
+        self.assertEqual(self.vm.published_page(batch).path, self.cfg.cache_img[batch])
+        self.assertEqual(self.vm._compute_buffer_depth(), 0)
+        self.cfg.batch_idx = batch + 100
+        self.cfg.play_direction = -1
+        self.assertEqual(self.vm._compute_buffer_depth(), 0)
+
+    def test_stale_buffer_notification_cannot_suppress_new_window_notifications(self):
+        callbacks = []
+        self.owner.video_buffer_changed = callbacks.append
+        self.cfg.is_playing = True
+        self.vm.update_cache()
+        self.settle()
+        first_token = self.vm._window_token
+        self.assertEqual(callbacks, [first_token])
+        # The event for the previous generation is still queued on the GUI.
+        self.vm._invalidate_stitch_cache()
+        self.vm.update_cache()
+        self.settle()
+        self.assertNotEqual(self.vm._window_token, first_token)
+        self.assertEqual(callbacks, [first_token, self.vm._window_token])
+
     def test_known_ready_and_pending_raw_batches_do_not_rescan_disk(self):
         self.vm.update_cache()
         self.assert_window(14,26)
@@ -763,6 +960,85 @@ class VideoCacheTests(unittest.TestCase):
         finally:
             self.vm._pending_extract.pop((0,20),None)
             pending.cancel()
+
+    def test_decoder_charges_follow_preparation_thresholds(self):
+        for slots, height, frames, jpeg, parallel, expected in (
+                (3, 2160, 3, False, True, (1, 0, 1)),
+                (3, 2160, 4, False, True, (1, 1, 3)),
+                (2, 2160, 1, True, False, (1, 0, 1)),
+                (2, 2160, 2, True, False, (1, 1, 2)),
+                (2, 720, 1, True, True, (1, 0, 1)),
+                (2, 720, 1, True, False, (2, 0, 2)),
+                (4, 720, 1, False, True, (2, 0, 3)),
+                (3, 360, 3, False, True, (3, 0, 3))):
+            with self.subTest(slots=slots, height=height, frames=frames, jpeg=jpeg, parallel=parallel):
+                plan = decode_allocation(slots, height * (height * 16 // 9), frames,
+                                         jpeg=jpeg, multiple_sources=parallel)
+                self.assertEqual(plan, expected)
+
+    def test_prefetch_keeps_cold_ranges_together_without_expanding_the_window(self):
+        for direction in (1, -1):
+            pages = list(range(15, 15 + direction * 9, direction))
+            for count, slots, residency, playing, lengths in (
+                    (12, 12, 12, True, [9]),
+                    (14, 12, 24, True, [2, 2, 2, 2, 1]),
+                    (14, 12, 12, True, [4, 4, 1]),
+                    (18, 6, 10, True, [4, 4, 1]),
+                    (18, 6, 18, True, [2, 2, 2, 2, 1]),
+                    (18, 6, 10, False, [2, 2, 2, 2, 1])):
+                with self.subTest(count=count, slots=slots, residency=residency, playing=playing):
+                    runs = prefetch_groups(pages, sources=count, slots=slots, residency=residency,
+                                           streaming=playing, inner=2, outer=6, bias=2, ready=0, low=2)
+                    self.assertEqual([len(run) for run in runs], lengths)
+                    self.assertEqual([i for run in runs for i in run], pages)
+
+    def test_conversion_reserve_only_applies_to_concurrent_codec_pressure(self):
+        cfg = self.cfg
+        cfg.memory_budget = 512 * 1024**2
+        cfg.real_video_path = ['a', 'b', 'c', 'd']
+        self.vm._video_dimensions = {path: (3840, 2160) for path in cfg.real_video_path}
+        area = 3840 * 2160
+        with patch.object(self.vm, '_decoder_bank', SimpleNamespace(available=True)):
+            self.assertEqual(self.vm._decoder_working_set(), 40 * area)
+            cfg.parallel_to_sequential = True
+            self.assertEqual(self.vm._decoder_working_set(), 32 * area)
+            cfg.parallel_to_sequential = False
+            for path in cfg.real_video_path[1:]:
+                self.vm._video_dimensions[path] = (640, 360)
+            self.assertEqual(self.vm._decoder_working_set(), 32 * area)
+
+    def test_short_parallel_runs_leave_capacity_for_ready_composition(self):
+        cfg, vm = self.cfg, self.vm
+        cfg.cache_save_format = 1
+        cfg.real_video_path = [f'{i}.mp4' for i in range(4)]
+        cfg.video_path = [f'cache_frames/v{i}' for i in range(4)]
+        cfg.video_num_list = [80] * 4
+        cfg.parallel_to_sequential = False
+        cfg.count_per_action = 1
+        vm._video_dimensions = {path: (4096, 2304) for path in cfg.real_video_path}
+        vm._window_token = token = ('admission', 0)
+        vm._raw_windows = {i: (0, 6) for i in range(4)}
+        vm._extract_threads = 14
+        vm._pipeline_workers.configure(14, 2, total_budget=12)
+        entered = [threading.Event() for _ in range(4)]
+        release = threading.Event()
+
+        def blocked(path, first, last, vid, **kwargs):
+            entered[vid].set()
+            if not release.wait(5):
+                raise TimeoutError('Composition did not start during the short runs')
+
+        with patch.object(vm, '_list_missing_range', return_value=[0, 1, 2]), \
+                patch.object(vm, '_save_frame', side_effect=blocked), patch.object(vm, '_publish_raw_ready'):
+            try:
+                jobs = [vm._queue_extract_run(i, 0, 2, token)[0] for i in range(4)]
+                self.assertTrue(all(event.wait(2) for event in entered))
+                self.assertEqual([job.pipeline_cpu_cost for job in jobs], [1] * 4)
+                self.assertTrue(vm.stitch_executor.submit(lambda: True).result(2))
+            finally:
+                release.set()
+            for job in jobs:
+                job.result(2)
 
     def test_current_and_following_batches_stitch_before_decode_run_finishes(self):
         if not self.vm._decoder_bank.available:
@@ -864,10 +1140,26 @@ class VideoCacheTests(unittest.TestCase):
         self.assertIs(self.vm._pixel_cache.get(path), image)
         self.assertEqual(self.vm._pixel_cache.bytes, size)
 
+    def test_async_shutdown_retires_all_pixel_cache_references(self):
+        cache = self.vm._pixel_cache
+        cache.configure(1024)
+        image = Image.new('RGB', (8, 8))
+        self.assertTrue(cache.put('first', image))
+        processing = SimpleNamespace(pixel_cache=cache)
+        self.owner.image_pipeline = SimpleNamespace(processing=processing)
+        self.vm.shutdown(wait=False)
+        self.vm._maintenance_executor.shutdown(wait=True)
+        self.assertIsNone(processing.pixel_cache)
+        self.assertFalse(cache.entries)
+        self.assertEqual(cache.bytes, 0)
+        cache.configure(1024)
+        self.assertFalse(cache.put('late', image))
+
     def test_large_preview_reduction_preserves_full_resolution_lossless_cache(self):
         self.cfg.cache_save_format=1
         self.vm._pixel_cache.configure(8*1024**2)
-        image=Image.new('RGB',(1920,1080),(20,40,60))
+        image = Image.new('RGB', (1920, 1080), (20, 40, 60))
+        image.paste((215, 76, 5), (256, 129, 351, 137))
         resize=Image.Image.resize
         reductions=[]
         def record(value,*args,**kwargs):
@@ -878,6 +1170,26 @@ class VideoCacheTests(unittest.TestCase):
             self.vm._store_decoded_frame(20,image,0,self.cfg,None,20,20)
         self.assertIn(3.0,reductions)
         path=Path(self.cfg.video_path[0])/self.vm._filename_converter(20,0)
+        from canvas import LazyVideoImage
+        descriptor = LazyVideoImage(path, self.vm._pixel_cache.get, video_preview=True)
+        tile = descriptor.render_tile((192, 108), Image.BICUBIC)
+        key = ('preview', str(path), (192, 108), int(Image.BICUBIC))
+        self.assertIs(tile, self.vm._pixel_cache.get(key))
+        self.assertEqual(tile.getpixel((0, 0)), (20, 40, 60))
+        resized = descriptor.resize((192, 108), Image.BICUBIC)
+        self.assertEqual(resized.mode, 'RGB')
+        expected = image.resize((192, 108), Image.BICUBIC, reducing_gap=3.0)
+        self.assertEqual(resized.tobytes(), expected.tobytes())
+        box = (250, 120, 380, 160)
+        actual = descriptor.resize((192, 108), Image.BICUBIC, box=box)
+        self.assertEqual(actual.tobytes(), image.resize((192, 108), Image.BICUBIC, box=box).tobytes())
+        self.vm._pixel_cache.clear()
+        self.assertEqual(descriptor.render_tile((192, 108), Image.BICUBIC).tobytes(), expected.tobytes())
+        ordinary = LazyVideoImage(path).resize((192, 108), Image.BICUBIC)
+        self.assertEqual(ordinary.tobytes(), image.resize((192, 108), Image.BICUBIC).tobytes())
+        self.assertNotEqual(ordinary.tobytes(), expected.tobytes())
+        resized.putpixel((0, 0), (0, 0, 0))
+        self.assertEqual(tile.getpixel((0, 0)), (20, 40, 60))
         with Image.open(path) as cached:
             self.assertEqual(cached.size,image.size)
             self.assertEqual(cached.tobytes(),image.tobytes())
@@ -942,6 +1254,36 @@ class VideoCacheTests(unittest.TestCase):
         finally:
             del self.vm._worker_context.native_threads
 
+    def test_failed_native_decode_drops_the_resident_codec_before_fallback(self):
+        bank = self.vm._decoder_bank
+        if not bank.available:
+            self.skipTest('PyAV required')
+        path = self.cfg.real_video_path[0]
+        bank.idle_policy = lambda: (0, {path})
+        with patch.object(self.vm, '_store_decoded_frame', side_effect=OSError('write failed')):
+            self.assertFalse(self.vm._decode_incremental(path, 0, 0, 0, self.cfg))
+        self.assertIn(path, bank.disabled)
+        self.assertGreater(bank.sessions[path].opens, 0)
+        self.assertIsNone(bank.sessions[path].container)
+        self.assertEqual(bank.idle_bytes, 0)
+        self.assertFalse(self.vm._decode_incremental(path, 1, 1, 0, self.cfg))
+
+    def test_disabling_a_leased_decoder_waits_for_the_last_user(self):
+        bank = DecoderBank(128 * 1024**2)
+        self.addCleanup(bank.close)
+        path = self.cfg.real_video_path[0]
+        container = Mock()
+        with bank.lease(path, 10., False, 80 * 48) as session:
+            session.container = container
+            bank.disable(path)
+            container.close.assert_not_called()
+        container.close.assert_called_once_with()
+        self.assertIsNone(session.container)
+        self.assertEqual(bank.idle_bytes, 0)
+        with self.assertRaises(RuntimeError):
+            with bank.lease(path, 10., False, 80 * 48):
+                self.fail('A disabled decoder was leased again')
+
     def test_foreground_frame_then_prefetch_keeps_same_native_decoder(self):
         if not self.vm._decoder_bank.available:self.skipTest('PyAV required')
         self.cfg.memory_budget=512*1024**2
@@ -957,6 +1299,38 @@ class VideoCacheTests(unittest.TestCase):
             self.assertEqual(session.opens,1)
             self.assertEqual(session.seeks,0)
         finally:del self.vm._worker_context.native_threads
+
+    def test_decoder_uses_growing_allowance_without_reopening_but_respects_lower_limit(self):
+        if not self.vm._decoder_bank.available:
+            self.skipTest('PyAV required')
+        self.cfg.memory_budget = 512 * 1024**2
+        self.vm._configure_video_memory()
+        path = self.cfg.real_video_path[0]
+        self.vm._video_dimensions[path] = (1280, 720)
+        try:
+            for index, slots in enumerate((5, 8, 12)):
+                self.vm._worker_context.native_threads = slots
+                self.assertTrue(self.vm._decode_incremental(path, index, index, 0, self.cfg))
+            session = self.vm._decoder_bank.sessions[path]
+            self.assertEqual((session.opens, session.seeks, session.decoded), (1, 0, 3))
+            self.assertEqual(session.threads, 2)
+            self.vm._worker_context.native_threads = 1
+            self.assertTrue(self.vm._decode_incremental(path, 3, 3, 0, self.cfg))
+            self.assertEqual((session.threads, session.opens), (1, 2))
+            low_memory = session.bytes_hint
+            self.vm._worker_context.native_threads = 8
+            self.assertTrue(self.vm._decode_incremental(path, 4, 4, 0, self.cfg))
+            self.assertEqual((session.threads, session.opens), (1, 2))
+            # Rewind after the quota recovers. Force a cache miss.
+            with self.vm._decoder_bank.lease(path, 10., False, 1280 * 720, 4) as decoder:
+                frames = list(decoder.frames(0, 0, 1, lambda: False))
+                self.assertEqual([index for index, _ in frames], [0])
+                self.assertEqual((decoder.threads, decoder.opens), (4, 3))
+                self.assertGreater(decoder.bytes_hint, low_memory)
+                for _, image in frames:
+                    image.close()
+        finally:
+            del self.vm._worker_context.native_threads
 
     def test_parallel_refills_keep_decoder_position_as_per_source_budget_changes(self):
         if not self.vm._decoder_bank.available:self.skipTest('PyAV required')
@@ -996,6 +1370,70 @@ class VideoCacheTests(unittest.TestCase):
             if not dependency.done():
                 dependency.set_result(None)
             self.vm._pending_extract.pop((0, 21), None)
+
+    def test_moving_cleanup_rechecks_each_page_and_reaches_the_last_source(self):
+        vm = self.vm
+        first, last = map(Path, self.cfg.video_path)
+        vm._stitch_window = (8, 10)
+        vm._raw_windows = {0: (8, 11), 1: (8, 11)}
+        self.cfg.cache_img = VideoPageCache({})
+        current = Path(vm._get_disk_cache_path(6))
+        old = Path(vm._get_disk_cache_path(0))
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.touch()
+        current.touch()
+        returned = last / vm._filename_converter(4, 1)
+        expired = last / vm._filename_converter(0, 1)
+        reading = first / vm._filename_converter(1, 0)
+        for path in (expired, returned, reading):
+            path.touch()
+        vm._raw_readers = {str(reading): 1}
+        glob, iterdir = Path.glob, Path.iterdir
+
+        def slide_during_pages(directory, pattern):
+            if directory == vm.disk_cache_dir and pattern == "page_*.*":
+                vm._stitch_window = (4, 7)
+                self.cfg.cache_img[6] = str(current)
+                return iter((current, old))
+            return glob(directory, pattern)
+
+        def slide_during_sources(directory):
+            if directory == last:
+                vm._raw_windows = {0: (9, 12), 1: (4, 7)}
+                return iter((returned, expired))
+            return iterdir(directory)
+
+        with patch.object(Path, 'glob', slide_during_pages), patch.object(Path, 'iterdir', slide_during_sources):
+            vm._trim_video_window()
+        self.assertTrue(current.is_file())
+        self.assertTrue(returned.is_file())
+        self.assertTrue(reading.is_file())
+        self.assertFalse(old.exists())
+        self.assertFalse(expired.exists())
+        vm._raw_readers.clear()
+        vm._trim_video_window()
+        self.assertFalse(reading.exists())
+
+    def test_cleanup_does_not_restart_a_sweep_after_shutdown(self):
+        vm = self.vm
+        entered, release = threading.Event(), threading.Event()
+
+        def pause():
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError('Test did not release cleanup')
+
+        with patch.object(vm, '_trim_video_window', side_effect=pause) as sweep:
+            try:
+                vm._schedule_video_cleanup()
+                task = vm._cleanup_future
+                self.assertTrue(entered.wait(2))
+                vm._schedule_video_cleanup()
+                vm.shutdown(wait=False)
+            finally:
+                release.set()
+            task.result(timeout=5)
+            sweep.assert_called_once()
 
     def test_cleanup_with_none_token_cannot_delete_new_selection(self):
         entered, release = threading.Event(), threading.Event()

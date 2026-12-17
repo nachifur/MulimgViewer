@@ -1,6 +1,7 @@
 av>=12; python_version >= "3.9"
 ffmpeg-python
 imageio
+isal>=1.6
 # runtime
 numpy
 piexif

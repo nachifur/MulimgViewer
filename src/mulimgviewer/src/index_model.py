@@ -10,7 +10,7 @@ from functools import lru_cache
 from itertools import chain, islice
 from pathlib import Path
 from types import SimpleNamespace
-from .data import loaded_input_mode
+from .data import input_mode_label, loaded_input_mode
 from .image_encoding import manager_cache_format
 from .status_bar import key
 from .utils import local_file_destination, publish_local_file
@@ -167,8 +167,9 @@ class VisualCatalogMixin:
         y,x,item=self._visual_page(page)[rank]
         return dict(item,id=index+1,page=page,row=y,column=x)
 
-    def visual_row(self, index):
-        entry=self.visual_entry(index)
+    def visual_row(self, index, *, entry=None):
+        if entry is None:
+            entry = self.visual_entry(index)
         return (str(index+1),str(entry['page']+1),entry['label'],entry['item'],entry['source'],
                 f'Row {entry["row"]}, Col {entry["column"]}',entry['path'], 'Checking...' if self.video or entry.get('processed') else 'Original')
 
@@ -370,7 +371,7 @@ class IndexCatalog(VisualCatalogMixin):
         return 2 if text.strip().casefold().startswith('id:') else view
 
     def summary_fields(self):
-        return dict(mode='Video' if self.video else 'Image', input=self.input_mode,
+        return dict(mode='Video' if self.video else 'Image', input=input_mode_label(self.input_mode),
                     pages=self.pages, sources=self.sources, items=self.visual_total)
 
     def search(self, text, view, stop, limit=10000):
@@ -450,10 +451,15 @@ def view_columns(view, video):
             C(3,'Image',110), C(4,'Image path',500))
 
 
-def view_row(model, view, index, raw=None):
+def view_row(model, view, index, raw=None, *, translate=None, entry=None):
     """Project canonical metadata without depending on the displayed column order."""
-    if raw is None:
-        raw = model.visual_row(index) if view == 2 else model.source_row(index) if view == 0 else model.page_row(index)
+    if view == 2:
+        if entry is None:
+            entry = model.visual_entry(index)
+        if raw is None:
+            raw = model.visual_row(index, entry=entry)
+    elif raw is None:
+        raw = model.source_row(index) if view == 0 else model.page_row(index)
     spans = None
     result = []
     for column in view_columns(view,model.video):
@@ -462,8 +468,20 @@ def view_row(model, view, index, raw=None):
             value = raw[key]
             if key in (0,1) and str(value).isdigit():
                 value = int(value)
+            # Translate only generated display labels. Never translate a path
+            # or search/export metadata, even when a filename is a message ID.
+            elif translate and key == 2:
+                name = 'Video' if model.video else 'Folder'
+                value = value.replace(name + ' ', translate(name) + ' ')
+            elif translate and key == 3 and view != 1:
+                name = 'Frame' if model.video else 'Image'
+                value = value.replace(name + ' ', translate(name) + ' ', 1)
+            elif translate and key == 5:
+                value = f'{translate("Row")} {entry["row"]}, {translate("Col")} {entry["column"]}'
         elif key in ('algorithm','algorithm_path'):
-            value=model.visual_entry(index).get(key,'Original' if key=='algorithm' else '')
+            value = entry.get(key, 'Original' if key == 'algorithm' else '')
+            if translate and key == 'algorithm' and value == 'Original' and not entry.get('algorithm_path'):
+                value = translate(value)
         elif key == 'frames':
             value = model.counts[index]
         elif key == 'source_path':
@@ -479,8 +497,9 @@ def view_row(model, view, index, raw=None):
             if key == 'page_paths':
                 value = '; '.join(str(Path(model.paths[v]).absolute()) for v,a,b in spans)
             else:
+                unknown = translate('Unknown') if translate else 'Unknown'
                 value = '; '.join(f'{a*model.step/model.fps[v]:.3f}-{(b-1)*model.step/model.fps[v]:.3f}'
-                                  if model.fps[v] > 0 else 'Unknown' for v,a,b in spans)
+                                  if model.fps[v] > 0 else unknown for v,a,b in spans)
         result.append(value)
     return tuple(result)
 
@@ -494,10 +513,11 @@ def index_cache_status(virtual, state, *, unchecked='Checking...'):
     return 'Exists' if state else 'Missing'
 
 
-def index_display_cells(model, view, index, cache_state=None, *, translate=None):
-    values = list(view_row(model, view, index))
-    if view == 2:
+def index_display_cells(model, view, index, cache_state=None, *, translate=None, entry=None):
+    if view == 2 and entry is None:
         entry = model.visual_entry(index)
+    values = list(view_row(model, view, index, translate=translate, entry=entry))
+    if view == 2:
         status = index_cache_status(model.video or entry.get('processed'), cache_state)
         values[-1] = translate(status) if translate else status
     return values
@@ -520,12 +540,12 @@ def index_display_entry(model, view, index, cache_state=None, *, translate=None,
             for label, key in (('Algorithm', 'algorithm'), ('Algorithm path', 'algorithm_path'),
                                ('Raw image / frame path', 'raw_path')):
                 details.append(f'{translate(label)}: {entry.get(key, "")}')
-        cells = index_display_cells(model, view, index, cache_state, translate=translate) if include_cells else None
+        cells = index_display_cells(model, view, index, cache_state, translate=translate, entry=entry) if include_cells else None
     else:
         if view == 0:
             original = str(Path(model.paths[index]).absolute()) if model.video else str(model._image(index)[2])
             entry.update(source=original, path='' if model.video else original)
-        values = view_row(model, view, index)
+        values = view_row(model, view, index, translate=translate)
         details = [f'{translate(column.label)}: {value}'
                    for column, value in zip(view_columns(view, model.video), values)]
         cells = values if include_cells else None

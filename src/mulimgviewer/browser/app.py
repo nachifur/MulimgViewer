@@ -21,6 +21,7 @@ from .. import __version__
 from ..src.index_model import index_export_path
 from ..src.source_drop import dropped_path_text, dropped_source
 from ..src.utils import get_resource_path, latest_release_tag, startup_image_source
+from ..src.viewer_backend import PageEncoding
 
 
 def _standalone_browser():
@@ -43,6 +44,14 @@ def _standalone_browser():
         return None
     return next((str(root / executable) for root in roots for executable in executables
                  if (root / executable).is_file()), None)
+
+
+# Dynamic port ranges can include services blocked by browsers, even on
+# loopback. Non-privileged entries from https://fetch.spec.whatwg.org/#port-blocking
+_BLOCKED_HTTP_PORTS = frozenset({
+    1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566,
+    6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+})
 
 
 class ViewerServer(ThreadingHTTPServer):
@@ -77,6 +86,7 @@ class ViewerServer(ThreadingHTTPServer):
                 if self._primary_claimed:
                     session = self._tab_session_factory()
                     session.asynchronous = True
+                    session.memory_frames = True
                 else:
                     session = self._primary_session
                     self._primary_claimed = True
@@ -199,6 +209,7 @@ class ViewerServer(ThreadingHTTPServer):
 def start(session, *, standalone=False, input_path=None, check_updates=False, tab_session_factory=None):
     primary_session = session
     session.asynchronous = True
+    session.memory_frames = True
     ui_directory = Path(__file__).with_name('ui')
     layouts = ui_directory / 'layouts'
     template = Template((layouts / 'main_gui.html').read_text(encoding='utf-8'))
@@ -245,7 +256,63 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
         disable_nagle_algorithm = True
         timeout = 15
 
-        def reply(self, status, content=b'', kind='text/plain', filename=None, *, in_status=False, command_state=None):
+        def playback_state(self, session, revision, duration, wait_for_frame):
+            def read_state(display_seconds=None, *, poll=True):
+                if poll:
+                    state = session.presented_state(revision, display_seconds=display_seconds)
+                else:
+                    state = session.current_presentation(revision)
+                if session is primary_session and initial_input is not None:
+                    state['startup_pending'] = not initial_input.done()
+                    if (not state['startup_pending'] and not initial_input.cancelled()
+                            and initial_input.exception() is None
+                            and state['input_revision'] == initial_revision):
+                        state['startup_controls'] = initial_options
+                return state
+
+            def collect(display_seconds=None, *, check_deadline=False):
+                session.poll_playback(revision, display_seconds=display_seconds)
+                if session.waiting_for_page:
+                    notice = session.video_notice if session.video_mode else session.image_notice
+                    return None, None, notice
+                if (check_deadline and session.playing and not session.awaiting_presentation()
+                        and str(session.visible_revision) == revision):
+                    delay = session.playback_delay()
+                    if delay is not None and 0 < delay <= .040:
+                        return None, delay, None
+                return read_state(poll=False), None, None
+
+            def first_poll():
+                # Keep the paint report and its DOM acknowledgement atomic.
+                # A status-only observer must leave pending paints alone.
+                if revision is not None:
+                    session.report_browser_paint(self.headers.get('X-Viewer-Paint'))
+                if wait_for_frame:
+                    return collect(duration, check_deadline=True)
+                return read_state(duration)
+
+            if not wait_for_frame:
+                return session.call(first_poll)
+
+            # Clear before polling, never between the readiness check and wait.
+            session.video_notice.clear()
+            session.image_notice.clear()
+
+            # Wait outside the session lock. Only build status and canvas
+            # metadata for the response that will actually reach the client.
+            state, delay, notice = session.call(first_poll)
+            if delay is not None and self.wait_until_playback_deadline(delay):
+                state, _, notice = session.call(collect)
+            if notice is not None and notice.wait(.040):
+                return session.call(read_state)
+            if state is None:
+                # Timeout or unavailable timer. Reflect concurrent commands
+                # without ticking or replaying the browser's acknowledgement.
+                return session.call(lambda: read_state(poll=False))
+            return state
+
+        def reply(self, status, content=b'', kind='text/plain', filename=None, *, in_status=False, command_state=None,
+                  frame_state=None):
             receipt = getattr(self, '_command_receipt', None)
             if receipt is not None:
                 receipt[0].finish(receipt[1], status, content, kind, in_status)
@@ -261,20 +328,32 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                 self.send_header('X-Viewer-Status', '1')
             if command_state is not None:
                 self.send_header('X-Viewer-Command-State', command_state)
+            if frame_state is not None:
+                self.send_header('X-Viewer-State', frame_state)
             self.end_headers()
             self.wfile.write(content)
 
-        def reply_file(self, path, kind, *, filename=None):
+        def reply_file(self, path, kind, *, filename=None, state=None):
             with open(path, 'rb') as source:
                 self.send_response(200)
                 self.send_header('Content-Type', kind)
                 self.send_header('Content-Length', str(os.fstat(source.fileno()).st_size))
                 self.send_header('Cache-Control', 'no-store')
                 self.send_header('X-Content-Type-Options', 'nosniff')
+                if state is not None:
+                    self.send_header('X-Viewer-State', state)
                 if filename:
                     self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
                 self.end_headers()
                 shutil.copyfileobj(source, self.wfile)
+
+        def reply_frame(self, source, state=None):
+            if isinstance(source, PageEncoding):
+                # Never encode, wait on an encoder or write a socket inside
+                # session.call(). This reference pins exactly one revision.
+                return self.reply(200, source.get_bytes(), 'image/' + source.extension, frame_state=state)
+            kind = 'image/png' if source.suffix.lower() == '.png' else 'image/jpeg'
+            return self.reply_file(source, kind, state=state)
 
         def local(self):
             return self.headers.get('Host') == self.server.address
@@ -330,39 +409,20 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                     if duration is not None and not 0 <= duration <= 60:
                         duration = None
                     wait_for_frame = self.headers.get('X-Wait-Frame') == '1'
-                    if wait_for_frame:
-                        # Recheck after clearing the signal so a completed
-                        # frame cannot be lost between the poll and the wait.
-                        session.video_notice.clear()
-                        session.image_notice.clear()
-
-                    def read_state(display_seconds=None):
-                        state = session.presented_state(revision, display_seconds=display_seconds)
-                        if session is primary_session and initial_input is not None:
-                            state['startup_pending'] = not initial_input.done()
-                            if (not state['startup_pending'] and not initial_input.cancelled()
-                                    and initial_input.exception() is None
-                                    and state['input_revision'] == initial_revision):
-                                state['startup_controls'] = initial_options
-                        return state
-
-                    state = session.call(lambda: read_state(duration))
-                    if (wait_for_frame and state['playing'] and not state['waiting']
-                            and not state['awaiting_presentation'] and str(state['revision']) == revision
-                            and 0 < state['wait'] <= .040):
-                        # The acknowledgement arrived before the next deadline.
-                        # Keep this request open until that deadline, avoiding a
-                        # browser timer and another HTTP round trip per page.
-                        if self.wait_until_playback_deadline(state['wait']):
-                            state = session.call(read_state)
-                    if wait_for_frame and state['waiting']:
-                        # Keep the GUI and command handlers independent of
-                        # this bounded wait by releasing the session lock.
-                        notice = session.video_notice if state['mode'] == 'Video' else session.image_notice
-                        if notice.wait(.040):
-                            state = session.call(read_state)
+                    state = self.playback_state(session, revision, duration, wait_for_frame)
                     state['available_update'] = self.server.available_update
-                    return self.reply(200, json.dumps(state).encode(), 'application/json')
+                    payload = json.dumps(state, ensure_ascii=True)
+                    # A playing client normally requests this exact frame next.
+                    # Send the shared encoding with a small ASCII state header,
+                    # falling back to ordinary JSON for large or tiled states.
+                    if (self.headers.get('X-Viewer-Frame') == '1' and len(payload) <= 4096
+                            and state.get('playing') and not state.get('waiting') and state.get('mode') == 'Video'
+                            and state.get('awaiting_presentation') and not state.get('canvas')
+                            and revision != str(state['revision'])):
+                        source = session.call(lambda: session.published_canvas_source(str(state['revision'])))
+                        if source is not None:
+                            return self.reply_frame(source, payload)
+                    return self.reply(200, payload.encode(), 'application/json')
                 if self.path.startswith('/pixel/'):
                     _, _, revision, x, y = self.path.split('/')
                     result = session.published_canvas_pixel(revision, int(x), int(y))
@@ -371,10 +431,9 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                     _, _, revision, x, y = self.path.split('/')
                     return self.reply(200, session.published_canvas_tile(revision, int(x), int(y)), 'image/png')
                 if self.path.startswith('/frame/'):
-                    path = session.call(lambda: session.published_canvas_file(self.path[len('/frame/'):]))
-                    if path:
-                        kind = 'image/png' if path.suffix.lower() == '.png' else 'image/jpeg'
-                        return self.reply_file(path, kind)
+                    source = session.call(lambda: session.published_canvas_source(self.path[len('/frame/'):]))
+                    if source is not None:
+                        return self.reply_frame(source)
             except FileNotFoundError:
                 pass  # Cache eviction between state lookup and opening the image.
             except ValueError as error:
@@ -531,6 +590,8 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
                         raise RuntimeError('Source selection is no longer active') from None
                 elif action in ('refresh', 'zoom-display'):
                     pending = session.submit_refresh_command(data)
+                    if pending is None:
+                        return self.reply(204)
                     try:
                         result = session.refresh_feedback(pending.result())
                     except CancelledError:
@@ -645,7 +706,13 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
         def log_message(self, *args):
             pass
 
-    server = ViewerServer(('127.0.0.1',0), Handler, session, tab_session_factory)
+    for _ in range(8):
+        server = ViewerServer(('127.0.0.1', 0), Handler, session, tab_session_factory)
+        if server.server_port >= 1024 and server.server_port not in _BLOCKED_HTTP_PORTS:
+            break
+        server.server_close()
+    else:
+        raise OSError('Unable to allocate a browser-compatible local port')
     server.address = '127.0.0.1:'+str(server.server_port)
     url = 'http://'+server.address+'/'
     print('MulimgViewer Web:',url,flush=True)

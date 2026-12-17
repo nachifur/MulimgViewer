@@ -1276,16 +1276,16 @@ class MulimgViewerGui ( wx.Frame ):
 		self.main_menu_bar = wx.MenuBar( 0 )
 		self.file_menu = wx.Menu()
 		self.open_menu = wx.Menu()
-		self.menu_open_sequential = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Sequential"+ u"\t" + u"Ctrl+E", u"one dir mul limg", wx.ITEM_NORMAL )
+		self.menu_open_sequential = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Sequential"+ u"\t" + u"Ctrl+E", wx.EmptyString, wx.ITEM_NORMAL )
 		self.open_menu.Append( self.menu_open_sequential )
 
-		self.menu_open_auto = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Parallel auto"+ u"\t" + u"Ctrl+A", u"one dir mul dir", wx.ITEM_NORMAL )
+		self.menu_open_auto = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Parallel auto"+ u"\t" + u"Ctrl+A", wx.EmptyString, wx.ITEM_NORMAL )
 		self.open_menu.Append( self.menu_open_auto )
 
-		self.menu_open_manual = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Parallel manual"+ u"\t" + u"Ctrl+M", u"one dir mul dir", wx.ITEM_NORMAL )
+		self.menu_open_manual = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Parallel manual"+ u"\t" + u"Ctrl+M", wx.EmptyString, wx.ITEM_NORMAL )
 		self.open_menu.Append( self.menu_open_manual )
 
-		self.menu_open_filelist = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Image/Video File List"+ u"\t" + u"Ctrl+F", u"one dir mul dir", wx.ITEM_NORMAL )
+		self.menu_open_filelist = wx.MenuItem( self.open_menu, wx.ID_ANY, u"Image/Video File List"+ u"\t" + u"Ctrl+F", wx.EmptyString, wx.ITEM_NORMAL )
 		self.open_menu.Append( self.menu_open_filelist )
 
 		self.file_menu.AppendSubMenu( self.open_menu, u"Open" )

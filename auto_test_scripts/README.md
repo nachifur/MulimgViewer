@@ -117,6 +117,16 @@ python auto_test_scripts/performance/benchmark_video_playback.py --help
 python auto_test_scripts/performance/benchmark_video_stress.py --help
 ```
 
-实际显示链路可用 `visible_playback.py`（桌面视频）、`browser_delivery.py`（网页图像和视频）和 `visible_image_browsing.py`（桌面图像）。`benchmark_image_browsing.py` 测量后端导入和首图，`thumbnail_grid.py` 单独测量固定尺寸缩略图。`summarize_visible_playback.py` 接收任意命名的桌面播放 JSON，输出帧率和卡顿摘要；`verify_playback_identity.py` 用合成色块视频核对画面帧身份。各入口通过 `--help` 列出参数。比较两个版本时分别传入源码路径，使用同一批素材、画质和运行参数。
+实际显示链路可用 `visible_playback.py`（桌面视频）、`browser_delivery.py`（网页图像和视频）和 `visible_image_browsing.py`（桌面图像）。`benchmark_image_browsing.py` 测量后端导入和首图，`thumbnail_grid.py` 单独测量固定尺寸缩略图。各入口通过 `--help` 列出参数。比较两个版本时分别传入源码路径，使用同一批素材、画质和运行参数。
+
+不同路径的同内容视频按不同路处理。两端的 `pipeline` 记录有序来源、逐路缓存目录以及每个解码器的打开、跳转和解码次数。`independent_decode_verified` 检查每个请求路径是否有独立的解码记录和缓存目录，不以不同格之间的像素差异判定。缺少逐路证据的旧记录或回退解码返回 `null`，不能据此认定多路容量通过。此检查不能替代核对每格是否显示了正确帧。
+
+两端可用相同的 `--window-size 宽 高` 和 `--tile-size 宽 高`。桌面设置外窗，网页设置 100% 缩放的内容视口。可用画布会受系统边框、DPI 和侧栏影响。对照时检查所有格子完整可见，确认单格实际尺寸和缩放一致。
+
+图像报告的 `warm` 表示反复访问同一组页面。请结合每次请求前的 `cache_ready` 分组统计。真值表示目标页已在应用缓存中发布，假值表示尚未就绪，空值表示该操作不适用。这个字段不反映操作系统的文件缓存。
+
+视频使用 `summarize_visible_playback.py` 汇总正向播放的桌面或网页（`--tiles`）JSON。两端使用私有跳转索引，默认采用无损 PNG 缓存。也可显式指定 `--cache-format jpeg` 或 `--cache-format auto`。桌面从第 5 次绘制开始计时，网页从点击播放开始计时。`presented_fps` 只数推进的页，重复重绘不会打断停顿。每格中心 8×8 像素的变化率单列在 `per_tile_change_fps`，静止镜头也会降低该值。工具按最快源的速率检查播放节奏，对静止素材的判断偏保守，不能代替逐格身份核验或物理显示测量。桌面 `--sample-pixels` 读取已提交的 wx 位图，额外读回有开销，请将身份核验与正式测速分开。使用 `--diagnose-clock` 的结果只用于诊断。
+
+核验时用 `verify_playback_identity.py --generate <仓库外空目录> --streams 24` 生成独立信号。桌面用 `--streams 24 --sample-pixels`，网页用 `--video 24 --tiles`。两端指定同一素材目录，也可用 `--inputs` 给出相同顺序的文件列表。每格默认 320×180 像素，可在两端使用相同的 `--tile-size 208 117`。桌面用 `--window-size 1800 1050` 指定普通窗口尺寸，按实际 DPI 调整窗口以容纳整张画布。检查桌面的 `all_visible` 及网页每次采样的 `visible`，裁切的结果不能计入容量。再对两份 JSON 分别执行 `verify_playback_identity.py --verify <报告路径>`。此核验使用均匀色块，普通视频应按实际布局和插值另行比对。
 
 原始数据、截图、调试脚本和只适用于本机素材目录的测试矩阵放在仓库外。性能工具会在运行前检查输出路径，拒绝向 Git 工作区内写入。`history/` 里的已跟踪报告用于查阅以前的基线。只把有明确输入、输出且可重复使用的工具纳入 `performance/`。

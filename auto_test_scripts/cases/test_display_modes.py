@@ -27,11 +27,13 @@ class DisplayModeTests(unittest.TestCase):
                         model = IndexCatalog(manager,cfg,sequential)
                         expected = ('Sequential','Parallel auto','Parallel manual','Image File List')[choice]
                         self.assertEqual(model.input_mode,expected)
+                        self.assertEqual(model.summary_fields()['input'],
+                                         'Image/Video File List' if choice == 3 else expected)
                         parallel = video or kind in (0,1)
                         order = ('parallel_to_sequential' if serial else
                                  'parallel_sequential' if sequential else 'parallel') if parallel else 'sequential'
                         self.assertEqual(model.order,order)
-                        # Metadata sheet must use the same labels as the GUI.
+                        # Existing workbooks use the stable mode identifier, independent of UI labels.
                         path = Path(root)/'index.xlsx'
                         write_index_xlsx(path,model,0)
                         info = dict(sheets(path)['Info'][0])

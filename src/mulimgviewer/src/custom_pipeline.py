@@ -689,7 +689,7 @@ class CustomPipeline:
         pixel_cache=getattr(self,'pixel_cache',None)
         if pixel_cache is not None:
             pixel_cache.put_header(str(entry['directory']/name),image.size,image.mode,owner=source_path)
-        if preview_size is not None:
+        if preview_size is not None and pixel_cache is not None:
             source=image
             if image.mode not in ('RGB','RGBA'):
                 source=image.convert('RGBA' if image.mode=='LA' or 'transparency' in image.info else 'RGB')

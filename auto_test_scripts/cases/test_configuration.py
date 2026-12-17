@@ -121,11 +121,80 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual((web['modifiers'], web['key']), hotkey_parts(expected))
         for key in ('F1', 'F2', 'CONTROL+E'):
             requested = {'pause_tasks': key, 'next_img': 'CTRL+J'}
+            # File imports still salvage the other bindings from older configurations.
             frame.apply_hotkeys(requested)
-            result = browser.preferences({'hotkeys': requested})['hotkeys']
+            document = {'output': {}, 'hotkeys': requested}
+            result = browser.configuration({'action': 'import', 'document': document})['hotkeys']
             self.assertEqual(frame.hotkeys, result)
             self.assertEqual(result['pause_tasks'], frame.get_default_hotkeys()['pause_tasks'])
             self.assertEqual(result['next_img'], 'CTRL+J')
+
+    def test_invalid_shortcut_edits_preserve_saved_bindings_and_exif_in_both_clients(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.src.config_values import INVALID_SHORTCUT
+
+        frame = self.frame()
+        path = self.directory.parent / 'web-session.json'
+        browser = BrowserSession(path, configuration_directory=self.directory)
+        self.addCleanup(browser.close)
+        bindings = dict(frame.hotkeys, next_img='CTRL+J', pause_tasks='F7')
+        frame.apply_hotkeys(bindings)
+        frame._save_session_configuration()
+        browser.preferences({'hotkeys': bindings})
+        files = (frame.output_config_path, path)
+        before = [file.read_bytes() for file in files]
+        field = next(iter(frame.session.exif))
+        original = dict(frame.session.exif)
+        self.assertEqual(original, browser.exif)
+        for key in ('', '  ', 'Ctrl++Q', 'F25', 'Ctrl+Control+T', 'Control+J', 'ArrowLeft', 'Control+E', 'F1'):
+            with self.subTest(key=key):
+                changes = dict(hotkeys={'pause_tasks': key, 'save_img': 'F6'},
+                               exif_display={field: not original[field]})
+                with self.assertRaises(ValueError) as native_error:
+                    frame.session.update_preferences(changes, frame.hotkeys, frame.get_default_hotkeys(),
+                                                     persist=frame._save_session_configuration)
+                with self.assertRaises(ValueError) as web_error:
+                    browser.preferences(changes)
+                for error in (native_error, web_error):
+                    self.assertEqual(str(error.exception), INVALID_SHORTCUT)
+                self.assertEqual(frame.hotkeys, bindings)
+                self.assertEqual(browser.hotkeys, bindings)
+                self.assertEqual(frame.session.exif, original)
+                self.assertEqual(browser.exif, original)
+                self.assertEqual([file.read_bytes() for file in files], before)
+
+    def test_native_shortcut_editor_keeps_invalid_edits_for_correction(self):
+        from mulimgviewer.desktop.ui.localization import tr
+        from mulimgviewer.src.config_values import INVALID_SHORTCUT
+
+        frame = self.frame()
+        initial = dict(frame.hotkeys)
+        attempts = []
+
+        def edit(dialog):
+            notebook = next(child for child in dialog.GetChildren() if isinstance(child, wx.Notebook))
+            fields = {child.GetValue(): child for child in notebook.GetPage(0).GetChildren()
+                      if isinstance(child, wx.TextCtrl)}
+            if not attempts:
+                fields[initial['next_img']].ChangeValue('Control+S')
+                fields[initial['last_img']].ChangeValue('F6')
+            else:
+                self.assertEqual(frame.hotkeys, initial)
+                self.assertIn('Control+S', fields)
+                self.assertIn('F6', fields)
+                fields['Control+S'].ChangeValue('F7')
+            attempts.append(dialog)
+            self.assertLessEqual(len(attempts), 2)
+            return wx.ID_OK
+
+        with patch.object(wx.Dialog, 'ShowModal', edit), patch.object(wx, 'MessageBox') as message:
+            frame.show_preferences(None)
+        self.assertEqual(len(attempts), 2)
+        self.assertIs(attempts[0], attempts[1])
+        message.assert_called_once()
+        self.assertEqual(message.call_args.args[0], tr(INVALID_SHORTCUT))
+        self.assertEqual(frame.hotkeys, dict(initial, next_img='F7', last_img='F6'))
+        self.assertEqual(self.read('session_config.json')['hotkeys'], frame.hotkeys)
 
     def test_conflicting_view_controls_restore_the_same_in_both_clients(self):
         from mulimgviewer.browser.browser_controls import BrowserSession
@@ -992,11 +1061,16 @@ class ConfigurationTests(unittest.TestCase):
         frame.interval.ChangeValue('0.01')
         frame._interval_user_edited = True
         frame._commit_interval_control()
-        frame.session.cfg.interval_recommend = .3
-        frame.session.cfg.interval = .3
-        frame.interval.ChangeValue('0.3')
+        for period, displayed in ((.3, '0.3'), (.3001, '0.301')):
+            with self.subTest(period=period):
+                frame.session.cfg.interval = frame.session.cfg.interval_recommend = period
+                frame.interval.ChangeValue(displayed)
+                frame.save_configuration(None)
+                self.assertEqual(self.read()['output']['interval'], '0.01')
+
+        frame._interval_user_edited = True
         frame.save_configuration(None)
-        self.assertEqual(self.read()['output']['interval'], '0.01')
+        self.assertEqual(self.read()['output']['interval'], '0.301')
 
     def test_future_gui_control_is_discovered_and_synced_to_both_configs(self):
         frame = self.frame()
@@ -1172,21 +1246,59 @@ class ConfigurationTests(unittest.TestCase):
         browser = BrowserSession()
         self.addCleanup(browser.close)
         self.addCleanup(localization.set_language, 'en')
-        requested = dict(frame.hotkeys, next_img='CTRL+J', last_img='CTRL+K', refresh='F6', pause_tasks='F7')
+        requested = dict(frame.hotkeys, next_img='CTRL+J', last_img='CTRL+K', refresh='F6',
+                         pause_tasks='F7', save_img='CTRL+U')
         frame.apply_hotkeys(requested)
         browser.preferences({'hotkeys': requested})
         for code in LANGUAGE_INFO:
             with self.subTest(language=code):
                 localization.set_language(code)
                 hints = browser.translations(code)['shortcut_help']
-                ordinary = ('previous', 'next', 'apply', 'play')
-                native = (frame.left_arrow_button, frame.right_arrow_button, frame.refresh_button, frame.play)
+                frame._present_export_feedback()
+                ordinary = ('previous', 'next', 'apply', 'play', 'save', 'auto_save_all')
+                native = (frame.left_arrow_button, frame.right_arrow_button, frame.refresh_button,
+                          frame.play, frame.save_butoon, frame.auto_save_all)
                 self.assertEqual([control.GetToolTipText() for control in native], [hints[key] for key in ordinary])
                 self.assertEqual(frame.settings_apply_hint.GetLabel(), hints['settingsApplyHint'])
-                for label, shortcut in zip((*ordinary, 'settingsApplyHint'), ('Ctrl+K', 'Ctrl+J', 'F6', 'F7', 'F6')):
+                for label, shortcut in zip((*ordinary, 'settingsApplyHint', 'resumeSave'),
+                                           ('Ctrl+K', 'Ctrl+J', 'F6', 'F7', 'Ctrl+U', 'F7', 'F6', 'Ctrl+U')):
                     self.assertIn(shortcut, hints[label])
+                self.assertIn('F7', hints['save'])
+                for label in ('save', 'auto_save_all', 'resumeSave'):
+                    self.assertNotIn('Esc', hints[label])
+                    self.assertNotIn('Ctrl+S', hints[label])
                 if code != 'en':
                     self.assertTrue(catalog(code)['Play / pause. {shortcut} pauses playback.'])
+
+    def test_save_help_tracks_rebinding_during_a_paused_export(self):
+        from mulimgviewer.browser.browser_controls import BrowserSession
+        from mulimgviewer.desktop.ui import localization
+
+        frame = self.frame()
+        browser = BrowserSession()
+        self.addCleanup(browser.close)
+        browser.translations(localization.current_language())
+        hints = browser.preferences({})['shortcut_help']
+        self.assertIn('Ctrl+S', hints['save'])
+        self.assertIn('Esc', hints['auto_save_all'])
+        paused = dict(frame.session.export_state(), active=True, resumable=True)
+        with patch.object(frame.session, 'export_state', return_value=paused):
+            frame._present_export_feedback()
+            self.assertEqual(frame.save_butoon.GetToolTipText(), hints['resumeSave'])
+            self.assertTrue(frame.save_butoon.IsEnabled())
+            bindings = dict(frame.hotkeys, save_img='F6', pause_tasks='F7')
+            frame.apply_hotkeys(bindings)
+            hints = browser.preferences({'hotkeys': bindings})['shortcut_help']
+            self.assertEqual(frame.save_butoon.GetToolTipText(), hints['resumeSave'])
+            self.assertIn('F6', hints['resumeSave'])
+            self.assertIn('F7', frame.auto_save_all.GetToolTipText())
+            paused['resumable'] = False
+            frame._present_export_feedback()
+            self.assertFalse(frame.save_butoon.IsEnabled())
+            self.assertEqual(frame.save_butoon.GetToolTipText(), hints['save'])
+        frame._present_export_feedback()
+        self.assertTrue(frame.save_butoon.IsEnabled())
+        self.assertEqual(frame.save_butoon.GetToolTipText(), hints['save'])
 
     def test_text_and_value_controls_keep_their_own_editing_shortcuts(self):
         from mulimgviewer.browser.browser_controls import BrowserSession

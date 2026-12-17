@@ -29,6 +29,7 @@ async function init(){
  draftDelay=layout.draft_delay_ms;
  commandErrorDuration=layout.command_error_duration_ms;
  buildSettingsForm(schema,layout.panes);
+ restoreSections(preferences.settings_sections);
  buildMenus(layout.menus);
  buildAbout(layout.about);
  bindConfigurationControls();

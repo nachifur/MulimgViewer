@@ -70,15 +70,19 @@ function acceptsDroppedSource(event){
  return types.includes('Files')||el('stage').contains(event.target)&&
   (types.includes('text/uri-list')||types.includes('text/plain'));
 }
+function canOpenDroppedSource(event){
+ return !el('open').disabled&&!applyingConfiguration&&!applyingSources&&
+  !document.querySelector('dialog:modal')&&!event.target.closest?.('dialog[open]');
+}
 document.addEventListener('dragover',event=>{
  if(!acceptsDroppedSource(event))return;
  event.preventDefault();
- event.dataTransfer.dropEffect='copy';
+ event.dataTransfer.dropEffect=canOpenDroppedSource(event)?'copy':'none';
 });
 document.addEventListener('drop',event=>{
  if(!acceptsDroppedSource(event))return;
  event.preventDefault();
- if(el('open').disabled||applyingConfiguration||document.querySelector('dialog[open]'))return;
+ if(!canOpenDroppedSource(event))return;
  const transfer=event.dataTransfer,uris=transfer.getData('text/uri-list');
  const text=uris||transfer.getData('text/plain');
  if(!text&&transfer.types.includes('Files')){

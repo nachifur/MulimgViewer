@@ -84,8 +84,8 @@ msgstr "Abre → Auto sequencial / paralelo"
 msgid "**Ctrl+E** 打开单个来源；**Ctrl+A** 打开并自动发现并行来源。"
 msgstr "**Ctrl+E** abre uma fonte; **Ctrl+A** abre uma pasta e descobre fontes paralelas."
 
-msgid "Open → Parallel manual / Image File List"
-msgstr "Abra → Manual paralelo / Lista de arquivos de imagem"
+msgid "Open → Parallel manual / Image/Video File List"
+msgstr "Abrir → Paralelo manual / Lista de imagens e vídeos"
 
 msgid "**Ctrl+M** 手动选择来源；**Ctrl+F** 打开图像或视频文件清单。"
 msgstr "**Ctrl+M** seleciona manualmente as fontes; **Ctrl+F** abre uma lista de arquivos de imagem ou vídeo."
@@ -150,8 +150,23 @@ msgstr "Estes são os padrões. Se você carrega uma configuração de atalho pe
 msgid "右键菜单与底部反馈"
 msgstr "Menú de contexto e feedback do status"
 
-msgid "鼠标在图像区时，滚轮可上下移动画布，Shift 加滚轮可横向移动。开启工具栏放大镜后，Ctrl 加滚轮会改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
-msgstr "Com o ponteiro sobre a área da imagem, use a roda para fazer uma panela vertical e Shift com a roda para fazer uma panela horizontal. Com o amplificador da barra de ferramentas ativado, Ctrl com a roda muda **Escala de exibição** e refresca a página. Para culturas de resolução nativa, definir as escalas de exibição e zoom como mostrado no [Dicas práticas](large-images.md)."
+msgid "**拖放输入。** 桌面端可直接拖入文件或文件夹。网页端可向图像区拖入本机绝对路径或本地文件 URI，每行一个。浏览器未提供路径时，请用 **Open** 选择。"
+msgstr "**Arrastar e largar.** Na aplicação de ambiente de trabalho, largue ficheiros ou pastas diretamente. No navegador, arraste caminhos locais absolutos ou URI de ficheiros locais para a área da imagem, um por linha. Se o navegador ocultar os caminhos, use **Open**."
+
+msgid "勾选 **Video mode** 后拖入一个或多个文件夹，程序会切换到 **Parallel auto**，按拖入顺序递归扫描各目录。每个目录内按路径排序，重复路径只保留第一次。若任一目录没有支持的视频，原画面会保留。按 **Ctrl+R** 可重新扫描。用 **Parallel manual** 手动输入时，每行填一个视频文件路径。"
+msgstr "Com **Video mode** ativo, largar uma ou mais pastas ativa **Parallel auto**. A aplicação percorre as pastas e as respetivas subpastas pela ordem em que foram largadas. Dentro de cada pasta, ordena os ficheiros por caminho e mantém apenas a primeira ocorrência de cada caminho. Se alguma pasta não tiver vídeos compatíveis, mantém a vista atual. Prima **Ctrl+R** para pesquisar novamente. Em **Parallel manual**, introduza um caminho de ficheiro de vídeo por linha."
+
+msgid "Full screen"
+msgstr "Ecrã inteiro"
+
+msgid "**F11** 切换全屏。默认按 **Esc** 时，优先取消正在拖画的框，其次暂停播放和批量保存。两者都无需处理时退出全屏。"
+msgstr "**F11** alterna o modo de ecrã inteiro. Por predefinição, **Esc** dá prioridade a cancelar a caixa em desenho e depois a pausar a reprodução e a gravação em lote. Se nenhuma destas ações se aplicar, sai do ecrã inteiro."
+
+msgid "如果浏览器拦截快捷键，请改用相应的菜单项或工具栏按钮。"
+msgstr "Se o navegador intercetar um atalho, use o comando de menu ou o botão correspondente na barra de ferramentas."
+
+msgid "鼠标在图像区时，纵向滚轮可上下平移画布，选框模式下则移动选中的框。横向滚轮或 **Shift+滚轮** 可左右平移画布。开启工具栏放大镜后，**Ctrl+滚轮** 可改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
+msgstr "Na área da imagem, a roda vertical desloca a vista para cima ou para baixo ou move a caixa selecionada no modo de seleção individual. A roda horizontal ou **Shift+roda** desloca a vista para os lados. Com a lupa da barra de ferramentas ativa, **Ctrl+roda** altera **Display scale** e atualiza a página. Para ver um pormenor a 1:1, ajuste as escalas de visualização e ampliação de acordo com as [sugestões práticas](large-images.md)."
 
 msgid "右键目标图可直接刷新、翻页、保存，或用 **Select image** 按点击位置挑图。放大镜开启后可追加同尺寸框；已有框时可清空，选中单框后可移动或删除该框。填写 **Rename** 旁的文字后，右键菜单还会出现 **Inject title**，仅作用于点中的图。挑图范围和输出示例见{ref}`挑图和导出 <select-export>`。"
 msgstr "Clique com o botão direito em um alvo para atualizar, virar páginas, salvar ou usar **Selecionar imagem** Para escolher por posição. Com o amplificador ativado, pode adicionar uma caixa de correspondência. As caixas existentes podem ser limpas e uma caixa selecionada pode ser movida ou excluída. Digite texto ao lado **Renomeamento** para fazer **Título de injecção** disponível para a imagem clicada. Veja {ref}`Seleção e exportação <select-export>` Para os exemplos de seleção e de saída."

@@ -15,6 +15,55 @@ class ThreadAllocation(NamedTuple):
     reason: str = 'model'
 
 
+class DecodeAllocation(NamedTuple):
+    codec_threads: int
+    writers: int
+    cpu_cost: int
+
+
+def decode_allocation(slots, pixels, frames, *, jpeg, multiple_sources):
+    """Plan one decoder run, including its producer and optional frame writers."""
+    slots = max(1, int(slots))
+    prepare = (slots > 2 and pixels >= 1280 * 720
+               or jpeg and slots == 2 and (pixels >= 3840 * 2160
+                                            or multiple_sources and pixels >= 1280 * 720))
+    if not prepare:
+        return DecodeAllocation(slots, 0, slots)
+
+    # Keep the codec geometry stable between the first frame and a refill.
+    # A single-threaded codec runs on the producer. With frame threading
+    # the producer can convert pixels while the codec works on another frame.
+    codec = slots // 2
+    if frames < (2 if jpeg else 4):
+        return DecodeAllocation(codec, 0, codec + int(codec > 1))
+    writers = min(8, frames - 1, max(1, slots - codec - 1))
+    return DecodeAllocation(codec, writers, slots)
+
+
+def prefetch_groups(pages, *, sources, slots, residency, streaming,
+                    inner, outer, bias, ready, low):
+    """Bound the time to the last source without needlessly reopening codecs."""
+    waves = math.ceil(sources / max(1, slots))
+    if waves <= 1:
+        return [pages]
+
+    span = max(2, inner + (bias if ready >= inner else 0))
+    groups = [pages]
+    if streaming and sources > residency:
+        # The requested page already has its own job. Splitting a cold
+        # refill again can cost an entire keyframe pre-roll per source.
+        span = max(span, min(outer, 2 * inner))
+    elif streaming and waves > 2:
+        # Resident decoders can rotate early to fill the first ready page.
+        span = max(2, math.ceil(inner / waves))
+        if ready < inner:
+            prefix = max(2, ready + 1, math.ceil(min(inner, low) / waves))
+            if prefix < len(pages):
+                groups = [pages[:prefix], pages[prefix:]]
+    return [group[start:start + span] for group in groups
+            for start in range(0, len(group), span)]
+
+
 class BufferLevels(NamedTuple):
     low: int
     critical: int
@@ -622,6 +671,36 @@ class PlaybackPacer:
             self.first_ready = False
             self.last_interval = self.last_update = None
             self.last_request = None
+            self.last_activity = None
+            self.recovering = False
+            self.resumed_at = None
+
+    def _activity(self, now):
+        """Rebase one interrupted group after a long gap in *all* scheduling.
+
+        A suspended process cannot deliver callbacks or produce pages. Keep the
+        wall-clock completion history untouched. Require a fresh measured group
+        before rebasing again so recurring slow work still reduces the rate.
+        """
+        previous = self.last_activity
+        self.last_activity = now if previous is None else max(previous, now)
+        if (previous is None or not self.pending or self.recovering
+                or (self.period is None and not self.produced)):
+            return False
+        typical = self.period or (previous - self.checkpoint) / self.produced
+        if now - previous <= max(10., 32 * typical):
+            return False
+        self.resumed_at = now
+        self.active_since = self.checkpoint = now
+        self.produced = 0
+        self.recovering = True
+        return True
+
+    def timing_floor(self, now):
+        """Do not charge suspended time to an in-flight decoder or stitch."""
+        with self.lock:
+            self._activity(now)
+            return self.resumed_at
 
     def _context(self, context):
         if context != self.context:
@@ -631,6 +710,7 @@ class PlaybackPacer:
     def request(self, context, wanted, window, current, direction, now):
         with self.lock:
             self._context(context)
+            self._activity(now)
             self.last_request = current
             lo, hi = window
             wanted = set(wanted)
@@ -641,23 +721,36 @@ class PlaybackPacer:
                 self.first_ready = False
             self.pending.update(wanted)
 
-    def publish(self, context, batch, now, group_size=2):
+    def publish(self, context, batch, now, group_size=2, *, new_page=False):
+        """Count a first publication even if it raced a refill request.
+
+        Only the owner of a newly accepted, version-checked page may set
+        new_page. Other notifications still require an outstanding request.
+        The active-time model learns only from requests it actually timed.
+        """
         with self.lock:
-            if context != self.context or batch not in self.pending:
+            if new_page and self.context is None:
+                self.context = context
+            if context != self.context or (not new_page and batch not in self.pending):
                 return
-            self.pending.remove(batch)
             if self.first_completion is None:
                 self.first_completion = now
             now_ordered = max(now, self.completions[-1]) if self.completions else now
             self.completions.append(now_ordered)
             self._trim_completions(now_ordered)
-            if not self.first_ready and self.active_since is not None:
+            if batch not in self.pending:
+                return
+            resumed = self._activity(now)
+            self.pending.remove(batch)
+            if not resumed and not self.first_ready and self.active_since is not None:
                 self.first_delays.append(max(0., now - self.active_since))
-                self.first_ready = True
-            self.produced += 1
+            self.first_ready = True
+            if not resumed:
+                self.produced += 1
             elapsed = now - self.checkpoint if self.checkpoint is not None else 0.
             if elapsed > .001 and (self.produced >= max(2, group_size) or not self.pending):
                 self.samples.append((elapsed, self.produced))
+                self.recovering = False
                 # Average active time/pages with recency weights ONCE. The old
                 # full-window average followed by another EWMA let cold-start
                 # costs constrain playback for dozens of completed pages.
@@ -702,6 +795,7 @@ class PlaybackPacer:
                   display_cost, fallback_period, next_eta=None, production_active=True):
         with self.lock:
             self._context(context)
+            self._activity(now)
             manual = max(.001, manual or .001)
             if remaining <= buffered:
                 candidate = max(manual, display_cost)

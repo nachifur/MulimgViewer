@@ -169,9 +169,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
                          {'decision': frame.session.export_button_action(empty)})
         self.assertEqual(frame.session.export_button_action(empty), 'choose-directory')
         self.assertEqual(frame.session.export_button_action('.'), 'start')
-        with Image.open(browser.frame) as web, Image.open(frame.session.displayed_video_key[1]) as native:
+        native = frame.show_bmp_in_panel
+        with Image.open(browser.frame) as web:
             self.assertEqual(web.size, native.size)
             self.assertEqual(web.convert('RGB').tobytes(), native.convert('RGB').tobytes())
+            batch = frame.session.presented_batch
+            self.pump_until(lambda: frame.session.ready_frame(batch).path is not None)
+            with Image.open(frame.session.ready_frame(batch).path) as persisted:
+                self.assertEqual(web.convert('RGB').tobytes(), persisted.convert('RGB').tobytes())
 
         from zipfile import ZipFile
 
@@ -1148,8 +1153,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.run_timer_until(lambda: len(displayed) >= 8)
             self.assertEqual(displayed, list(range(21, 21 + len(displayed))))
             self.assertGreater(vm.perf_monitor.get_fps(), 0)
-            self.assertEqual(float(self.frame.interval.GetValue()), self.frame.session.cfg.interval)
-            self.assertGreaterEqual(self.frame.session.cfg.interval, 0.001)
+            # The editor rounds up to milliseconds. The playback clock
+            # retains the fractional period from the feedback controller.
+            actual = self.frame.session.cfg.interval
+            shown = float(self.frame.interval.GetValue())
+            self.assertEqual(self.frame.interval.GetValue(), self.frame.session.playback_controls().interval_text)
+            self.assertGreaterEqual(shown + 1e-12, actual)
+            self.assertLess(shown - actual, .001)
+            self.assertGreaterEqual(actual, 0.001)
         finally:
             self.frame.session.cfg.is_playing = False
             self.frame.play_timer.Stop()
@@ -1419,6 +1430,41 @@ class VideoGuiAsyncTests(unittest.TestCase):
         finally:
             frame.Hide()
 
+    def test_power_tooltip_hover_refresh_keeps_popup_and_label_geometry_stable(self):
+        frame = self.frame
+        target = frame.power_mode
+        frame.Show()
+        self.addCleanup(frame.Hide)
+        self.addCleanup(frame._hide_power_tooltip)
+        self.app.Yield(True)
+        long = 'CPU 100.0% | RAM 999 MiB\n' + 'Playback: 12.3 FPS | Supply: 13.0 FPS | ' * 3
+        short = 'CPU 9.0% | RAM 10 MiB\nPlayback: 9.1 FPS'
+        with patch.object(wx, 'GetMousePosition', side_effect=lambda: target.ClientToScreen((2, 2))), \
+                patch.object(frame.session, 'performance_tooltip', return_value=long) as message:
+            frame._show_power_tooltip(Mock())
+            popup = frame._power_tooltip
+            self.assertTrue(popup.IsShown())
+            self.assertEqual(popup.label.GetBackgroundStyle(), wx.BG_STYLE_PAINT)
+            bounds = popup.GetScreenRect()
+            self.assertFalse(bounds.Contains(wx.GetMousePosition()))
+            with patch.object(popup, 'Show', wraps=popup.Show) as show, \
+                    patch.object(popup, 'Hide', wraps=popup.Hide) as hide, \
+                    patch.object(popup, 'SetClientSize', wraps=popup.SetClientSize) as resize, \
+                    patch.object(popup.label, 'Refresh', wraps=popup.label.Refresh) as refresh:
+                for value in (short, long, short, short):
+                    message.return_value = value
+                    frame._refresh_power_tooltip()
+                    popup.label.Update()
+                    self.assertEqual(popup.GetScreenRect(), bounds)
+                    self.assertEqual(popup.label.GetSize(), popup.GetClientSize())
+                    self.assertIn(value.splitlines()[0], popup.label.GetLabel())
+                show.assert_not_called()
+                hide.assert_not_called()
+                resize.assert_not_called()
+                self.assertEqual(refresh.call_count, 3)
+                self.assertTrue(all(call.kwargs.get('eraseBackground') is False
+                                    for call in refresh.call_args_list))
+
     def test_power_tooltip_refreshes_during_24_source_playback(self):
         frame = self.frame
         sources = []
@@ -1487,11 +1533,14 @@ class VideoGuiAsyncTests(unittest.TestCase):
         try:
             cfg.video_mode = False
             cfg.is_playing = True
-            with patch.object(pacer, 'supply_period', return_value=.125):
+            with patch.object(pacer, 'supply_period', return_value=.001), \
+                    patch.object(pacer, 'observed_fps', return_value=8.):
                 lines = self.frame.session.performance_tooltip(tr).splitlines()
                 self.assertEqual(len(lines), 4)
                 self.assertIn('Supply: 8.00 FPS', lines[3])
-            with patch.object(pacer, 'supply_period', return_value=None):
+            with patch.object(pacer, 'observed_fps', return_value=0.):
+                self.assertIn('Supply: 0.00 FPS', self.frame.session.performance_tooltip(tr))
+            with patch.object(pacer, 'observed_fps', return_value=None):
                 self.assertIn('Supply: sampling...', self.frame.session.performance_tooltip(tr))
             cfg.is_playing = False
             self.assertNotIn('Supply:', self.frame.session.performance_tooltip(tr))
@@ -1568,12 +1617,13 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertNotIn('queued',text)
         self.assertNotIn('manual minimum',text)
 
-    def test_final_png_write_remains_charged_to_compose_in_images_and_video(self):
-        save=Image.Image.save
+    def test_final_png_write_remains_charged_to_compose_or_video_writer(self):
+        from mulimgviewer.src.cache_layout import save_cache_image as save
+        from mulimgviewer.src.video_manager import VideoManager
         def make_sampler(samples):
             def saving(image,path,*args,**kwargs):
                 name=Path(path).name if isinstance(path,(str,Path)) else ''
-                if name.startswith(('__image_','__tmp_batch_')):
+                if name.startswith('__image_'):
                     budget=self.frame.session.image_pipeline.processing.budget
                     with budget.condition:samples.append(budget.active_by_stage[2])
                 return save(image,path,*args,**kwargs)
@@ -1584,10 +1634,20 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.show_original_panel.SetValue(False)
             self.frame.show_all_func_layout.ChangeValue('2,1')
             samples=[]
-            with patch.object(Image.Image,'save',make_sampler(samples)):
+            if video:
+                commit = VideoManager._commit_page
+                def sample_commit(vm, page, config, canvas):
+                    writer = vm._page_writer
+                    with writer.condition:
+                        samples.append(0 < writer.bytes <= writer.limit and 0 < writer.pending <= writer.capacity)
+                    return commit(vm, page, config, canvas)
+                observer = patch.object(VideoManager, '_commit_page', sample_commit)
+            else:
+                observer = patch('mulimgviewer.src.image_pipeline.save_cache_image', make_sampler(samples))
+            with observer:
                 self.frame.refresh(None)
                 if video:
-                    self.pump_until(self.video_page_ready)
+                    self.pump_until(lambda: self.video_page_ready() and samples)
                 else:self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
             self.assertTrue(samples)
             self.assertTrue(all(count>0 for count in samples))
@@ -2002,6 +2062,82 @@ class VideoGuiAsyncTests(unittest.TestCase):
                                  color[:3])
                 self.assertEqual(native.GetAlpha(0, 0) if native.HasAlpha() else 255, color[3])
 
+    @unittest.skipUnless(wx.Platform == '__WXMSW__', 'Windows video bitmap presentation')
+    def test_video_canvas_reuses_widget_and_replaces_scaled_pixels_without_stale_tiles(self):
+        from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
+        self.frame._follow_system_scale = True
+        with patch.object(self.frame, 'GetDPIScaleFactor', return_value=1.5), \
+                patch.object(self.frame, 'GetContentScaleFactor', return_value=1):
+            image = Image.new('RGBA', (160, 96), (50, 100, 200, 255))
+            self.frame.display_bitmap(True, image, image.tobytes())
+            canvas = self.frame.img_last
+            self.assertIsInstance(canvas, TiledImageCanvas)
+            self.assertEqual(tuple(canvas.image_point(wx.Point(30, 60))), (20, 40))
+            self.assertEqual(tuple(self.frame._last_display_logical_size), (240, 144))
+            self.assertEqual(canvas.GetBitmap().ConvertToImage().GetBlue(0, 0), 200)
+            red = Image.new('RGBA', image.size, (255, 0, 0, 128))
+            with patch.object(canvas, '_tile', side_effect=AssertionError('Repacked a ready bitmap')):
+                self.frame.display_bitmap(True, red, red.tobytes())
+            self.assertIs(self.frame.img_last, canvas)
+            pixels = canvas.GetBitmap().ConvertToImage()
+            self.assertEqual((pixels.GetRed(0, 0), pixels.GetAlpha(0, 0)), (255, 128))
+            self.assertEqual(canvas.tile_bytes, 0)
+            with patch('mulimgviewer.desktop.ui.main._canvas_bitmap', side_effect=MemoryError):
+                self.frame.display_bitmap(True, image, image.tobytes())
+            self.assertIsNone(canvas.GetBitmap())
+            self.assertEqual(canvas._tile(0, 0).ConvertToImage().GetBlue(0, 0), 200)
+
+    @unittest.skipUnless(wx.Platform == '__WXMSW__', 'Windows video bitmap presentation')
+    def test_scrolled_video_canvas_preserves_boundary_pixels_across_bitmap_and_tile_changes(self):
+        from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
+        window = wx.Frame(None, size=(320, 180))
+        viewport = wx.ScrolledWindow(window)
+        viewport.SetScrollRate(1, 1)
+        source = Image.new('RGBA', (1024, 360), 'red')
+        source.paste('blue', (512, 0, 1024, 360))
+        bitmap = wx.Bitmap.FromBufferRGBA(*source.size, source.tobytes())
+        canvas = TiledImageCanvas(viewport, viewport, source, 1.5, viewport_backed=True, bitmap=bitmap)
+        viewport.SetVirtualSize((1536, 540))
+        try:
+            window.ShowWithoutActivating()
+            self.app.Yield(True)
+            viewport.Scroll(660, 60)
+            canvas._sync_viewport()
+            self.assertEqual(tuple(canvas.image_point(wx.Point(108, 30))), (512, 60))
+            for ready in (bitmap, None, bitmap):
+                with self.subTest(native=ready is not None):
+                    canvas.SetImage(source, ready)
+                    target = wx.Bitmap(240, 80)
+                    dc = wx.MemoryDC(target)
+                    try:
+                        with patch.object(canvas, 'GetUpdateRegion', return_value=wx.Region(0, 0, 240, 80)),                                 patch.object(wx, 'PaintDC', return_value=dc):
+                            canvas._paint(None)
+                    finally:
+                        dc.SelectObject(wx.NullBitmap)
+                    pixels = target.ConvertToImage()
+                    self.assertEqual((pixels.GetRed(95, 30), pixels.GetBlue(95, 30)), (255, 0))
+                    self.assertEqual((pixels.GetRed(120, 30), pixels.GetBlue(120, 30)), (0, 255))
+                    self.assertEqual(bool(canvas.tile_bytes), ready is None)
+            # A new wide image may be much shorter than the old one. Reuse the
+            # same DC buffer to detect stale pixels below its lower edge.
+            canvas.SetBackgroundColour(wx.Colour(20, 40, 60))
+            with Image.new('RGBA', (1024, 64), 'red') as short:
+                canvas.SetImage(short)
+                dc = wx.MemoryDC(target)
+                try:
+                    with patch.object(canvas, 'GetUpdateRegion', return_value=wx.Region(0, 0, 240, 80)), \
+                            patch.object(wx, 'PaintDC', return_value=dc):
+                        canvas._paint(None)
+                finally:
+                    dc.SelectObject(wx.NullBitmap)
+                pixels = target.ConvertToImage()
+                self.assertEqual(pixels.GetRed(120, 30), 255)
+                self.assertEqual(pixels.GetBlue(120, 70), 60)
+        finally:
+            window.Destroy()
+            self.app.Yield(True)
+            source.close()
+
     def test_native_bitmap_access_failure_falls_back_to_tiles_without_losing_geometry(self):
         from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
         image=Image.new('RGBA',(160,96),(20,40,60,128))
@@ -2075,6 +2211,16 @@ class VideoGuiAsyncTests(unittest.TestCase):
             event=wx.MouseEvent(wx.wxEVT_LEFT_DOWN);event.SetPosition((21,13))
             canvas.GetEventHandler().ProcessEvent(event)
             self.assertEqual(received,[(45021,13)])
+            for kind in (wx.EVT_LEFT_DCLICK, wx.EVT_LEFT_UP):
+                canvas.bind_image_mouse(kind, lambda e: received.append(tuple(e.GetPosition())))
+            for kind in (wx.EVT_LEFT_DOWN, wx.EVT_LEFT_DCLICK, wx.EVT_LEFT_UP):
+                event = wx.MouseEvent(kind.typeId)
+                event.SetPosition((21, 80))
+                canvas.GetEventHandler().ProcessEvent(event)
+            # Only the release of a drag is accepted below the image.
+            self.assertEqual(received, [(45021, 13), (45021, 80)])
+            self.assertEqual(canvas.visible_screen_rect().height, source.height)
+            self.assertEqual(canvas.visible_screen_rect().GetTopLeft(), canvas.ClientToScreen((0, 0)))
             self.assertLessEqual(canvas.tile_bytes,canvas.cache_limit)
         finally:
             window.Destroy();self.app.Yield(True);source.close()
@@ -2187,11 +2333,12 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_return_to_painted_page_supersedes_pending_load_without_cancelling_newer_request(self):
         vm=self.frame.session.video_pipeline;cfg=self.frame.session.cfg;token=vm._window_token
-        self.frame.session.displayed_video_key=(21,'painted',token)
+        states = {20: {}, 21: {}}
+        self.frame.session.displayed_video_key=(21,id(states[21]),token)
         first,second=Future(),Future();first.set_running_or_notify_cancel()
         from mulimgviewer.src.viewer_backend import PublishedPage
         def published(batch):
-            return PublishedPage(batch, vm._window_token, 'cached-page' if batch == 20 else 'painted', {})
+            return PublishedPage(batch, vm._window_token, 'cached-page' if batch == 20 else 'painted', states[batch])
         with patch.object(vm, 'published_page', side_effect=published), patch.object(
                 vm._display_executor, 'submit', side_effect=[first, second]) as submit:
             self.frame.session.request_current_pixels(submitted=True)
@@ -2497,6 +2644,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.refresh(None)
         self.pump_until(lambda:vm._window_token is not None and vm._window_token!=old
             and self.video_page_ready())
+        self.pump_until(lambda: vm._cached_batch_path(20) is not None)
         path=vm._cached_batch_path(20,validate=False)
         with Image.open(path) as image:
             alphas=set(image.convert('RGBA').getchannel('A').getdata())
@@ -3294,6 +3442,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.frame.show_img()
             self.app.Yield(True)
             self.assertEqual(len(calls),count)
+            self.pump_until(lambda: self.frame.session.ready_frame(5).path is not None)
             self.assertTrue(Path(self.frame.session.ready_frame(5).path).is_file())
 
     def test_image_status_click_identifies_folder_without_scanning_or_mutating_page(self):
@@ -4183,7 +4332,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.frame.session.status_grid = grid
         self.frame.update_status_bar_for_current_page()
         self.assertIn('Video 2/2', self.frame.main_status_bar.GetStatusText(1))
-        self.assertIn('Image File List', self.frame.main_status_bar.GetStatusText(2))
+        self.assertIn('Image/Video File List', self.frame.main_status_bar.GetStatusText(2))
         self.assertTrue(self.frame.session.cfg.video_mode)
         self.assertEqual(self.frame.session.cfg.status_input_mode, 3)
 
@@ -4202,7 +4351,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertEqual(len(self.frame.session.manager.flist),2)
         self.frame.session.status_grid = 0
         self.frame.update_status_bar_for_current_page()
-        self.assertIn('Image File List',self.frame.main_status_bar.GetStatusText(2))
+        self.assertIn('Image/Video File List',self.frame.main_status_bar.GetStatusText(2))
 
     def test_invalid_image_list_keeps_previous_manager_and_input(self):
         self._use_image_input()

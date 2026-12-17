@@ -167,6 +167,55 @@ def teardown(context):
 
 
 class SharedKernelBudgetTests(unittest.TestCase):
+    def test_waiting_compositor_gets_next_permit_after_budget_cut(self):
+        from mulimgviewer.src.pipeline_executor import PipelineWorkers
+        group = PipelineWorkers(3, 1)
+        decode = group.stages[0]
+        release = threading.Event()
+        finish = threading.Event()
+        try:
+            first = decode.submit(release.wait, 5)
+            second = decode.submit(finish.wait, 5)
+            group.configure(3, 1, total_budget=2)
+            queued = decode.submit(finish.wait, 5)
+            group.adjust_downstream_waiting('page', 1, lambda: None)
+            release.set()
+            self.assertTrue(first.result(timeout=3))
+            # The completion callback runs after the next dispatch. Even a
+            # full decode queue must leave room for the ready page.
+            self.assertTrue(group.reserve_downstream(1, 1))
+            group.adjust_downstream_waiting('page')
+            self.assertEqual(group.downstream_capacity()[0], 1)
+            group.reserve_downstream(-1, -1)
+            self.assertEqual(group.downstream_capacity()[0], 0)
+            finish.set()
+            self.assertTrue(second.result(timeout=3))
+            self.assertTrue(queued.result(timeout=3))
+        finally:
+            group.adjust_downstream_waiting('page')
+            release.set()
+            finish.set()
+            for stage in group.stages:
+                stage.shutdown(wait=True, cancel_futures=True)
+
+    def test_withdrawn_compositor_demand_releases_reserved_lane(self):
+        from mulimgviewer.src.pipeline_executor import PipelineWorkers
+        group = PipelineWorkers(3, 1)
+        finish = threading.Event()
+        try:
+            group.configure(3, 1, total_budget=3)
+            group.adjust_downstream_waiting('page', 1, lambda: None)
+            group.stages[0].submit(finish.wait, 5)
+            group.stages[0].submit(finish.wait, 5, cpu_cost=2)
+            self.assertEqual(group.downstream_capacity()[0], 2)
+            group.adjust_downstream_waiting('page')
+            self.assertEqual(group.downstream_capacity()[0], 0)
+        finally:
+            group.adjust_downstream_waiting('page')
+            finish.set()
+            for stage in group.stages:
+                stage.shutdown(wait=True, cancel_futures=True)
+
     def test_idle_parent_lanes_can_be_borrowed_but_decoder_cannot_oversubscribe(self):
         from mulimgviewer.src.pipeline_executor import PipelineWorkers
         group=PipelineWorkers(3,1)

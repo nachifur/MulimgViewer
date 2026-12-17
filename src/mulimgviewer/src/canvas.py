@@ -2,11 +2,13 @@
 import errno
 from io import BytesIO
 import mmap
+import os
 import shutil
 import tempfile
 import threading
 import traceback
 from PIL import Image
+import numpy as np
 from collections import OrderedDict
 from concurrent.futures import CancelledError
 from contextlib import contextmanager, nullcontext
@@ -48,6 +50,82 @@ class RenderLane:
 
 
 _large_render = RenderLane()
+
+
+class PackedCanvas(Image.Image):
+    """Single writable raster for mosaic assembly and subsequent read-only consumers."""
+
+    @classmethod
+    def create(cls, size, color):
+        width, height = size
+        rows = np.empty((height, width * 4), dtype=np.uint8)
+        image = Image.frombuffer('RGBA', size, rows, 'raw', 'RGBA', 0, 1)
+        image.__class__ = cls
+        image._storage = image.im, rows
+        image.readonly = 0
+        image.paste(color, (0, 0, width, height))
+        return image
+
+    def _packed_rows(self):
+        # A Pillow operation may have replaced the core or changed its mode.
+        storage = getattr(self, '_storage', None)
+        if storage is None:
+            return None
+        core, rows = storage
+        if self.im is core and self.mode == 'RGBA' and self.size == (rows.shape[1] // 4, len(rows)):
+            return rows
+        self._storage = None
+        return None
+
+    def close(self):
+        self._storage = None
+        super().close()
+
+
+class MosaicWriter:
+    """Assemble one new, solid-filled canvas, preserving Pillow paste order."""
+
+    def __init__(self, image):
+        self.image = image
+        # Do not retain a second reference to the raster. A cancelled Future
+        # may keep this writer's stack frame long after the image is closed.
+        self.fast = isinstance(image, PackedCanvas) and not image.readonly and image.getpixel((0, 0))[3] == 255
+        self.pending_alpha = False
+
+    def blit(self, tile, x, y):
+        rows = self.image._packed_rows() if self.fast else None
+        if (rows is None or tile.mode != 'RGB' or 'transparency' in tile.info
+                or not 0 < tile.width * tile.height * 4 <= STRIP_BYTES or x < 0 or y < 0
+                or x + tile.width > self.image.width or y + tile.height > self.image.height):
+            self.finish()
+            self.image.paste(tile, (x, y))
+            return
+        # Copy entire rows, including Pillow's unspecified fourth byte. Keep
+        # one tile in flight regardless of the number of video sources.
+        try:
+            packed = tile.tobytes('raw', 'RGBX')
+        except (ValueError, NotImplementedError):
+            # Keep the ordinary Pillow path for builds without this packer.
+            self.finish()
+            self.image.paste(tile, (x, y))
+            return
+        width = tile.width * 4
+        row = np.dtype((np.void, width))
+        # Describe the pitch directly. Older NumPy cannot reinterpret the
+        # item size of a non-contiguous two-dimensional slice with view().
+        pitch = rows.strides[0]
+        target = np.ndarray((tile.height,), dtype=row, buffer=rows,
+                            offset=int(y) * pitch + int(x) * 4, strides=(pitch,))
+        target[:] = np.frombuffer(packed, dtype=row)
+        self.pending_alpha = True
+
+    def finish(self):
+        # The background and all preceding RGB tiles are opaque. Resolve the
+        # alpha plane once before the first general paste or page publication.
+        if self.pending_alpha:
+            self.image._packed_rows()[:, 3::4] = 255
+            self.pending_alpha = False
+        self.fast = False
 
 
 class DiskCanvas(Image.Image):
@@ -100,9 +178,12 @@ def render_lane(size,priority=lambda:0,cancelled=lambda:False, *, mapped=None):
     return _large_render.acquire(priority,cancelled) if exclusive else nullcontext()
 
 
-def new_canvas(mode, size, color=None, *, directory=None, mapped=None):
+def new_canvas(mode, size, color=None, *, directory=None, mapped=None, packed=False):
     size = tuple(map(int, size))
     if not (disk_backed(size) if mapped is None else mapped):
+        if (packed and color is not None and mode == 'RGBA'
+                and 128 * 128 <= size[0] * size[1] and not tiled_display(size)):
+            return PackedCanvas.create(size, color)
         return Image.new(mode, size, color)
     if mode not in ('RGBA', 'RGBX'):
         raise ValueError('Disk-backed canvases require four-byte pixel modes')
@@ -274,6 +355,13 @@ def rgba_display(source):
                 raise MemoryError('Not enough system memory to decode this cached display safely')
         if disk_backed(source.size):return rgba_copy(source),None
         return (source.copy() if source.mode=='RGBA' else source.convert('RGBA')),None
+    if isinstance(source, PackedCanvas):
+        rows = source._packed_rows()
+        if rows is not None:
+            # The display outlives its cache entry. Take one contiguous snapshot
+            # so even an outstanding writable PixelAccess cannot change it.
+            data = rows.tobytes()
+            return Image.frombuffer('RGBA', source.size, data, 'raw', 'RGBA', 0, 1), data
     rgba=source if source.mode=='RGBA' else source.convert('RGBA')
     try:
         size=rgba.size
@@ -309,6 +397,19 @@ class CachedImageInfo(NamedTuple):
 
 
 class PixelCache:
+    @staticmethod
+    def _key(value):
+        # Windows writers may join a slash-delimited directory with a native
+        # filename. Match the Path spelling used by the lazy tile reader.
+        if os.altsep:
+            if isinstance(value, tuple) and len(value) > 1 and value[0] in ('preview', 'header'):
+                path = str(value[1])
+                if os.altsep in path:
+                    value = (value[0], path.replace(os.altsep, os.sep), *value[2:])
+            elif isinstance(value, (str, os.PathLike)):
+                return str(value).replace(os.altsep, os.sep)
+        return str(value)
+
     def __init__(self, limit=0):
         self.lock = threading.RLock()
         self.limit, self.bytes = max(0, int(limit)), 0
@@ -317,9 +418,19 @@ class PixelCache:
         self._priority = OrderedDict()
         self.priority_bytes = 0
         self._mapped_keys=set();self._mapped_id=None
+        self._closed = False
+
+    def close(self):
+        """Retire this cache permanently, including references held by old jobs."""
+        with self.lock:
+            self._closed = True
+            self.limit = 0
+            self.clear()
 
     def configure(self, limit):
         with self.lock:
+            if self._closed:
+                return
             self.limit = max(0, int(limit))
             self._trim()
 
@@ -341,12 +452,14 @@ class PixelCache:
             self._remove(next(iter(self._raw or self._priority)))
 
     def put(self, key, image, owner=None, priority=False):
-        key = str(key)
+        if owner is None:
+            owner = key
+        key = self._key(key)
         mapped=isinstance(image,DiskCanvas)
         weight = (4096 if mapped else 256+2*len(key)+2*len(str(owner or key)) if isinstance(image,CachedImageInfo) else
                   max(image.width * image.height * max(4,len(image.getbands())),int(getattr(image,'_video_buffer_bytes',0))))
         with self.lock:
-            if weight > self.limit:
+            if self._closed or weight > self.limit:
                 return False
             if mapped and self._mapped_id!=id(image):
                 # A handoff to the current display, not another raster cache:
@@ -358,7 +471,7 @@ class PixelCache:
                 return False
             if old is not None:
                 self._remove(key)
-            self.entries[key] = image, weight, str(owner) if owner is not None else key, priority
+            self.entries[key] = image, weight, str(owner), priority
             if mapped:
                 self._mapped_keys.add(key);self._mapped_id=id(image)
             self.bytes += weight
@@ -374,7 +487,7 @@ class PixelCache:
         return self.put(('header',str(path)),CachedImageInfo(tuple(size),mode),owner=owner or str(path),priority=True)
 
     def get(self, key):
-        key = str(key)
+        key = self._key(key)
         with self.lock:
             entry = self.entries.get(key)
             if entry is None:
@@ -382,6 +495,16 @@ class PixelCache:
             self.entries.move_to_end(key)
             (self._priority if entry[3] else self._raw).move_to_end(key)
             return entry[0]  # Immutable by convention; consumers resize/copy.
+
+    def take(self, key):
+        """Transfer an immutable raster out of the cache without charging it twice."""
+        key = self._key(key)
+        with self.lock:
+            entry = self.entries.get(key)
+            if entry is not None:
+                self._remove(key)
+                return entry[0]
+            return None
 
     def prune(self, allowed):
         with self.lock:
@@ -398,6 +521,16 @@ class PixelCache:
             self._mapped_keys.clear();self._mapped_id=None
 
 
+def video_preview_gap(source, target, *, lossy=False):
+    """Keep a recomputed video tile on the producer's exact resize policy."""
+    width, height = source
+    if width * height >= 1920 * 1080 and width >= 6 * target[0] and height >= 6 * target[1]:
+        return 3.0
+    if lossy and width >= 4 * target[0] and height >= 4 * target[1]:
+        return 2.0
+    return None
+
+
 class LazyVideoImage:
     """A closed-file image descriptor, materializing only the active tile.
 
@@ -406,8 +539,10 @@ class LazyVideoImage:
     """
     mode = 'RGB'
 
-    def __init__(self, path, provider=None):
+    def __init__(self, path, provider=None, *, image_inputs=None, video_preview=False):
         self.path, self.provider = str(path), provider
+        self._video_preview = video_preview
+        self._image_inputs = image_inputs
         cached = (provider(self.path) or provider(('header',self.path))) if provider else None
         if cached is not None:
             self.size = cached.size
@@ -415,10 +550,15 @@ class LazyVideoImage:
         else:
             # Pillow canonicalizes filename arguments on Windows. Internal
             # cache reads need no repeated filesystem path resolution.
-            with open(self.path,'rb') as stream, Image.open(stream) as source:
+            with self._open() as stream, Image.open(stream) as source:
                 self.size = source.size
                 self.mode = source.mode
         self.width, self.height = self.size
+
+    def _open(self):
+        if self._image_inputs is not None:
+            return self._image_inputs.open(self.path)
+        return open(self.path, 'rb')
 
     def __deepcopy__(self, memo):
         return self  # Descriptor and original pixels are immutable.
@@ -427,7 +567,7 @@ class LazyVideoImage:
         cached = self.provider(self.path) if self.provider else None
         if cached is not None:
             return getattr(cached, method)(*args, **kwargs)
-        with open(self.path,'rb') as stream, Image.open(stream) as source:
+        with self._open() as stream, Image.open(stream) as source:
             # JPEG sources are already RGB. Conversion before resize would
             # create an unnecessary full-resolution duplicate of each frame.
             if source.mode not in ('RGB','RGBA'):
@@ -435,18 +575,27 @@ class LazyVideoImage:
             return getattr(source, method)(*args, **kwargs)
 
     def resize(self, size, resample=Image.BICUBIC, **kwargs):
+        if kwargs:
+            # A crop box or explicit reduction cannot use a full-frame preview.
+            return self._apply('resize', size, resample, **kwargs)
         key = ('preview', self.path, tuple(size), int(resample))
         preview = self.provider(key) if self.provider else None
         if preview is not None:
             return preview.copy()
-        return self._apply('resize', size, resample, **kwargs)
+        return self._resize(size, resample)
+
+    def _resize(self, size, resample):
+        if self._video_preview and resample == Image.BICUBIC:
+            gap = video_preview_gap(self.size, size, lossy=self.path.lower().endswith(('.jpg', '.jpeg')))
+            return self._apply('resize', size, resample, reducing_gap=gap)
+        return self._apply('resize', size, resample)
 
     def render_tile(self, size, resample):
-        """Read-only input to the renderer, which creates its own RGBA tile."""
+        """Borrow a read-only tile. Only the compositor may use this shortcut."""
         preview = self.provider(('preview', self.path, tuple(size), int(resample))) if self.provider else None
         if preview is not None:
             return preview
-        return self if tuple(size) == self.size else self._apply('resize', size, resample)
+        return self if tuple(size) == self.size else self._resize(size, resample)
 
     def crop(self, *args, **kwargs):
         return self._apply('crop', *args, **kwargs)

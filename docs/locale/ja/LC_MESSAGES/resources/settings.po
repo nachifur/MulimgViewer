@@ -271,8 +271,11 @@ msgstr "通常のリセットでは,最後のセッションの設定が復元�
 msgid "拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。"
 msgstr "区切り線をドラッグして幅を変え、ダブルクリックで自動幅に戻せます。メインウィンドウでは `Alt+Shift+←/→` と `Alt+Shift+Home` も使えます。既存のカスタムキーが優先されます。幅と設定グループの展開状態は自動保存されます。"
 
-msgid "在 **Configuration** 中，**Preferences** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
-msgstr "**Configuration** の **Preferences** でショートカットと EXIF 表示項目を編集できます。**Import / Export** で JSON 設定を読み書きでき、両画面間で移せます。同名ファイルの置き換え時には確認があります。"
+msgid "**Defer video frame writes** 默认关闭。勾选后按 **Ctrl+R**，查看器可在原始视频帧写入缓存前显示预览。其他程序要等文件写入后才能读取它们。缓存格式单独设置。"
+msgstr "**Defer video frame writes** は既定で無効です。有効にして **Ctrl+R** を押すと、元の動画フレームをキャッシュに書き込む前にプレビューを表示できます。他のプログラムは書き込み完了後にファイルを読み取れます。キャッシュの形式は別に設定します。"
+
+msgid "在 **Configuration** 中，**Shortcuts / EXIF** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
+msgstr "**Configuration** の **Shortcuts / EXIF** でショートカットと EXIF 表示項目を編集できます。**Import / Export** で JSON 設定を読み書きでき、両画面間で移せます。同名ファイルの置き換え時には確認があります。"
 
 
 msgid "**Display scale / Zoom scale** 填水平、垂直比例。**Image size / Zoom size** 填宽、高像素，`-1,-1` 表示自动。勾选 **Match image ratio** 后，放大框与放大图按原图宽高比计算。**Follow system scale** 默认关闭。勾选后按 Refresh，画布和控件间距会跟随缩放。网页的物理显示大小也受浏览器页面缩放影响。导出比例在 **Save Settings** 单独设置。"

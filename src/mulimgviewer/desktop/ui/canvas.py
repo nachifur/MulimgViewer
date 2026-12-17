@@ -12,7 +12,7 @@ class TiledImageCanvas(wx.Panel):
     tile_size=DISPLAY_TILE_SIZE
     cache_limit=8*1024**2
 
-    def __init__(self,parent,viewport,image,scale=1.0, *, viewport_backed=None):
+    def __init__(self,parent,viewport,image,scale=1.0, *, viewport_backed=None, bitmap=None):
         super().__init__(parent)
         self.viewport=viewport
         self.tiles=OrderedDict()
@@ -23,7 +23,7 @@ class TiledImageCanvas(wx.Panel):
         self.viewport_backed=(round(max(image.size)*scale)>32767
                               if viewport_backed is None else viewport_backed)
         self._synced_origin = None
-        self.SetImage(image)
+        self.SetImage(image, bitmap)
         if self.viewport_backed:
             viewport.Bind(wx.EVT_SCROLLWIN,self._viewport_changed)
             viewport.Bind(wx.EVT_SIZE,self._viewport_changed)
@@ -69,13 +69,23 @@ class TiledImageCanvas(wx.Panel):
             if self.viewport_backed or self.display_scale != 1:
                 event=wx.MouseEvent(event)
                 event.SetPosition(self.image_point(event.GetPosition()))
+                # A viewport-backed child also receives clicks in the blank
+                # margin. Keep release and captured motion for drags exiting it.
+                if event_type in (wx.EVT_LEFT_DOWN, wx.EVT_LEFT_DCLICK):
+                    x, y = event.GetPosition()
+                    if not (0 <= x < self.image.width and 0 <= y < self.image.height):
+                        return
             handler(event)
         self.Bind(event_type,logical_event)
 
-    def SetImage(self,image):
-        # Pixels belong to the immutable displayed frame. No full wx bitmap
-        # or second RGBA byte buffer is needed for this backend.
+    def GetBitmap(self):
+        return self.bitmap
+
+    def SetImage(self, image, bitmap=None):
+        # A small video page can use a single ready bitmap. Larger canvases
+        # still materialize just the visible tiles from the immutable frame.
         self.image=image
+        self.bitmap=bitmap
         self.tiles.clear();self.tile_bytes=0
         self.Refresh(False)
 
@@ -106,6 +116,12 @@ class TiledImageCanvas(wx.Panel):
                 self.ScreenToClient(self.viewport.ClientToScreen((0,0))))
         return wx.Rect(origin,self.viewport.GetClientSize()).Intersect(wx.Rect(0,0,max(1,round(self.image.width*self.display_scale)),max(1,round(self.image.height*self.display_scale))))
 
+    def visible_screen_rect(self):
+        rect = self.visible_rect()
+        origin = self.image_origin()
+        rect.Offset(self.ClientToScreen((0, 0)) - origin)
+        return rect
+
     def _paint(self,event):
         origin=self.image_origin()
         update=self.GetUpdateRegion().GetBox()
@@ -114,17 +130,25 @@ class TiledImageCanvas(wx.Panel):
         # BeginPaint validates the native update region on Windows. Capture
         # it before constructing PaintDC, otherwise repaint can look empty.
         dc=wx.PaintDC(self)
+        dc.SetBackground(wx.Brush(self.GetBackgroundColour()))
+        if self.viewport_backed:
+            # The child spans the viewport. A shorter replacement can leave
+            # pixels from the old frame beyond the new image's clipping box.
+            dc.Clear()
         if visible.IsEmpty():return
         try:
             local=wx.Rect(visible)
             local.Offset(-origin.x,-origin.y)
             with wx.DCClipper(dc,local):
-                dc.SetBackground(wx.Brush(self.GetBackgroundColour()))
-                dc.Clear()
+                if not self.viewport_backed:
+                    dc.Clear()
                 step=self.tile_size
                 scale=self.display_scale
                 dc.SetDeviceOrigin(-origin.x,-origin.y)
                 dc.SetUserScale(scale,scale)
+                if self.bitmap is not None:
+                    dc.DrawBitmap(self.bitmap, 0, 0, True)
+                    return
                 for y in range(int(visible.y/scale)//step*step,min(self.image.height, math.ceil((visible.y+visible.height)/scale)),step):
                     for x in range(int(visible.x/scale)//step*step,min(self.image.width, math.ceil((visible.x+visible.width)/scale)),step):
                         dc.DrawBitmap(self._tile(x,y),x,y,True)
@@ -276,6 +300,9 @@ class CanvasControlsMixin:
         if self.start_flag:
             self._paint_canvas_outline(x, y)
         w, h = self.show_bmp_in_panel.size
+        if not self.start_flag and not (0 <= x < w and 0 <= y < h):
+            self._clear_canvas_hover(event)
+            return
         px = max(0, min(x, w - 1))
         py = max(0, min(y, h - 1))
         xy_grid = self.session.canvas_origin_at(px, py)
@@ -337,17 +364,14 @@ class CanvasControlsMixin:
     def _route_canvas_wheel(self, event):
         # Native wheel events can reach an ancestor of the canvas. Use the
         # event's pointer position and modifiers independently of key focus.
-        horizontal = event.GetWheelAxis() == wx.MOUSE_WHEEL_HORIZONTAL
-        zoom = self.magnifier.Value and (event.ControlDown() or event.CmdDown())
-        if horizontal or zoom:
-            receiver = event.GetEventObject()
-            if not isinstance(receiver, wx.Window):
-                receiver = self
-            point = receiver.ClientToScreen(event.GetPosition())
-            viewport = self.scrolledWindow_img
-            if viewport.GetClientRect().Contains(viewport.ScreenToClient(point)):
-                self.img_wheel(event)
-                return
+        receiver = event.GetEventObject()
+        if not isinstance(receiver, wx.Window):
+            receiver = self
+        point = receiver.ClientToScreen(event.GetPosition())
+        viewport = self.scrolledWindow_img
+        if viewport.GetClientRect().Contains(viewport.ScreenToClient(point)):
+            self.img_wheel(event)
+            return
         event.Skip()
 
     def _toggle_canvas_tool(self, control, cursor):

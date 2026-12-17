@@ -125,7 +125,7 @@ def image_memory_tooltip(manager, canvas, grid=0, translate=tr):
     return '\n'.join(lines)
 
 
-def selection_info(manager, cfg, grid=0, translate=tr):
+def selection_info(manager, cfg, grid=0, translate=tr, *, painted_batch=None):
     """Resolve layout cell -> source, using only already displayed metadata."""
     paths = getattr(manager, 'flist', [])
     slot = source_slot(manager, grid)
@@ -155,7 +155,11 @@ def selection_info(manager, cfg, grid=0, translate=tr):
         return None
     count = max(1, int(manager.count_per_action))
     within = slot % count if manager.type in (0, 1) and not manager.parallel_to_sequential else slot
-    hint = int(getattr(manager, 'action_count', 0)) * count + within
+    # A seek advances the cursor before the new page replaces flist. Using
+    # that cursor can index an entire folder or select the wrong duplicate.
+    if painted_batch is None:
+        painted_batch = getattr(manager, 'action_count', 0)
+    hint = int(painted_batch) * count + within
     position, total, folder, folders = index.locate(paths[slot], hint)
     if position is None or folder is None:
         return None
@@ -170,9 +174,9 @@ def painted_grid_at(manager, x, y):
 
 
 def selection_fields(manager, cfg, grid, batch, selected_box, box_count, translate=tr):
-    from .data import loaded_input_mode
-    info = selection_info(manager,cfg,grid,translate)
-    mode = translate(loaded_input_mode(manager,cfg,painted=True))
+    from .data import input_mode_label, loaded_input_mode
+    info = selection_info(manager, cfg, grid, translate, painted_batch=batch)
+    mode = translate(input_mode_label(loaded_input_mode(manager, cfg, painted=True)))
     page = f'{translate("Page")} {batch+1}/{max(1,manager.max_action_num)}'
     position = info['position'] if info else translate('No source selected')
     total = min(box_count,len(getattr(manager,'crop_points',())))

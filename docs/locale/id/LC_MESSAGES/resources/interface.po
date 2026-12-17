@@ -84,8 +84,8 @@ msgstr "Buka → Sequential / Parallel auto"
 msgid "**Ctrl+E** 打开单个来源；**Ctrl+A** 打开并自动发现并行来源。"
 msgstr "**Ctrl+E** membuka satu sumber; **Ctrl+A** membuka folder dan menemukan sumber paralel."
 
-msgid "Open → Parallel manual / Image File List"
-msgstr "Buka → Manual Parallel / Gambar File List"
+msgid "Open → Parallel manual / Image/Video File List"
+msgstr "Buka → Paralel manual / Daftar berkas gambar/video"
 
 msgid "**Ctrl+M** 手动选择来源；**Ctrl+F** 打开图像或视频文件清单。"
 msgstr "**Ctrl+M** memilih sumber secara manual; **Ctrl+F** membuka daftar file gambar atau video."
@@ -150,8 +150,23 @@ msgstr "Ini adalah standar. Jika Anda memuat konfigurasi jalan pintas khusus, gu
 msgid "右键菜单与底部反馈"
 msgstr "Feedback menu konteks dan status"
 
-msgid "鼠标在图像区时，滚轮可上下移动画布，Shift 加滚轮可横向移动。开启工具栏放大镜后，Ctrl 加滚轮会改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
-msgstr "Dengan penunjuk di atas area gambar, gunakan roda untuk menopang secara vertikal dan Shift dengan roda untuk menopang secara horizontal. Dengan pembesar bar alat diaktifkan, Ctrl dengan roda berubah **Skala tampilan** dan memperbarui halaman. Untuk tanaman resolusi asli, aturlah skala tampilan dan zoom seperti yang ditunjukkan di [Tips praktis](large-images.md)."
+msgid "**拖放输入。** 桌面端可直接拖入文件或文件夹。网页端可向图像区拖入本机绝对路径或本地文件 URI，每行一个。浏览器未提供路径时，请用 **Open** 选择。"
+msgstr "**Seret dan lepas.** Di aplikasi desktop, lepaskan berkas atau folder secara langsung. Di peramban, seret jalur lokal absolut atau URI berkas lokal ke area gambar, satu per baris. Jika peramban menyembunyikan jalur, gunakan **Open**."
+
+msgid "勾选 **Video mode** 后拖入一个或多个文件夹，程序会切换到 **Parallel auto**，按拖入顺序递归扫描各目录。每个目录内按路径排序，重复路径只保留第一次。若任一目录没有支持的视频，原画面会保留。按 **Ctrl+R** 可重新扫描。用 **Parallel manual** 手动输入时，每行填一个视频文件路径。"
+msgstr "Saat **Video mode** aktif, melepas satu atau beberapa folder akan mengaktifkan **Parallel auto**. Aplikasi memindai tiap folder beserta subfoldernya sesuai urutan pelepasan, mengurutkan berkas menurut jalur di setiap folder dan hanya memakai kemunculan pertama tiap jalur. Jika ada folder tanpa video yang didukung, tampilan saat ini tetap dipertahankan. Tekan **Ctrl+R** untuk memindai ulang. Dalam **Parallel manual**, masukkan satu jalur berkas video per baris."
+
+msgid "Full screen"
+msgstr "Layar penuh"
+
+msgid "**F11** 切换全屏。默认按 **Esc** 时，优先取消正在拖画的框，其次暂停播放和批量保存。两者都无需处理时退出全屏。"
+msgstr "**F11** mengaktifkan atau menonaktifkan layar penuh. Secara bawaan, **Esc** memprioritaskan pembatalan kotak yang sedang digambar, lalu menjeda pemutaran dan penyimpanan massal. Jika keduanya tidak diperlukan, tombol ini keluar dari layar penuh."
+
+msgid "如果浏览器拦截快捷键，请改用相应的菜单项或工具栏按钮。"
+msgstr "Jika peramban mengambil alih pintasan, gunakan menu atau tombol bilah alat yang sesuai."
+
+msgid "鼠标在图像区时，纵向滚轮可上下平移画布，选框模式下则移动选中的框。横向滚轮或 **Shift+滚轮** 可左右平移画布。开启工具栏放大镜后，**Ctrl+滚轮** 可改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
+msgstr "Di area gambar, roda vertikal menggeser kanvas ke atas dan bawah atau memindahkan kotak yang dipilih dalam mode pemilihan kotak. Gunakan roda horizontal atau **Shift+roda** untuk menggeser kanvas ke samping. Saat kaca pembesar di bilah alat aktif, **Ctrl+roda** mengubah **Display scale** dan menyegarkan halaman. Untuk memeriksa detail pada skala 1:1, atur skala tampilan dan pembesaran sesuai [kiat praktis](large-images.md)."
 
 msgid "右键目标图可直接刷新、翻页、保存，或用 **Select image** 按点击位置挑图。放大镜开启后可追加同尺寸框；已有框时可清空，选中单框后可移动或删除该框。填写 **Rename** 旁的文字后，右键菜单还会出现 **Inject title**，仅作用于点中的图。挑图范围和输出示例见{ref}`挑图和导出 <select-export>`。"
 msgstr "Klik kanan pada target untuk memperbarui, mengubah halaman, menyimpan, atau menggunakan **Pilih gambar** untuk memilih berdasarkan posisi. Dengan pembesar aktif Anda dapat menambahkan kotak yang cocok. Kotak yang ada dapat dibersihkan, dan kotak yang dipilih dapat dipindahkan atau dihapus. Masukkan teks di samping **Nama baru** untuk membuat **Injeksi judul** tersedia untuk gambar yang diklik. Lihatlah {ref}`Pilih dan ekspor <select-export>` untuk contoh ruang lingkup dan output."

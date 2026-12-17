@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from functools import partial
 from shutil import copyfile, copymode, move
 import textwrap
 import tempfile
@@ -19,7 +20,7 @@ from reportlab.pdfgen import canvas
 from .image_encoding import JPG, PNG, PDF
 from reportlab.pdfbase import pdfmetrics
 
-from .canvas import LazyVideoImage, disk_backed, new_canvas, source_resolution
+from .canvas import LazyVideoImage, MosaicWriter, disk_backed, new_canvas, source_resolution
 from .data import ImgData
 from .utils import rgb2hex
 
@@ -479,7 +480,9 @@ class ImgUtils():
         use_disk=disk_backed((target_width,target_height)) if mapped is None else mapped
         if memory_limit is not None and not use_disk and target_width * target_height * 4 > memory_limit:
             raise MemoryError('Video canvas exceeds the memory budget; reduce preview size or layout')
-        img = new_canvas('RGBA', (target_width, target_height), gap_color, mapped=use_disk)
+        img = new_canvas('RGBA', (target_width, target_height), gap_color,
+                         mapped=use_disk, packed=memory_limit is not None)
+        writer = MosaicWriter(img)
 
         # Fill the image
         layout_list.reverse()
@@ -566,15 +569,7 @@ class ImgUtils():
                                             im_ = func(
                                                 im, id=img_list[iy_0, ix_0, iy_1, ix_1][1])
                                             if im_:
-                                                # if func == title_preprocessing:
-                                                    # print("[PASTE TITLE cell]",
-                                                    #     "level0", (iy_0, ix_0),
-                                                    #     "level1", (iy_1, ix_1),
-                                                    #     "level2", (iy_2, ix_2),
-                                                    #     "paste_xy", (x, y),
-                                                    #     "title_size", im_.size,
-                                                    #     "base_img_size", img.size)
-                                                img.paste(im_, (x, y))
+                                                writer.blit(im_, x, y)
                                                 if title_hook and func == title_preprocessing:
                                                     title_hook(func.__self__, img_list[iy_0, ix_0, iy_1, ix_1][1], x, y)
                                     i += 1
@@ -589,10 +584,11 @@ class ImgUtils():
 
                             x = x_offset_0
                             y = y_offset_0+y_offset_1+y_offset_2+gap_add_new_title
-                            img.paste(im_, (x, y))
+                            writer.blit(im_, x, y)
                             if title_hook:
                                 title_hook(title_preprocessing.__self__, img_list[iy_0, ix_0, 0, 0][1], x, y)
 
+        writer.finish()
         return img, xy_grids_output, xy_grids_id_list
 
     def identity_transformation(self, img, id=0, rowcol=None):
@@ -969,6 +965,7 @@ class ImgManager(ImgData):
                 self.flist = list(normalized)
             self._flist_groups = groups
 
+        image_inputs = getattr(self, '_image_inputs', None)
         for i, path in enumerate(self_flist):
             path = Path(path)
             processed=getattr(self,'_custom_results',None)
@@ -978,7 +975,8 @@ class ImgManager(ImgData):
             provider=getattr(self,'_video_pixel_provider',None)
             use_header = cached_paths is not None or getattr(self, '_video_deferred_page', None) is not None
             header=provider(('header',str(path))) if provider and use_header else None
-            if (header is not None or path.is_file()) and path.suffix.lower() in self.format_group:
+            known_file = image_inputs is not None and str(path) in image_inputs.sizes
+            if (header is not None or known_file or path.is_file()) and path.suffix.lower() in self.format_group:
                 if path.suffix.lower() in [".tiff", ".tif"]:
                     img = imageio.imread(path)
                     if img.dtype != np.uint8:
@@ -989,7 +987,10 @@ class ImgManager(ImgData):
                         if any(self.layout_params[17][11:13]) else
                         {"raw_exif": {}, "formatted_exif": {}, "has_exif": False})
                 elif cached_paths is not None or (getattr(self, '_video_lazy_frames', False) and not show_custom_func):
-                    img_list.append(LazyVideoImage(path, getattr(self, '_video_pixel_provider', None)))
+                    video_preview = (cached_paths is None and image_inputs is None
+                                     and getattr(self, 'video_mode', False))
+                    img_list.append(LazyVideoImage(path, provider, image_inputs=image_inputs,
+                                                   video_preview=video_preview))
                     self.full_exif_cache[i] = (self.extract_complete_exif(self.flist[i])
                         if any(self.layout_params[17][11:13]) else
                         {'raw_exif': {}, 'formatted_exif': {}, 'has_exif': False})
@@ -1466,9 +1467,6 @@ class ImgManager(ImgData):
             self._show_all_func_layout = None
             self._func_layout_vertical = False
             self.get_img_list(show_custom_func=self.layout_params[32], flist=flist)  # Generate image list
-        self.set_scale_mode(img_mode=img_mode)
-        if img_mode == 0:
-            self.draw_points = draw_points
         self.img_vertical = self.layout_params[24]
         self.one_img_vertical = self.layout_params[25]
         self.img_unit_vertical = self.layout_params[26]
@@ -1739,9 +1737,13 @@ class ImgManager(ImgData):
                 self.pdf_title_layers.clear()
             self._last_title_layout = None
             title_hook = self._title_capture_hook if self.collect_pdf_layers else None
+            prepare = self.ImgF.identity_transformation
+            if self.show_original or self.show_crop:
+                prepare = self.img_preprocessing
+                if not self.show_crop and not self.one_img and self.img_alpha == 255:
+                    prepare = partial(prepare, for_paste=True)
             self.img, self.xy_grid, self.xy_grids_id_list = self.ImgF.layout_2d(
-                layout_list, self.gap_color, list(self.img_list),
-                self.img_preprocessing if self.show_original or self.show_crop else self.ImgF.identity_transformation,
+                layout_list, self.gap_color, list(self.img_list), prepare,
                 img_preprocessing_sub, [self.img_vertical, self.one_img_vertical, self.img_unit_vertical],self.onetitle,
                 [self.title_init,self.title_preprocessing], title_hook=title_hook)
 
@@ -1796,7 +1798,7 @@ class ImgManager(ImgData):
             return None
         if id >= len(self.title_list):
             id = 0
-        title_max_size = copy.deepcopy(self.title_max_size)
+        title_max_size = self.title_max_size
         original_id = id
         if hasattr(self, '_original_row_col') and len(self.layout_params) > 38 and self.layout_params[38]:
             show_all_func_layout = self.layout_params[39] if len(self.layout_params) > 39 else "2,2"
@@ -1819,20 +1821,13 @@ class ImgManager(ImgData):
         if original_id * 2 + 1 >= self.title_size.shape[0]:
             original_id = 0
 
-        line_height = int(self.title_setting[8])
         text = self.title_list[id]
-        # Bounding boxes do not depend on the backing image's dimensions.
-        im_tmp = Image.new('RGBA', (1, 1), self.gap_color)
-        draw_tmp = ImageDraw.Draw(im_tmp)
-
-        if "\n" not in text:
-            bbox = draw_tmp.textbbox((0, 0), text, font=self.font)
-        else:
-            bbox = draw_tmp.multiline_textbbox((0, 0), text, font=self.font)
-
-        actual_width = max(title_max_size[0], bbox[2] - bbox[0] + 20)
-        actual_height = max(bbox[3] - bbox[1], 1)
-        text_bbox_h = bbox[3] - bbox[1]
+        # title_init measured this exact text after wrapping. Use the display
+        # slot for glyph bounds and the source slot for algorithm alignment.
+        left, top = self.title_size[2 * id].tolist()
+        right, bottom = self.title_size[2 * id + 1].tolist()
+        actual_width = max(title_max_size[0], right - left + 20)
+        text_bbox_h = bottom - top
 
         # Fonts need at least a minimal height
         try:
@@ -1845,45 +1840,13 @@ class ImgManager(ImgData):
         actual_height = max(text_bbox_h, min_font_h, 1)
         img = Image.new('RGBA', (actual_width, actual_height), self.gap_color)
         draw = ImageDraw.Draw(img)
-        title_size = self.title_size[original_id*2+1, :]
-        delta_x = max(0,int((title_max_size[0]-title_size[0])/2))
-        # one_size = int(int(self.title_setting[8])/2)#int(title_size[0]/int(len(self.title_list[id])))
-        # wrapper = textwrap.TextWrapper(width=int(int(title_max_size[0])/int(one_size)))
-        # lines = self.title_list[id].split('\n')
-        title_position=self.title_setting[10]
-        if delta_x + title_size[0] >  title_max_size[0]:
-            delta_x = 0
-        title_position=self.title_setting[10]
-        if title_position == 0:
-            # left
-            delta_x = 0
-        elif title_position == 1:
-            # center
-            # delta_x = max(0,int((title_max_size[0]-title_size[0])/2))
-            delta_x = max(0, int((actual_width - title_size[0]) / 2))
-        elif title_position == 2:
-            # right
-            # delta_x = title_max_size[0]-title_size[0]
-            delta_x = max(0, actual_width - title_size[0])
-
-        draw.multiline_text((delta_x, -bbox[1]), text, align="left", font=self.font, fill=self.text_color)
+        space = max(0, actual_width - int(self.title_size[original_id * 2 + 1, 0]))
+        title_position = self.title_setting[10]
+        delta_x = space // 2 if title_position == 1 else space if title_position == 2 else 0
+        draw.multiline_text((delta_x, -top), text, align="left", font=self.font, fill=self.text_color)
         if self.collect_pdf_layers:
             lines = text.split("\n")
             spacing = getattr(self, "_title_line_spacing", 4)
-            try:
-                ascent, descent = self.font.getmetrics()
-            except:
-                ascent, descent = (0, 0)
-            # calculate per-line offsets similar to Pillow rendering
-            lines = text.split("\n")
-            spacing = getattr(self, "_title_line_spacing", 4)
-
-            try:
-                ascent, descent = self.font.getmetrics()
-            except:
-                ascent, descent = (0, 0)
-
-            lines = text.split("\n")
 
             baseline_offsets = []
             cursor_top = 0
@@ -1897,9 +1860,7 @@ class ImgManager(ImgData):
             # Total text height (last line does not add extra spacing)
             text_total_h = cursor_top - spacing if lines else 0
 
-            # On the Pillow side you call draw.multiline_text((delta_x, -bbox[1]), ...)
-            # Keep this padding_top to match the downward shift
-            padding_top = -bbox[1] if bbox[1] < 0 else 0
+            padding_top = max(0, -top)
             padding_bottom = max(0, actual_height - (padding_top + text_total_h))
 
             # Final stored offsets = baseline offsets + padding_top
@@ -1992,6 +1953,8 @@ class ImgManager(ImgData):
                 title_list.append(title)
         else:
             parents = self._video_source_parents() if self.title_setting[3] else {}
+            inputs = getattr(self, '_image_inputs', None)
+            video_page = getattr(self, '_video_deferred_page', None)
             for i, path_or_img in enumerate(self.img_list if is_show_all_func else self.flist):
                 if is_show_all_func:
                     if isinstance(path_or_img, Image.Image):
@@ -2020,7 +1983,11 @@ class ImgManager(ImgData):
                     path = Path(path_or_img)
                     original_id = i
 
-                if path.is_file() and path.suffix.lower() in self.format_group:
+                known_file = inputs is not None and str(path) in inputs.sizes
+                # A leased frame already has its final display name. Its PNG
+                # may still be encoding while we measure and draw the title.
+                known_frame = video_page is not None and video_page.signature(path) is not None
+                if (known_frame or known_file or path.is_file()) and path.suffix.lower() in self.format_group:
                     title = ""
                     if self.title_setting[3]:
                         title = title + self.display_source_parent(path, parents)
@@ -2063,7 +2030,7 @@ class ImgManager(ImgData):
 
         return self.title_max_size
 
-    def img_preprocessing(self, img, rowcol=[1,1]):
+    def img_preprocessing(self, img, rowcol=[1,1], *, for_paste=False):
         is_blank = hasattr(img, '_is_blank') and img._is_blank
         if self.custom_resolution:
             # custom image resolution
@@ -2076,6 +2043,8 @@ class ImgManager(ImgData):
         resize_tile = self.custom_resolution or self.img_stitch_mode != 1
         if resize_tile and isinstance(img, LazyVideoImage):
             img = img.render_tile((width, height), Image.BICUBIC)
+            if for_paste and isinstance(img, Image.Image) and img.mode in ('RGB', 'RGBA') and not is_blank:
+                return img
         elif (width, height) != img.size:
             if not self.custom_resolution and self.img_stitch_mode == 1:
                 left, upper = (img.width-width)/2, (img.height-height)/2

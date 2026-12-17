@@ -5,11 +5,13 @@ import json
 import numpy as np
 import os
 import shutil
+import stat
 import threading
 import time
 import uuid
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
+from io import BytesIO
 from pathlib import Path
 
 from .cache_layout import (
@@ -35,13 +37,48 @@ from .custom_func.contract import (
 from .custom_pipeline import CustomPipeline, current_only
 from .image_encoding import cache_png_level, cache_quality, manager_cache_format
 from .viewer_backend import ViewerBackend
+from .video_writer import FileLocks
 from .playback_policy import PlaybackPacer, available_memory_bytes
 from .render_layout import gap_pair
 from .resources import cache_window, composition_workers
 
 
 # Algorithm mosaics and final composition
-def mosaic_request_key(manager,index,inputs,points,batch):
+class _ImageInputs:
+    """Keep small compressed originals between header lookup and tile decode.
+
+    Each active image mosaic worker owns one buffer, released on exit. The
+    buffers together use at most 16 MiB or 1/32 of the image memory budget.
+    Large files still use closed-file descriptors and decode one tile at a time.
+    """
+    def __init__(self, memory, workers):
+        total = 16 * 1024**2
+        if memory is not None:
+            total = min(total, max(0, memory) // 32)
+        self.remaining = min(1024**2, total // workers)
+        self.sizes = {}
+        self.encoded = {}
+
+    def open(self, path):
+        if path in self.encoded:
+            return BytesIO(self.encoded[path])
+        size = self.sizes.get(path, 0)
+        if 0 < size <= min(self.remaining, 64 * 1024):
+            with open(path, 'rb') as stream:
+                data = stream.read(size + 1)
+            # A concurrent replacement may no longer fit the captured size.
+            if len(data) == size:
+                self.remaining -= size
+                self.encoded[path] = data
+                return BytesIO(data)
+        return open(path, 'rb')
+
+    def clear(self):
+        self.sizes.clear()
+        self.encoded.clear()
+
+
+def mosaic_request_key(manager,index,inputs,points,batch, *, image_inputs=None):
     params=copy.deepcopy(manager.layout_params)
     if len(params)>41:params[41]=manager_cache_format(manager)
     params[32]=False;params[37]=0;params[38]=False;params[39]='1,1';params[40]=False;params[33]='';params[36]=False;params[35]=1
@@ -54,6 +91,8 @@ def mosaic_request_key(manager,index,inputs,points,batch):
                 signature.append((str(path), version))
                 continue
         info = os.stat(path)
+        if image_inputs is not None and stat.S_ISREG(info.st_mode):
+            image_inputs.sizes[str(path)] = info.st_size
         signature.append((str(path), info.st_size, info.st_mtime_ns))
     key='mosaic:'+hashlib.sha256(repr((params,cache_quality(manager),cache_png_level(manager),tuple(manager.gap_color),int(getattr(manager,'img_alpha',255)),signature,points,batch,
         getattr(manager,'exif_cache_key',None))).encode('utf-8')).hexdigest()
@@ -80,7 +119,8 @@ def _finish_reference_geometry(render, geometry):
 class MosaicStage:
     def __init__(self, cache):
         self.cache=cache
-        self.pool=ThreadPoolExecutor(max(1,os.cpu_count() or 1),thread_name_prefix='algorithm-stitch')
+        self.workers = max(1, os.cpu_count() or 1)
+        self.pool=ThreadPoolExecutor(self.workers,thread_name_prefix='algorithm-stitch')
         self.completed=0;self.seconds=0.
 
     @contextmanager
@@ -110,6 +150,7 @@ class MosaicPlan:
         self.batch=batch;self.owner=owner;self.epoch=epoch;self.points=points;self.cancelled=cancelled
         self.entries=[];self.futures={};self.lock=threading.RLock();self.closed=False
         # A reused reference future costs this page no new render work.
+        self.published = False
         self.reference_work_seconds = 0.
         self.indices=display_indices(manager._custom_algorithm_registry,manager.layout_params)
         self.reference=original_index(manager._custom_algorithm_registry)
@@ -128,7 +169,14 @@ class MosaicPlan:
                     self.futures[index]=future
 
     def _request(self,index,inputs):
-        key,params,algorithm=mosaic_request_key(self.manager,index,inputs,self.points,self.batch)
+        image_inputs = None
+        if index == self.reference:
+            # Reuse the signature's regular-file check for video too. Its
+            # own pixel cache already owns the previews and frame buffers.
+            memory = self.cache.budget.memory if self.owner == 'image' else 0
+            image_inputs = _ImageInputs(memory, self.stage.workers)
+        key,params,algorithm=mosaic_request_key(self.manager,index,inputs,self.points,self.batch,
+                                               image_inputs=image_inputs)
         with self.cache.lock:
             if self.cache.closed or self.cancelled():raise CancelledError()
             self.cache._retire_versions(key,algorithm,(self.owner,self.epoch,self.batch))
@@ -148,7 +196,7 @@ class MosaicPlan:
                         dependencies = ()
                     else:
                         dependencies = (self.reference_geometry,)
-                    entry['future']=self.cache.scheduler.submit(self.stage.pool,self._build,index,inputs,params,entry,algorithm,
+                    entry['future']=self.cache.scheduler.submit(self.stage.pool,self._build,index,inputs,params,entry,algorithm,image_inputs,
                         dependencies=dependencies,priority=lambda:self.cache._image_priority(self.owner,self.batch))
                     if index == self.reference:
                         geometry = entry['geometry']
@@ -161,9 +209,19 @@ class MosaicPlan:
             entry['used']=time.monotonic();self.entries.append(entry)
             return entry['future']
 
-    def _build(self,index,inputs,params,entry,algorithm):
+    def _build(self, index, inputs, params, entry, algorithm, image_inputs=None):
+        try:
+            return self._render(index, inputs, params, entry, algorithm, image_inputs)
+        finally:
+            # Failed futures can retain tracebacks and their render snapshots.
+            if image_inputs is not None:
+                image_inputs.clear()
+
+    def _render(self, index, inputs, params, entry, algorithm, image_inputs):
         prepare_started = time.perf_counter()
         manager=self.manager.video_stitch_snapshot()
+        if image_inputs is not None:
+            manager._image_inputs = image_inputs
         manager.layout_params=params
         if index != self.reference:
             params[6] = list(self.reference_geometry.result())
@@ -213,40 +271,69 @@ class MosaicPlan:
             if flag!=0 or manager.img is None:raise RuntimeError(f'{algorithm}: mosaic failed')
             state={name:getattr(manager,name) for name in RENDER_STATE if hasattr(manager,name)}
             state['_rendered_canvas_size'] = manager.img.size
+            pixels = manager.img
+            publish = getattr(self.manager, '_publish_video_mosaic', None)
+
+            def persist(encoding=None):
+                # The scheduler unwraps the writer's Future, keeping the
+                # private artifact leased until its files really exist.
+                try:
+                    checkpoint()
+                    self.cache.request_prune()
+                    entry['directory'].mkdir(parents=True, exist_ok=True)
+                    path=entry['directory']/page_name(self.batch,cache_image_extension(self.manager))
+                    with open(path, 'wb') as stream:
+                        if encoding is None:
+                            save_cache_image(pixels, stream, cache_image_extension(self.manager),
+                                             checkpoint=checkpoint, jpeg_quality=cache_quality(self.manager),
+                                             png_level=cache_png_level(self.manager))
+                        else:
+                            stream.write(encoding.get_bytes())
+                    info=path.with_suffix('.json')
+                    info.write_text(json.dumps(dict(algorithm=algorithm,page=self.batch+1,
+                        inputs=list(self.paths)),ensure_ascii=False,indent=2),encoding='utf-8')
+                    amount=path.stat().st_size+info.stat().st_size
+                    with self.cache.lock:
+                        entry['bytes']=amount
+                        entry['reserved']=0
+                    if stale():raise CancelledError()
+                    target=self.cache.visible.root/component(algorithm)/'stitched'
+                    entry['_public_target']=target;entry['_public_files']={'frames/'+path.name:path,'json/'+info.name:info}
+                    self.cache.publish_entry(entry,lambda:not self.cancelled())
+                    with self.cache.lock:
+                        entry['bytes']=amount+entry.get('_visible_copied',0);entry['reserved']=0
+                    if pixel_cache is not None:
+                        current=self.cache.windows.get(self.owner,(None,None,None))[2]
+                        if encoding is None and (not isinstance(pixels,DiskCanvas) or self.batch==current):
+                            owner = getattr(self.manager, '_video_pixel_owner', None) if self.owner == 'video' else None
+                            pixel_cache.put(str(path), pixels, owner=owner, priority=True)
+                        pixel_cache.put_header(str(path),pixels.size,pixels.mode)
+                    return str(path), state
+                except BaseException:
+                    self.cache.visible.remove(entry)
+                    self.cache._remove(entry['directory'])
+                    raise
+                finally:
+                    with self.cache.lock:
+                        entry['reserved'] = 0
+
             try:
                 checkpoint()
-                self.cache.request_prune()
-                entry['directory'].mkdir(parents=True)
-                path=entry['directory']/page_name(self.batch,cache_image_extension(self.manager))
-                with open(path,'wb') as stream:save_cache_image(manager.img,stream,cache_image_extension(self.manager),checkpoint=checkpoint,jpeg_quality=cache_quality(self.manager),png_level=cache_png_level(self.manager))
-                info=path.with_suffix('.json')
-                info.write_text(json.dumps(dict(algorithm=algorithm,page=self.batch+1,
-                    inputs=list(self.paths)),ensure_ascii=False,indent=2),encoding='utf-8')
-                amount=path.stat().st_size+info.stat().st_size
-                with self.cache.lock:
-                    entry['bytes']=amount
-                    entry['reserved']=0
-                if stale():raise CancelledError()
-                target=self.cache.visible.root/component(algorithm)/'stitched'
-                entry['_public_target']=target;entry['_public_files']={'frames/'+path.name:path,'json/'+info.name:info}
-                self.cache.publish_entry(entry,lambda:not self.cancelled())
-                with self.cache.lock:
-                    entry['bytes']=amount+entry.get('_visible_copied',0);entry['reserved']=0
-                if pixel_cache is not None:
-                    current=self.cache.windows.get(self.owner,(None,None,None))[2]
-                    if not isinstance(manager.img,DiskCanvas) or self.batch==current:
-                        pixel_cache.put(str(path),manager.img,priority=True)
-                    pixel_cache.put_header(str(path),manager.img.size,manager.img.mode)
+                result = None
+                if (publish is not None and index == self.reference and tuple(self.indices) == (index,)
+                        and not isinstance(pixels, DiskCanvas)):
+                    result = publish(pixels, state, persist, started, preparation_seconds)
+                    self.published = result is not None
+                if result is None:
+                    result = persist()
                 render_seconds = time.perf_counter() - started
                 if index == self.reference:
                     self.reference_work_seconds = preparation_seconds + render_seconds
                 with self.cache.lock:
-                    self.stage.completed+=1;self.stage.seconds+=render_seconds
-                return str(path),state
-            except BaseException:
-                self.cache.visible.remove(entry);self.cache._remove(entry['directory']);raise
+                    self.stage.completed += 1
+                    self.stage.seconds += render_seconds
+                return result
             finally:
-                with self.cache.lock:entry['reserved']=0
                 manager.clear_cache()
 
     def dependencies(self,processed):
@@ -341,12 +428,19 @@ RENDER_STATE = (
 
 
 class ImagePipeline:
+    # A short grace period only for speculative disk work on a cached reversal.
+    _REVERSAL_GRACE = 1 / 30
+
     def __init__(self, directory, notify, dispatch):
         self.directory = Path(directory)
         self.cache_root=(self.directory.parent.parent if self.directory.name=='frames' and self.directory.parent.name=='composed'
                          else self.directory.parent)
         self.notify, self.dispatch = notify, dispatch
         self.lock = threading.RLock()
+        self.page_io_lock = FileLocks()
+        self._window_changed = threading.Condition(self.lock)
+        self._prefetch_after = 0.
+        self._previous_batch = None
         self.coordinator = ThreadPoolExecutor(1, thread_name_prefix='image-schedule')
         self.display = ThreadPoolExecutor(1, thread_name_prefix='image-display')
         self.pool = None
@@ -367,6 +461,7 @@ class ImagePipeline:
         self.output_pixels = self.input_pixels = 0
         self.last_error = None
         self._pump_queued = False
+        self._catalog_pending = False
         self._legacy_cleaned = False
         self._published_files = {}
         self._jumped = False
@@ -375,6 +470,7 @@ class ImagePipeline:
 
     def _schedule(self):
         with self.lock:
+            self._window_changed.notify()
             if self.closed or self._pump_queued:
                 return
             self._pump_queued = True
@@ -409,6 +505,13 @@ class ImagePipeline:
             self.settings = settings
             self.template, self.points, self.custom = template, points, custom
             self._jumped = abs(batch - getattr(self, 'batch', batch)) > 1
+            # Moving back and forth between two ready pages otherwise
+            # repeatedly creates and deletes the same outer cache files.
+            reversal = (previous is not None and self.window != previous
+                        and batch == self._previous_batch and batch in self.cache
+                        and self.batch in self.cache)
+            self._prefetch_after = time.monotonic() + self._REVERSAL_GRACE if reversal else 0.
+            self._previous_batch = self.batch if previous is not None else None
             self.batch, self.direction = batch, direction
             self.failed.discard(batch)  # A fresh user request can retry a failed page.
             self.budget, self.memory = budget, memory
@@ -426,21 +529,59 @@ class ImagePipeline:
         self._schedule()
 
     def _pump(self):
-        # This is the only thread that publishes/deletes PNGs and resizes pools.
-        available = available_memory_bytes()
+        # The coordinator is serial. Allow one follow-up while this pass is
+        # doing I/O, so a change of source or window cannot lose its wake-up.
         with self.lock:
-            template=getattr(self,'template',None)
-            current_window=self.window
-            current=getattr(self,'batch',0)
-        if template is not None and current_window is not None:
-            if getattr(self,'_catalog_pending',False):
-                self._catalog_pending=False
-                write_source_catalog(template,self.cache_root,split_media=True)
-            self.processing.set_window('image',('image',repr(getattr(template,'input_path',''))),current_window,current,active_cache_names(template))
-            self.processing.request_prune()
-        with self.lock:
+            # Display workers can consume cached pages immediately. An
+            # uncached request wakes this coordinator without any delay.
+            while not self.closed and self.window is not None and self.batch in self.cache:
+                delay = self._prefetch_after - time.monotonic()
+                if delay <= 0:
+                    break
+                self._window_changed.wait(delay)
             self._pump_queued = False
             if self.closed:
+                return
+            generation = self.generation
+            template = getattr(self, 'template', None)
+            window = self.window
+            current = getattr(self, 'batch', None)
+            catalog_pending = self._catalog_pending
+        try:
+            if window is not None:
+                if catalog_pending:
+                    write_source_catalog(template, self.cache_root, split_media=True)
+                    with self.lock:
+                        if self.closed or generation != self.generation:
+                            return
+                        self._catalog_pending = False
+                epoch = ('image', repr(getattr(template, 'input_path', '')))
+                active = active_cache_names(template)
+                # Invalidation precedes the first video window. Recheck under
+                # the lock shared by both window writers, without nesting the
+                # image lock, so an old image pass cannot cancel that video.
+                with self.processing.lock:
+                    if (self.closed or generation != self.generation
+                            or window != self.window or current != self.batch):
+                        return
+                    self.processing.set_window('image', epoch, window, current, active)
+                self.processing.request_prune()
+            self._pump_pages(template, generation)
+        except Exception as exc:
+            # No caller waits on the coordinator future. Wake both file and
+            # pixel consumers on failure and let an explicit request retry.
+            with self.lock:
+                if (self.closed or generation != self.generation or self.window is None
+                        or current != self.batch):
+                    return
+                self.failed.add(current)
+                self.last_error = str(exc) or type(exc).__name__
+            self.dispatch(self.notify, current, generation, self.last_error)
+
+    def _pump_pages(self, template, requested_generation):
+        available = available_memory_bytes()
+        with self.lock:
+            if self.closed or requested_generation != self.generation:
                 return
             completed = [(key, f) for key, f in self.running.items() if f.done()]
             completed.sort(key=lambda item: item[0][1] != self.batch)
@@ -454,8 +595,8 @@ class ImagePipeline:
                     if (not isinstance(exc, CancelledError) and generation == self.generation
                             and self.window is not None and self.window[0] <= batch <= self.window[1]):
                         self.failed.add(batch)
-                        self.last_error = str(exc)
-                        notices.append((batch, generation, str(exc)))
+                        self.last_error = str(exc) or type(exc).__name__
+                        notices.append((batch, generation, self.last_error))
                     continue
                 valid = (not self.closed and generation == self.generation and self.window is not None
                          and self.window[0] <= batch <= self.window[1])
@@ -463,21 +604,24 @@ class ImagePipeline:
                 if valid:
                     self.output_pixels = max(self.output_pixels, pixels)
                     self.input_pixels = max(self.input_pixels, inputs)
-                # Workers write generation-specific temporaries; only this
-                # coordinator publishes validated results to the shared filenames.
+                # A fixed cache root shares page names with the video writer.
+                # Serialize replacement and catalog updates, never GUI requests.
+                publication_error = None
                 self.lock.release()
                 try:
                     if valid:
-                        path = self.directory / page_name(batch,cache_image_extension(template))
-                        os.replace(temporary, path)
-                        self._published_files[path] = path.stat()
-                        write_page_catalog(path,batch,'image',state.get('flist',()),state.get('_rendered_canvas_size'))
-                    else:
+                        path = self.directory / page_name(batch, cache_image_extension(template))
+                        with self.page_io_lock:
+                            valid = not self.closed and generation == self.generation
+                            if valid:
+                                os.replace(temporary, path)
+                                self._published_files[path] = path.stat()
+                                write_page_catalog(path, batch, 'image', state.get('flist', ()),
+                                                   state.get('_rendered_canvas_size'))
+                    if not valid:
                         Path(temporary).unlink(missing_ok=True)
                 except OSError as exc:
-                    valid = False
-                    self.last_error = str(exc)
-                    notices.append((batch, generation, str(exc)))
+                    publication_error = str(exc) or type(exc).__name__
                     try:
                         Path(temporary).unlink(missing_ok=True)
                     except OSError:
@@ -486,6 +630,11 @@ class ImagePipeline:
                     self.lock.acquire()
                 if (valid and not self.closed and generation == self.generation
                         and self.window is not None and self.window[0] <= batch <= self.window[1]):
+                    if publication_error is not None:
+                        self.failed.add(batch)
+                        self.last_error = publication_error
+                        notices.append((batch, generation, publication_error))
+                        continue
                     self.cache[batch] = (str(path), state, duration)
                     self.supply_pacer.publish(generation, batch, time.perf_counter())
                     if batch == self.batch:
@@ -502,6 +651,12 @@ class ImagePipeline:
                 for batch in list(self.cache):
                     if not lo <= batch <= hi:
                         self.cache.pop(batch, None)
+                        # A rebuilt page reuses the same path and generation.
+                        # It needs fresh pixels even if an old paint is pending.
+                        if self.display_key is not None and self.display_key[1] == batch:
+                            self.display_key = None
+                        if self.displayed_key is not None and self.displayed_key[1] == batch:
+                            self.displayed_key = None
                 memory = self.memory
                 if available is not None:
                     memory = min(memory, int(available * .9)) if memory is not None else int(available * .9)
@@ -529,19 +684,32 @@ class ImagePipeline:
                         except OSError:
                             pass
                     self._names_migrated = True
+                retry_count = 0
                 for path, published in list(self._published_files.items()):
                     if str(path) not in keep:
                         try:
-                            current = path.stat()
-                            if (current.st_dev, current.st_ino, current.st_mtime_ns, current.st_size) == (
-                                    published.st_dev, published.st_ino, published.st_mtime_ns, published.st_size):
-                                path.unlink(missing_ok=True)
-                                remove_page_catalog(path)
-                        except OSError:
+                            with self.page_io_lock:
+                                current = path.stat()
+                                if (current.st_dev, current.st_ino, current.st_mtime_ns, current.st_size) == (
+                                        published.st_dev, published.st_ino, published.st_mtime_ns, published.st_size):
+                                    path.unlink(missing_ok=True)
+                                    remove_page_catalog(path)
+                        except FileNotFoundError:
                             pass
+                        except OSError:
+                            # A reader can still hold a handle on Windows.
+                            # Retry on the next demand, without spinning or
+                            # retaining unbounded permanently locked paths.
+                            if retry_count < 64:
+                                retry_count += 1
+                                continue
                         self._published_files.pop(path, None)
             finally:
                 self.lock.acquire()
+            # Cleanup ran without the lock. A source change has queued its
+            # own pass, and a closed pipeline must not start another pool.
+            if self.closed or requested_generation != self.generation:
+                return
             self.retired_pools = [pool for pool in self.retired_pools
                                   if any(thread.is_alive() for thread in pool._threads)]
             if not self.running and self.window is None:
@@ -558,24 +726,31 @@ class ImagePipeline:
                 self.pool = ThreadPoolExecutor(self.workers, thread_name_prefix='image-stitch')
             if self.window is not None and self.pool and self.workers == self.desired_workers:
                 lo, hi = self.window
+                focus_only = current_only(self.template)
                 # Measure complete, usable pages across all processing stages.
                 # Cache hits and full-window idle time are not new production.
                 wanted = [batch for batch in range(lo, hi + 1)
                           if batch not in self.cache and batch not in self.failed
-                          and (not current_only(self.template) or batch == self.batch)]
+                          and (not focus_only or batch == self.batch)]
                 self.supply_pacer.request(self.generation, wanted, self.window,
                                           self.batch, self.direction, time.perf_counter())
                 order = (self.batch + sign * distance
                          for distance in range(max(self.batch - lo, hi - self.batch) + 1)
                          for sign in ((self.direction, -self.direction) if distance else (1,))
                          if lo <= self.batch + sign * distance <= hi)
-                # A jump invalidates most existing prefetch work. Let the
-                # missing visible page use the render and disk bandwidth first.
-                if self._jumped and self.batch not in self.cache and self.batch not in self.failed:
-                    order = (self.batch,)
+                # Repeated jumps discard the previous window. Start with the
+                # visible page, then one neighbour in the browsing direction.
+                # A second cached page or a normal step restores full prefetch.
+                limit = self.workers
+                if self._jumped and self.batch not in self.failed:
+                    if self.batch not in self.cache:
+                        order = (self.batch,)
+                    elif len(self.cache) == 1:
+                        limit = 1
                 for batch in order:
-                    if current_only(self.template) and batch!=self.batch:continue
-                    if len(self.running) >= self.workers:
+                    if focus_only and batch != self.batch:
+                        continue
+                    if len(self.running) >= limit:
                         break
                     key = self.generation, batch
                     if batch in self.cache or batch in self.failed or key in self.running:
@@ -609,11 +784,15 @@ class ImagePipeline:
         return self._compose_pixels(template,points,custom,batch,generation)
 
     def _compose_steps(self,template,points,batch,generation):
+        def cancelled():
+            window = self.window
+            return (self.closed or generation != self.generation or window is None
+                    or not window[0] <= batch <= window[1])
+
+        if cancelled():
+            raise CancelledError()
         manager=template.video_stitch_snapshot();manager.set_action_count(batch)
-        with self.lock:window=self.window
-        if window is None:raise CancelledError()
         epoch=('image',repr(manager.input_path))
-        def cancelled():return self.closed or generation!=self.generation
         started=time.perf_counter();paths=manager.get_flist()
         with ExitStack() as stack:
             plan, results = yield from ViewerBackend.prepare_page(
@@ -705,10 +884,13 @@ class ImagePipeline:
                 with self.lock:
                     if self.display_future is f:
                         self.display_future = None
-                    if (self.closed or serial != self.request_serial or key != self.display_key
-                            or key[0] != self.generation or batch != self.batch):
+                    if self.closed or serial != self.request_serial or key != self.display_key:
                         return
+                    # Returning to the displayed page can supersede this
+                    # request without starting another display worker.
                     self.display_key = None
+                    if key[0] != self.generation or batch != self.batch:
+                        return
                     if error:
                         self.cache.pop(batch, None)
                         self.failed.discard(batch)
@@ -724,8 +906,12 @@ class ImagePipeline:
     def close(self):
         with self.lock:
             self.closed = True
+            self._window_changed.notify()
             self.request_serial += 1
             completed = [f for f in self.running.values() if f.done()]
+            # Active jobs already own a done callback, which unlinks late
+            # results. The closed pipeline must not retain their tracebacks.
+            self.running.clear()
         self.processing.close()
         for future in completed:
             self._task_done(future)

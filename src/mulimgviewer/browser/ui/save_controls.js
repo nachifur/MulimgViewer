@@ -10,6 +10,10 @@ function bindSaveControls() {
 
 let pendingExport=null, submittingSave=false;
 let exportSequence=-1, exportCanPress=true, outputDirectoryWrites=Promise.resolve();
+let saveShortcutHelp=null, exportResumable=false;
+function updateSaveTooltip(){
+ if(saveShortcutHelp)el('save').title=exportResumable?saveShortcutHelp.resumeSave:saveShortcutHelp.save;
+}
 function syncExportButtons(){
  for(const id of ['save','menu_save','contextSave','quickPick']){
   const button=el(id);
@@ -23,8 +27,9 @@ function displayExportStatus(state){
  if(state.sequence<exportSequence)return;
  exportSequence=state.sequence;
  exportCanPress=state.can_press;
+ exportResumable=state.resumable;
  syncExportButtons();
- el('save').title=state.tooltip;
+ updateSaveTooltip();
  showExport(state.text);
 }
 let exportWatch=null;

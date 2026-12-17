@@ -22,7 +22,9 @@ class StatusBarMixin:
         if width < 4:
             return
         scale = max(1, self.FromDIP(100)) / 100
-        measured = [bar.GetTextExtent(bar.GetStatusText(i)).width / scale for i in range(4)]
+        # Only the mode and position determine column widths. Paths and
+        # export progress have a fixed share of the remaining space.
+        measured = [bar.GetTextExtent(bar.GetStatusText(i)).width / scale for i in (0, 1)]
         widths = tuple(round(value*scale) for value in status_widths(width/scale, measured))
         widths = widths[:-1] + (width-sum(widths[:-1]),)
         if widths != getattr(self, '_status_widths', None):
@@ -59,11 +61,14 @@ class StatusBarMixin:
                     text = f"{tr('Fast scroll')} | {text}"
                 if self.main_status_bar.GetStatusText(field) != str(text):
                     self.main_status_bar.SetStatusText(str(text), field)
-                    changed = True
+                    changed |= field < 2
                 if hasattr(self, '_status_field_tooltips'):
                     self._status_field_tooltips[field] = str(text)
         if changed:
             self._fit_status_fields()
+
+    def _update_save_tooltip(self, resumable):
+        self.save_butoon.SetToolTip(self._shortcut_help['resumeSave' if resumable else 'save'])
 
     def _present_export_feedback(self):
         feedback = self.session.export_feedback(tr)
@@ -71,11 +76,10 @@ class StatusBarMixin:
         bar = self.main_status_bar
         if bar.GetStatusText(3) != text:
             bar.SetStatusText(text, 3)
-            self._fit_status_fields()
         self._status_field_tooltips[3] = text
         self.save_butoon.Enable(feedback['can_press'])
         self.menu_save.Enable(feedback['can_press'])
-        self.save_butoon.SetToolTip(feedback['tooltip'])
+        self._update_save_tooltip(feedback['resumable'])
 
     def show_transient_command_error(self, text):
         self._transient_command_error = text

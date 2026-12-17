@@ -3,8 +3,23 @@ msgstr ""
 "Language: en\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "鼠标在图像区时，滚轮可上下移动画布，Shift 加滚轮可横向移动。开启工具栏放大镜后，Ctrl 加滚轮会改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
-msgstr "With the pointer over the image area, use the wheel to pan vertically and Shift with the wheel to pan horizontally. With the toolbar magnifier enabled, Ctrl with the wheel changes **Display scale** and refreshes the page. For native-resolution crops, set the display and zoom scales as shown in [Practical tips](large-images.md)."
+msgid "**拖放输入。** 桌面端可直接拖入文件或文件夹。网页端可向图像区拖入本机绝对路径或本地文件 URI，每行一个。浏览器未提供路径时，请用 **Open** 选择。"
+msgstr "**Drag and drop.** On the desktop, drop files or folders directly. In the browser, drag absolute local paths or local file URIs into the image area, one per line. If the browser hides the paths, use **Open**."
+
+msgid "勾选 **Video mode** 后拖入一个或多个文件夹，程序会切换到 **Parallel auto**，按拖入顺序递归扫描各目录。每个目录内按路径排序，重复路径只保留第一次。若任一目录没有支持的视频，原画面会保留。按 **Ctrl+R** 可重新扫描。用 **Parallel manual** 手动输入时，每行填一个视频文件路径。"
+msgstr "With **Video mode** enabled, dropping one or more folders switches to **Parallel auto**. The viewer scans each folder recursively in drop order, sorts files by path within each folder and keeps the first occurrence of each path. If any folder has no supported videos, the current view stays in place. Press **Ctrl+R** to rescan. In **Parallel manual**, enter one video file path per line."
+
+msgid "Full screen"
+msgstr "Full screen"
+
+msgid "**F11** 切换全屏。默认按 **Esc** 时，优先取消正在拖画的框，其次暂停播放和批量保存。两者都无需处理时退出全屏。"
+msgstr "**F11** toggles full screen. By default, **Esc** cancels a box being drawn, then pauses playback and batch saving on the next press. If neither action is needed, it exits full screen."
+
+msgid "如果浏览器拦截快捷键，请改用相应的菜单项或工具栏按钮。"
+msgstr "If the browser intercepts a shortcut, use the corresponding menu item or toolbar button."
+
+msgid "鼠标在图像区时，纵向滚轮可上下平移画布，选框模式下则移动选中的框。横向滚轮或 **Shift+滚轮** 可左右平移画布。开启工具栏放大镜后，**Ctrl+滚轮** 可改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
+msgstr "Over the image area, the vertical wheel pans up and down or moves the selected box in individual-box mode. Use the horizontal wheel or **Shift+wheel** to pan sideways. With the toolbar magnifier enabled, **Ctrl+wheel** changes **Display scale** and refreshes the page. For 1:1 detail, set the display and zoom scales as shown in [Practical tips](large-images.md)."
 
 msgid "工具栏、菜单与快捷键"
 msgstr "Toolbar, menus and shortcuts"
@@ -84,8 +99,8 @@ msgstr "Open → Sequential / Parallel auto"
 msgid "**Ctrl+E** 打开单个来源；**Ctrl+A** 打开并自动发现并行来源。"
 msgstr "**Ctrl+E** opens one source; **Ctrl+A** opens a folder and discovers parallel sources."
 
-msgid "Open → Parallel manual / Image File List"
-msgstr "Open → Parallel manual / Image File List"
+msgid "Open → Parallel manual / Image/Video File List"
+msgstr "Open → Parallel manual / Image/Video File List"
 
 msgid "**Ctrl+M** 手动选择来源；**Ctrl+F** 打开图像或视频文件清单。"
 msgstr "**Ctrl+M** selects sources manually; **Ctrl+F** opens an image or video file list."

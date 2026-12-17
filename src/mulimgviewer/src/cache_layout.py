@@ -7,6 +7,7 @@ import stat
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -75,13 +76,17 @@ def save_cache_image(image,path,extension,checkpoint=None,jpeg_quality=100,png_l
     short_jpeg = extension != 'png' and image.width * image.height <= 2 * 1024**2
     if checkpoint is not None:
         checkpoint()
-        if hasattr(path,'write') and not short_jpeg:
-            original=path
-            class Writer:
-                def write(self,data):checkpoint();return original.write(data)
-                def flush(self):return original.flush()
-                def fileno(self):raise io.UnsupportedOperation('Use cancellable write chunks')
-            path=Writer()
+    if extension == 'png' and png_level == 1:
+        from .cache_png import save_preview_png
+        if save_preview_png(image, path, checkpoint):
+            return
+    if checkpoint is not None and hasattr(path,'write') and not short_jpeg:
+        original=path
+        class Writer:
+            def write(self,data):checkpoint();return original.write(data)
+            def flush(self):return original.flush()
+            def fileno(self):raise io.UnsupportedOperation('Use cancellable write chunks')
+        path=Writer()
     # The encoder reads the same mapping. Paging of temporary canvas pixels
     # is managed by the OS and needs no synchronous writeback before encoding.
     if extension=='png':
@@ -180,13 +185,16 @@ def write_page_catalog(image_path,batch,media,inputs,size=None):
     if size is None:
         with Image.open(image_path) as image:size=image.size
     target=page_catalog_path(image_path)
-    target.parent.mkdir(parents=True,exist_ok=True)
+    if not target.parent.is_dir():
+        target.parent.mkdir(parents=True,exist_ok=True)
     temporary=target.with_name('__tmp_'+uuid.uuid4().hex)
     try:
         temporary.write_text(json.dumps(dict(page=batch+1,media=media,inputs=list(inputs),
             size=list(size),frame=str(Path(image_path).absolute())),ensure_ascii=False,indent=2),encoding='utf-8')
         os.replace(temporary,target)
-    finally:temporary.unlink(missing_ok=True)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def remove_page_catalog(image_path):
@@ -278,37 +286,86 @@ class VisibleCache:
     page/version replace a public view without changing any active reader's data.
     """
     def __init__(self, root, reserve=None, release=None):
+        # Never let a pre-existing junction redirect clear_owned() to a
+        # different tree. Resolve aliases in the parent only after this check.
+        self._entry(Path(root))
         self.root=canonical_path(root);self.lock=threading.RLock();self.owners={}
         self.reserve=reserve;self.release=release
         self.file_users={};self.metadata={};self.algorithm_locks={}
+        self._changing = set()
+        self._parent_files = {}
 
     def _algorithm_lock(self, path):
         # Independent algorithms publish to disjoint trees. Keep only their
         # own IO serialized; the registry lock never spans filesystem work.
         value=Path(os.path.abspath(path))
         try:
-            name=value.relative_to(self.root).parts[:2]
-            if not name:raise ValueError('Cache target must name a layer')
+            parts=value.relative_to(self.root).parts[:2]
+            if not parts:raise ValueError('Cache target must name a layer')
+            name=Path(*parts)
         except (ValueError,IndexError):raise ValueError('Cache target escaped its root')
         with self.lock:return self.algorithm_locks.setdefault(name,threading.RLock())
 
-    def _inside(self, path, checked=None):
-        value=Path(os.path.abspath(path))
-        if checked is None:checked={}
-        root=checked.get('root')
-        if root is None:root=checked['root']=canonical_path(self.root)
-        # Validate directory containment, not the final hard-linked filename.
-        # On Windows a hard link may canonicalize to its private work alias;
-        # that does not mean the public pathname escaped its directory.
-        parent=checked.get(value.parent)
-        if parent is None:parent=checked[value.parent]=canonical_path(value.parent)
-        if self.root not in value.parents or (parent!=root and root not in parent.parents):
-            raise ValueError(f'Cache target escaped its root: {value!r} (parent {parent!r}, root {root!r}, lexical root {self.root!r})')
-        try:info=value.lstat()
-        except FileNotFoundError:info=None
-        if info is not None and (stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',0x400)):
+    @staticmethod
+    def _entry(path):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        if (stat.S_ISLNK(info.st_mode)
+                or getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)):
             raise ValueError('Cache target must not be a symlink or junction')
+        return info
+
+    def _inside(self, path, checked=None, *, directory=False, create=False):
+        """Validate each distinct directory chain within one locked operation."""
+        value = Path(os.path.abspath(path))
+        if self.root not in value.parents:
+            raise ValueError(f'Cache target escaped its root: {value!r}')
+        if checked is None:
+            checked = {}
+        if self.root not in checked:
+            if canonical_path(self.root) != self.root:
+                raise ValueError('Cache root changed during use')
+            checked[self.root] = True
+        parent = value if directory else value.parent
+        if parent not in checked:
+            # A new descendant must recheck even previously used ancestors.
+            item = self.root
+            for part in parent.relative_to(self.root).parts:
+                item = item / part
+                info = self._entry(item)
+                if info is None and create:
+                    item.mkdir(parents=True, exist_ok=True)
+                    info = self._entry(item)
+                if info is not None and not stat.S_ISDIR(info.st_mode):
+                    raise NotADirectoryError(item)
+            checked[parent] = True
+        if not directory:
+            # A hard link may resolve to the private work alias on Windows.
+            # Check the public entry itself without following it.
+            self._entry(value)
         return value
+
+    def _track(self, path, key):
+        users = self.file_users.get(path)
+        if users is None:
+            users = self.file_users[path] = set()
+            self._parent_files[path.parent] = self._parent_files.get(path.parent, 0) + 1
+        users.add(key)
+
+    def _release_file(self, path, key):
+        users = self.file_users.get(path)
+        if users is not None:
+            users.discard(key)
+            if users:
+                return
+        path.unlink(missing_ok=True)
+        self.metadata.pop(path, None)
+        if self.file_users.pop(path, None) is not None:
+            self._parent_files[path.parent] -= 1
+            if not self._parent_files[path.parent]:
+                del self._parent_files[path.parent]
 
     def clear_owned(self):
         """Clear a previous run's generated layers, preserving unrelated files."""
@@ -322,56 +379,96 @@ class VisibleCache:
                 try:algorithm.rmdir()
                 except OSError:pass
             self.owners.clear();self.file_users.clear();self.metadata.clear()
+            self._parent_files.clear()
+
+    @contextmanager
+    def _change_page(self, target, owner):
+        # Directory mutations still serialize per layer. Readers for other
+        # pages need only the ownership record, never the filesystem lock.
+        key = (Path(os.path.abspath(target)), owner.get('page'))
+        with self._algorithm_lock(target):
+            with self.lock:
+                self._changing.add(key)
+            names = []
+            try:
+                yield names
+            except Exception:
+                # Files are replaced atomically, but a whole page can span
+                # several files. Keep partial work removable and force the
+                # next reader to republish from its immutable private copy.
+                with self.lock:
+                    prior = self.owners.get(key)
+                    if names:
+                        if prior is None:
+                            prior = self.owners[key] = owner
+                            prior['_visible_key'], prior['_visible_target'] = key, key[0]
+                        prior['_visible_names'] = tuple(set(prior.get('_visible_names', ())).union(names))
+                    if prior is not None:
+                        prior['_visible_incomplete'] = True
+                raise
+            finally:
+                with self.lock:
+                    self._changing.discard(key)
 
     def publish(self, target, files, owner, valid=lambda:True, metadata=None):
-        with self._algorithm_lock(target):
+        with self._change_page(target, owner) as names:
             if not valid():return
             # Canonicalization must share the publication/cleanup lock too:
             # the parent directory may otherwise disappear while resolving it.
             checked={}
-            target=self._inside(target,checked)
+            target=self._inside(target,checked,directory=True,create=True)
             owner_key=(target,owner.get('page'))
-            target.mkdir(parents=True,exist_ok=True)
             previous=self.owners.get(owner_key)
             old_names=set(previous.get('_visible_names',())) if previous is not None else set()
-            names=[];copied=0
+            copied=0
             for name,source in files.items():
-                path=self._inside(target/name,checked);path.parent.mkdir(parents=True,exist_ok=True)
-                temporary=path.with_name('__tmp_'+uuid.uuid4().hex)
+                path=self._inside(target/name,checked,create=True)
                 try:
-                    try:os.link(source,temporary)
-                    except OSError:
-                        size=Path(source).stat().st_size
-                        if self.reserve is not None:self.reserve(owner,size)
-                        shutil.copyfile(source,temporary);copied+=size
-                    os.replace(temporary,path)
-                finally:temporary.unlink(missing_ok=True)
+                    # Linking directly is atomic and cannot overwrite a reader's file.
+                    os.link(source, path)
+                except OSError:
+                    # Replacements and cross-volume copies need a private name.
+                    temporary = path.with_name('__tmp_' + uuid.uuid4().hex)
+                    try:
+                        try:
+                            os.link(source, temporary)
+                        except OSError:
+                            size = Path(source).stat().st_size
+                            if self.reserve is not None:
+                                self.reserve(owner, size)
+                            shutil.copyfile(source, temporary)
+                            copied += size
+                        os.replace(temporary, path)
+                    finally:
+                        temporary.unlink(missing_ok=True)
                 names.append(name)
-                self.file_users.setdefault(path,set()).add(owner_key)
+                self._track(path,owner_key)
             for name,value in (metadata or {}).items():
                 path=Path(os.path.abspath(target/name))
                 # Source descriptors are shared by pages and are immutable until
                 # their source/algorithm configuration changes. No per-frame IO.
                 if self.metadata.get(path)!=value:
-                    path=self._inside(path,checked)
-                    path.parent.mkdir(parents=True,exist_ok=True)
+                    path=self._inside(path,checked,create=True)
                     temporary=path.with_name('__tmp_'+uuid.uuid4().hex)
                     encoded=json.dumps(value,ensure_ascii=False,indent=2).encode('utf-8')
                     try:
                         if self.reserve is not None:self.reserve(owner,len(encoded))
                         temporary.write_bytes(encoded)
                         os.replace(temporary,path)
-                    finally:temporary.unlink(missing_ok=True)
+                    except BaseException:
+                        temporary.unlink(missing_ok=True)
+                        raise
                     self.metadata[path]=value;copied+=len(encoded)
                 names.append(name)
-                self.file_users.setdefault(path,set()).add(owner_key)
+                self._track(path,owner_key)
             for name in old_names-set(names):
                 path=self._inside(target/name,checked)
-                users=self.file_users.get(path,set());users.discard(owner_key)
-                if not users:
-                    path.unlink(missing_ok=True);self.file_users.pop(path,None);self.metadata.pop(path,None)
+                self._release_file(path,owner_key)
             owner['_visible_names']=tuple(names);owner['_visible_target']=target
-            owner['_visible_key']=owner_key;self.owners[owner_key]=owner
+            with self.lock:
+                owner.pop('_visible_incomplete', None)
+                owner['_visible_key'] = owner_key
+                self.owners[owner_key] = owner
             if previous is not None and self.release is not None:
                 self.release(previous,previous.get('_visible_copied',0))
             owner['_visible_copied']=copied
@@ -379,20 +476,25 @@ class VisibleCache:
     def current(self,owner):
         target=owner.get('_visible_target')
         if target is None:return False
-        with self._algorithm_lock(target):return self.owners.get(owner.get('_visible_key')) is owner
+        key = owner.get('_visible_key')
+        with self.lock:
+            if key is not None and key not in self._changing:
+                return self.owners.get(key) is owner and not owner.get('_visible_incomplete')
+        with self._algorithm_lock(target):
+            return self.owners.get(owner.get('_visible_key')) is owner and not owner.get('_visible_incomplete')
 
     def remove(self, owner):
         target=owner.get('_visible_target')
         if target is None:return
-        with self._algorithm_lock(target):
+        with self._change_page(target, owner):
             key=owner['_visible_key']
             if self.owners.get(key) is not owner:return
+            checked = {}
             for name in owner.get('_visible_names',()):
-                path=self._inside(target/name)
-                users=self.file_users.get(path,set());users.discard(key)
-                if not users:
-                    path.unlink(missing_ok=True);self.file_users.pop(path,None);self.metadata.pop(path,None)
-            self.owners.pop(key,None)
+                path=self._inside(target/name, checked)
+                self._release_file(path,key)
+            with self.lock:
+                self.owners.pop(key, None)
             if self.release is not None:self.release(owner,owner.get('_visible_copied',0))
             owner['_visible_copied']=0
             # Empty containers are cosmetic; never recursively remove peers.
@@ -401,11 +503,17 @@ class VisibleCache:
                 directory=(target/name).parent
                 while directory!=target and target in directory.parents:
                     directories.add(directory);directory=directory.parent
+            occupied = target in self._parent_files
             for directory in sorted(directories,key=lambda path:len(path.parts),reverse=True):
+                if directory in self._parent_files:
+                    occupied = True
+                    continue
                 try:directory.rmdir()
                 except OSError:pass
+            if occupied:
+                return
             try:target.rmdir()
-            except OSError:pass
+            except OSError:return
             parent=target.parent
             while parent!=self.root and self.root in parent.parents:
                 try:parent.rmdir()

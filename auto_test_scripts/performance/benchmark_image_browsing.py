@@ -89,12 +89,15 @@ def run(source, parallel, profile, grid=None, import_only=False):
                 ("warm", [2, 1] * 10 if pages > 1 else [1]))
         for name, targets in workloads:
             elapsed = []
+            ready = []
             for page in targets:
+                ready.append(session.ready_frame(page - 1) is not None)
                 start = time.perf_counter()
                 session.seek(page)
                 finish(page)
                 elapsed.append((time.perf_counter() - start) * 1000)
-            data[name] = dict(pages=targets, ms=elapsed, p95_ms=percentile(elapsed, .95) if elapsed else None)
+            data[name] = dict(pages=targets, ms=elapsed, cache_ready=ready,
+                              p95_ms=percentile(elapsed, .95) if elapsed else None)
         if not import_only:
             submissions = []
             for page in range(1, min(pages, 64) + 1):

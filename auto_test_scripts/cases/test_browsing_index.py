@@ -40,6 +40,26 @@ class AutoLayoutAdviceTests(unittest.TestCase):
 
 
 class TimelineTests(unittest.TestCase):
+    def test_directory_scan_preserves_dotfiles_and_large_dataset_order(self):
+        from contextlib import nullcontext
+        from unittest.mock import patch
+        from mulimgviewer.src.data import ImgData
+
+        manager = ImgData()
+        manager.format_group = ['.png', '.jpeg']
+        for count in (100, 101):
+            valid = [f'{i:03}.PnG' for i in reversed(range(count - 1))] + ['.hidden.JPEG']
+            entries = [SimpleNamespace(name=name, is_dir=lambda: False, is_file=lambda: True)
+                       for name in valid + ['.png', '...Jpeg', 'note.txt', 'no-extension']]
+            for mode, serial in ((2, False), (0, False), (0, True)):
+                with self.subTest(count=count, mode=mode, serial=serial):
+                    with patch('mulimgviewer.src.data.os.scandir', return_value=nullcontext(entries)) as scan:
+                        manager.init('images', type=mode, parallel_to_sequential=serial)
+                    scan.assert_called_once()
+                    self.assertEqual(manager.dataset_mode, count > 100)
+                    names = manager.name_list[0] if serial else manager.name_list
+                    self.assertEqual(list(names), valid if count > 100 else sorted(valid))
+
     def test_parallel_auto_detects_flat_folder_from_directory_entries(self):
         from unittest.mock import patch
         from mulimgviewer.src.utils_img import ImgManager
@@ -185,6 +205,28 @@ class TimelineTests(unittest.TestCase):
         manager=SimpleNamespace(type=kind,parallel_to_sequential=serial,count_per_action=48,
             path_list=['a','b'],name_list=[['one.png'],['two.png']] if serial else ['one.png','two.png'])
         return IndexCatalog(manager,cfg,sequential)
+
+    def test_index_translation_keeps_paths_and_export_values_unchanged(self):
+        from mulimgviewer.src.index_model import index_display_cells, index_display_entry, view_row
+        from mulimgviewer.src.localization import catalog
+
+        translations = catalog('zh_CN')
+
+        def translate(text):
+            return translations.get(text, text)
+
+        model = self.model()
+        self.assertEqual(index_display_cells(model, 1, 6, translate=translate)[1], '视频 1; 视频 2')
+        entry = index_display_entry(model, 2, 0, translate=translate)
+        self.assertEqual(entry['cells'][2], '视频 1')
+        self.assertTrue(entry['cells'][3].startswith('帧 1/303'))
+        self.assertIn('行 ', entry['cells'][5])
+        self.assertEqual(entry['cells'][7], translate('Original'))
+        self.assertEqual(entry['cells'][4], str(Path('one.mp4').absolute()))
+        self.assertEqual(view_row(model, 2, 0)[2], 'Video 1')
+        self.assertEqual(model.row(2, 0)[2], 'Video 1')
+        images = self.model(video=False)
+        self.assertEqual(index_display_cells(images, 0, 0, translate=translate)[2:4], ['目录 1', '图像 1'])
 
     def test_video_index_uses_exact_same_cross_video_spans(self):
         model=self.model()
@@ -686,7 +728,7 @@ class IndexWindowTests(unittest.TestCase):
     def test_summary_keeps_video_file_list_input_separate_from_order(self):
         self.window.catalog.input_mode='Image File List'
         self.window.change_view(None)
-        self.assertIn('Video | Image File List | 13 pages |',self.window.summary.GetLabel())
+        self.assertIn('Video | Image/Video File List | 13 pages |',self.window.summary.GetLabel())
 
 
 

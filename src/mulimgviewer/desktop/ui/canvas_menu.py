@@ -83,7 +83,8 @@ class CanvasMenuMixin:
             canvas = getattr(self, 'img_last', None)
             visible = wx.Rect()
             if canvas and self.session.canvas_has_geometry:
-                visible = wx.Rect(canvas.ClientToScreen((0, 0)), canvas.GetClientSize())
+                visible = (canvas.visible_screen_rect() if isinstance(canvas, TiledImageCanvas) else
+                           wx.Rect(canvas.ClientToScreen((0, 0)), canvas.GetClientSize()))
                 visible.Intersect(stage)
             if position == wx.DefaultPosition:
                 anchor = stage if visible.IsEmpty() else visible

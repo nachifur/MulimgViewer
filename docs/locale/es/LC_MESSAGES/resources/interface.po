@@ -84,8 +84,8 @@ msgstr "Abierto → Secuencial / auto paralelo"
 msgid "**Ctrl+E** 打开单个来源；**Ctrl+A** 打开并自动发现并行来源。"
 msgstr "**Ctrl+E** abre una fuente; **Ctrl+A** abre una carpeta y descubre fuentes paralelas."
 
-msgid "Open → Parallel manual / Image File List"
-msgstr "Abierto → Manual paralelo / Lista de archivos de imagen"
+msgid "Open → Parallel manual / Image/Video File List"
+msgstr "Abrir → Paralelo manual / Lista de imágenes o vídeos"
 
 msgid "**Ctrl+M** 手动选择来源；**Ctrl+F** 打开图像或视频文件清单。"
 msgstr "**Ctrl+M** selecciona manualmente las fuentes; **Ctrl+F** abre una lista de archivos de imagen o vídeo."
@@ -150,8 +150,23 @@ msgstr "Estos son los valores predeterminados. Si cargas una configuración de a
 msgid "右键菜单与底部反馈"
 msgstr "Menú de contexto y retroalimentación del estado"
 
-msgid "鼠标在图像区时，滚轮可上下移动画布，Shift 加滚轮可横向移动。开启工具栏放大镜后，Ctrl 加滚轮会改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
-msgstr "Con el puntero sobre la zona de imagen, use la rueda para que se haga la pañación verticalmente y Shift con la rueda para que se haga la pañación horizontalmente. Con el amplificador de la barra de herramientas habilitado, Ctrl con la rueda cambia **Escala de la pantalla** y refresca la página. Para los cultivos de resolución nativa, ajuste las escalas de visualización y zoom como se muestra en el siguiente punto: [Consejos prácticos](large-images.md)."
+msgid "**拖放输入。** 桌面端可直接拖入文件或文件夹。网页端可向图像区拖入本机绝对路径或本地文件 URI，每行一个。浏览器未提供路径时，请用 **Open** 选择。"
+msgstr "**Arrastrar y soltar.** En la aplicación de escritorio, suelte archivos o carpetas directamente. En el navegador, arrastre rutas locales absolutas o URI de archivos locales al área de imagen, una por línea. Si el navegador oculta las rutas, use **Open**."
+
+msgid "勾选 **Video mode** 后拖入一个或多个文件夹，程序会切换到 **Parallel auto**，按拖入顺序递归扫描各目录。每个目录内按路径排序，重复路径只保留第一次。若任一目录没有支持的视频，原画面会保留。按 **Ctrl+R** 可重新扫描。用 **Parallel manual** 手动输入时，每行填一个视频文件路径。"
+msgstr "Con **Video mode** activado, al soltar una o varias carpetas se activa **Parallel auto**. La aplicación recorre cada carpeta y sus subcarpetas en el orden en que se soltaron. Dentro de cada carpeta ordena los archivos por ruta y conserva solo la primera aparición de cada ruta. Si alguna carpeta no contiene vídeos compatibles, se mantiene la vista actual. Pulse **Ctrl+R** para volver a buscar. En **Parallel manual**, introduzca una ruta de archivo de vídeo por línea."
+
+msgid "Full screen"
+msgstr "Pantalla completa"
+
+msgid "**F11** 切换全屏。默认按 **Esc** 时，优先取消正在拖画的框，其次暂停播放和批量保存。两者都无需处理时退出全屏。"
+msgstr "**F11** activa o desactiva la pantalla completa. Por defecto, **Esc** da prioridad a cancelar el recuadro que se está dibujando y después a pausar la reproducción y el guardado por lotes. Si no hay nada que cancelar ni pausar, sale de pantalla completa."
+
+msgid "如果浏览器拦截快捷键，请改用相应的菜单项或工具栏按钮。"
+msgstr "Si el navegador intercepta un atajo, use la opción de menú o el botón correspondiente de la barra de herramientas."
+
+msgid "鼠标在图像区时，纵向滚轮可上下平移画布，选框模式下则移动选中的框。横向滚轮或 **Shift+滚轮** 可左右平移画布。开启工具栏放大镜后，**Ctrl+滚轮** 可改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。"
+msgstr "En el área de imagen, la rueda vertical desplaza la vista hacia arriba o abajo, o mueve el recuadro seleccionado en el modo de selección individual. La rueda horizontal o **Mayús+rueda** desplaza la vista lateralmente. Con la lupa de la barra de herramientas activa, **Ctrl+rueda** cambia **Display scale** y actualiza la página. Para examinar un detalle a 1:1, ajuste las escalas de visualización y ampliación según los [consejos prácticos](large-images.md)."
 
 msgid "右键目标图可直接刷新、翻页、保存，或用 **Select image** 按点击位置挑图。放大镜开启后可追加同尺寸框；已有框时可清空，选中单框后可移动或删除该框。填写 **Rename** 旁的文字后，右键菜单还会出现 **Inject title**，仅作用于点中的图。挑图范围和输出示例见{ref}`挑图和导出 <select-export>`。"
 msgstr "Haga clic derecho en un objetivo para actualizar, cambiar las páginas, guardar o usar **Seleccione la imagen** para elegir por posición. Con el amplificador activo se puede añadir una caja de coincidencia. Se pueden eliminar las cajas existentes y una caja seleccionada se puede mover o borrar. Ingrese el texto al lado **Renombrado** para hacer **Título de inyección** disponible para la imagen clicada. ¿Ves qué ? {ref}`Seleccionar y exportar <select-export>` para los ejemplos de alcance y salida de selección."

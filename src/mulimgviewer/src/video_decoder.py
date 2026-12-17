@@ -19,9 +19,13 @@ from queue import Empty, Full, Queue
 from threading import BoundedSemaphore, Event, Thread
 
 if __package__:
+    from .cache_png import encode_rgb_plane, isal_zlib
+    from .native_frame import NativeFrames, NativePreview, NativeSource, frame_side_data
     from .resources import tracked_video_process
     from .video_source import resolve_video_tools
 else:
+    from cache_png import encode_rgb_plane, isal_zlib
+    from native_frame import NativeFrames, NativePreview, NativeSource, frame_side_data
     from resources import tracked_video_process
     from video_source import resolve_video_tools
 
@@ -479,6 +483,42 @@ except (ImportError, OSError):
     av = None
 
 
+def _display_colors(frame, stream):
+    """Translate declared YUV coefficients to libswscale, without guessing from size."""
+    if (frame.format.is_rgb or getattr(frame.format, 'is_bayer', False)
+            or len(frame.format.components) < 3):
+        return None
+    matrix, levels = getattr(frame, 'colorspace', 2), getattr(frame, 'color_range', 0)
+    if matrix == 2:
+        matrix = getattr(stream, 'colorspace', matrix)
+    if not levels:
+        levels = getattr(stream, 'color_range', levels)
+    # The deprecated yuvj formats already specify full range to swscale.
+    default_full_range = frame.format.name.startswith('yuvj')
+    if default_full_range and not levels:
+        levels = 2
+    if matrix not in (1, 4, 7, 9) and (levels == 2) == default_full_range:
+        return None
+    # AVColorSpace 6 (SMPTE 170M) uses the same coefficients as BT.601.
+    return (matrix if matrix in (1, 4, 5, 7, 9) else 2), levels
+
+
+def _display_rgb(session, frame, pixel_format):
+    colors = _display_colors(frame, getattr(session, 'stream', None))
+    # sws_getCachedContext can keep the preceding frame's non-default
+    # coefficients on a transition to unspecified or standard BT.601.
+    if session._rgb_converter is None or getattr(session, '_rgb_colors', None) != colors:
+        session._rgb_converter = av.video.reformatter.VideoReformatter()
+        session._rgb_colors = colors
+    if colors is None:
+        return session._rgb_converter.reformat(frame, format=pixel_format)
+    # With identical source/destination labels PyAV can skip setting the
+    # coefficients altogether. Explicitly request full-range RGB output.
+    return session._rgb_converter.reformat(
+        frame, format=pixel_format, src_colorspace=colors[0], src_color_range=colors[1],
+        dst_colorspace=0, dst_color_range=2)
+
+
 class NativePngEncoder:
     """Encode an already converted RGB plane without rereading Pillow pixels."""
 
@@ -491,6 +531,10 @@ class NativePngEncoder:
     def encode(self, rgb):
         if not self.available:
             return None
+        if self.level == 1:
+            encoded = encode_rgb_plane(rgb)
+            if encoded is not None:
+                return encoded
         try:
             size = rgb.width, rgb.height
             if self.size != size:
@@ -515,10 +559,10 @@ class NativePngEncoder:
 
 
 class DecoderSession:
-    def __init__(self, path, fps, fast_seek, pixels, threads=1):
+    def __init__(self, path, fps, fast_seek, pixels, threads=1, *, native_frames=None):
         self.path, self.fps, self.fast_seek = str(path), fps, fast_seek
-        self.threads = max(1,int(threads))
-        self.bytes_hint = max(8 * 1024**2, int(pixels) * (24+8*self.threads))
+        self.pixels = int(pixels)
+        self.thread_limit = self.threads = max(1, int(threads))
         self.container = self.iterator = self.stream = None
         self.next_index = 0
         self.lock = threading.Lock()
@@ -528,8 +572,32 @@ class DecoderSession:
         self.packet_index = None
         self.packet_index_failed = False
         self._rgb_converter = self._png_encoder = None
+        self._native_frames = native_frames
+        self._owner = object()
+        self._source = None
+        self._shared_only = None
+
+    @property
+    def bytes_hint(self):
+        # Idle single-threaded software AVC without reorder buffering needs
+        # less headroom than an active decode + conversion job. Keep the
+        # larger estimate for unknown, high-depth and hardware formats.
+        codec = getattr(self.stream, 'codec_context', None)
+        if (self.threads == 1 and getattr(codec, 'name', None) == 'h264'
+                and not getattr(codec, 'is_hwaccel', True)
+                and not getattr(codec, 'has_b_frames', True)
+                and getattr(getattr(codec, 'format', None), 'name', None) in ('yuv420p', 'yuvj420p')):
+            # A preview-only session has no full image or PNG encoder to
+            # retain. Restore that allowance on its first full conversion.
+            charge = 20 if self._shared_only else 24
+            return max(8 * 1024**2, self.pixels * charge)
+        return max(8 * 1024**2, self.pixels * (24 + 8 * self.threads))
 
     def close(self):
+        if self._native_frames is not None:
+            self._native_frames.discard(self._owner)
+        self._source = None
+        self._shared_only = None
         if self.packet_index is not None:self.packet_index.close()
         if self.container is not None:
             self.iterator = None
@@ -547,6 +615,8 @@ class DecoderSession:
         if self.threads>1:
             self.stream.codec_context.thread_type = "AUTO"
         self.iterator = iter(self.container.decode(self.stream))
+        if self._native_frames is not None:
+            self._source = NativeSource.capture(self.path, self.stream)
         self.next_index = 0
         self.opens += 1
 
@@ -634,15 +704,13 @@ class DecoderSession:
         yield frame
         yield from iterator
 
-    def _buffered_image(self, frame, png_encoder=None):
+    def _buffered_image(self, frame, png_encoder=None, *, writer_png=False):
         # Let Pillow's native raw decoder read the strided RGB plane directly.
         # This removes PyAV.to_image's Python row loop, bytearray and bytes
         # copies. The resulting RGB image OWNS its pixels; it never aliases a
         # codec buffer or depends on decoder/container lifetime.
+        rgb = _display_rgb(self, frame, 'rgb24')
         try:
-            if self._rgb_converter is None:
-                self._rgb_converter = av.video.reformatter.VideoReformatter()
-            rgb = self._rgb_converter.reformat(frame, format='rgb24')
             plane = rgb.planes[0]
             if plane.line_size < rgb.width * 3 or plane.buffer_size < plane.line_size * rgb.height:
                 raise ValueError('Unsupported video buffer stride')
@@ -653,28 +721,56 @@ class DecoderSession:
         except (AttributeError, TypeError, ValueError, NotImplementedError):
             # Keep the established conversion for older buffer APIs/formats.
             # Do not catch MemoryError and allocate another full-size image.
-            return frame.to_image()
+            return rgb.to_image()
         if png_encoder is not None:
             image._video_cache_png = png_encoder.encode(rgb)
+        elif writer_png and (isal_zlib is not None or writer_png == 'native'):
+            # One private frame per outstanding writer. The writer can use
+            # its strided rows without cropping and repacking Pillow pixels.
+            image._video_cache_rgb = rgb
         return image
 
-    def frames(self, first, last, step, cancelled, buffer_images=False, encode_png=False, *, wanted=None):
+    @staticmethod
+    def take_png(image):
+        """Detach producer-only data before the image enters any cache."""
+        rgb = vars(image).pop('_video_cache_rgb', None)
+        if rgb is not None:
+            return encode_rgb_plane(rgb)
+        return vars(image).pop('_video_cache_png', None)
+
+    def native_frame(self, index):
+        """Borrow recent unconverted pixels, or return None to request a re-decode."""
+        if self._native_frames is not None:
+            return self._native_frames.get(self._owner, index)
+
+    def _read_frames(self, first, last, step, cancelled, wanted):
         if cancelled():return
+        while first < self.next_index and first <= last:
+            if wanted is None or first in wanted:
+                native = self.native_frame(first)
+                if native is None:
+                    break
+                yield first, native._frame
+                if cancelled():return
+            first += step
+        if first > last:
+            return
         opened = self.container is None
         if opened:
             self._open()
         distant = (first-self.next_index>max(128,int(self.fps*2))
                    and (self.fast_seek or self._packet_seek_supported()))
         if first < self.next_index or (opened and first > 0) or distant:
+            # Seeking already discards sequential decoder state. A larger
+            # budget can now be used without re-decoding a GOP mid-playback.
+            if self.threads < self.thread_limit:
+                self.close()
+                self.threads = self.thread_limit
+                self._open()
             try:self._seek(first, cancelled)
             except CancelledError:
                 self.close()
                 return
-        png_encoder = None
-        if buffer_images and encode_png:
-            if self._png_encoder is None or self._png_encoder.level != encode_png:
-                self._png_encoder = NativePngEncoder(encode_png)
-            png_encoder = self._png_encoder
         for frame in self.iterator:
             if cancelled():
                 # The generator has consumed this frame. Advance even when a
@@ -689,25 +785,61 @@ class DecoderSession:
                 if len(self.anchors) > 4096:
                     self.anchors.popitem(last=False)
             if index >= first and (index-first) % step == 0 and (wanted is None or index in wanted):
-                rotation = getattr(frame, 'rotation', 0)
-                # Arbitrary/mirrored display matrices retain FFmpeg's exact
-                # autorotation path rather than silently changing the image.
-                matrix = frame.side_data.get('DISPLAYMATRIX')
-                if matrix is not None:
-                    import struct
-                    values = struct.unpack('=9i',bytes(matrix))
-                    if not hasattr(frame,'rotation'):
-                        raise ValueError('Display-matrix API unavailable; use FFmpeg autorotation')
-                    if values[0]*values[4]-values[1]*values[3] < 0 or rotation % 90:
-                        raise ValueError('Unsupported display transform; use FFmpeg autorotation')
-                transform = {90:Image.ROTATE_90,180:Image.ROTATE_180,270:Image.ROTATE_270}.get(int(rotation)%360)
-                image = (self._buffered_image(frame, png_encoder if transform is None else None)
-                         if buffer_images else frame.to_image())
-                if transform is not None:
-                    image = image.transpose(transform)
-                yield index, image
+                if self._native_frames is not None:
+                    self._native_frames.put(self._owner, self._source, index, frame)
+                yield index, frame
             if index >= last:
                 return
+
+    def _shared_preview(self, frame, target):
+        # Some swscale builds write past minimally padded RGB0 rows for
+        # unaligned widths. Restrict sharing to verified software formats.
+        if (frame.width % 16 or frame.height % 2
+                or frame.format.name not in ('yuv420p', 'yuvj420p', 'yuv422p', 'yuv444p')
+                or getattr(self.stream, 'color_trc', None) in (16, 18)
+                or getattr(frame, 'color_trc', None) in (16, 18)):
+            return None
+        if (target[0] > frame.width or target[1] > frame.height
+                or target[0] * target[1] * 4 > frame.width * frame.height):
+            return None
+        try:
+            return NativePreview(_display_rgb(self, frame, 'rgb0'))
+        except (AttributeError, TypeError, ValueError, NotImplementedError, BufferError, av.FFmpegError):
+            return None
+
+    def frames(self, first, last, step, cancelled, buffer_images=False, encode_png=False, *,
+               wanted=None, writer_png=False, shared_preview=None):
+        for index, frame in self._read_frames(first, last, step, cancelled, wanted):
+            rotation = getattr(frame, 'rotation', 0)
+            # Arbitrary/mirrored display matrices retain FFmpeg's exact
+            # autorotation path rather than silently changing the image.
+            matrix = frame_side_data(frame).get('DISPLAYMATRIX')
+            if matrix is not None:
+                values = struct.unpack('=9i', bytes(matrix))
+                if not hasattr(frame, 'rotation'):
+                    raise ValueError('Display-matrix API unavailable; use FFmpeg autorotation')
+                if values[0]*values[4]-values[1]*values[3] < 0 or rotation % 90:
+                    raise ValueError('Unsupported display transform; use FFmpeg autorotation')
+            transform = {90:Image.ROTATE_90,180:Image.ROTATE_180,270:Image.ROTATE_270}.get(int(rotation)%360)
+            if (buffer_images and shared_preview and matrix is None
+                    and not (encode_png or writer_png or rotation)):
+                preview = self._shared_preview(frame, shared_preview)
+                if preview is not None:
+                    if self._shared_only is None:
+                        self._shared_only = True
+                    yield index, preview
+                    continue
+            self._shared_only = False
+            encoder = None
+            if buffer_images and encode_png and transform is None:
+                if self._png_encoder is None or self._png_encoder.level != encode_png:
+                    self._png_encoder = NativePngEncoder(encode_png)
+                encoder = self._png_encoder
+            image = (self._buffered_image(frame, encoder, writer_png=writer_png if transform is None else False)
+                     if buffer_images else _display_rgb(self, frame, 'rgb24').to_image())
+            if transform is not None:
+                image = image.transpose(transform)
+            yield index, image
 
 
 class DecoderBank:
@@ -719,6 +851,7 @@ class DecoderBank:
         self.closed = False
         self.idle_policy = None
         self.idle_bytes = 0
+        self.native_frames = NativeFrames()
 
     @property
     def available(self):
@@ -760,16 +893,29 @@ class DecoderBank:
         # codec. Only publish the new immutable integer here; workers trim.
         self.limit = max(0, int(limit))
 
+    def disable(self, path):
+        """Retire a failed codec even while the fallback job covers its path."""
+        key = str(path)
+        with self.lock:
+            self.disabled.add(key)
+            session = self.sessions.get(key)
+            if session is not None and not session.users:
+                session.close()
+                self._trim()
+
     @contextmanager
-    def lease(self, path, fps, fast_seek, pixels, threads=1):
+    def lease(self, path, fps, fast_seek, pixels, threads=1, *, cpu_budget=None):
         key = str(path)
         with self.lock:
             if self.closed:
                 raise RuntimeError('Decoder bank is closed')
+            if key in self.disabled:
+                raise RuntimeError('Native decoding is disabled for this source')
             self._trim()
             session = self.sessions.get(key)
             if session is None:
-                session = self.sessions[key] = DecoderSession(path, fps, fast_seek, pixels, threads)
+                session = self.sessions[key] = DecoderSession(
+                    path, fps, fast_seek, pixels, threads, native_frames=self.native_frames)
             self.sessions.move_to_end(key)
             was_resident = session.container is not None
             session.users += 1
@@ -777,14 +923,22 @@ class DecoderBank:
                 self.idle_bytes = max(0, self.idle_bytes-session.bytes_hint)
         try:
             with session.lock:
-                if session.threads != threads:
+                # Keep the open GOP when the existing codec plus the calling
+                # worker still fit the grant. The caller trims writer slots.
+                session.thread_limit = max(1, int(threads))
+                if (session.container is not None and cpu_budget is not None
+                        and session.thread_limit < session.threads < cpu_budget):
+                    session.thread_limit = session.threads
+                if session.threads > session.thread_limit:
                     session.close()
-                    session.threads = threads
-                    session.bytes_hint = max(8*1024**2, int(pixels)*(24+8*threads))
+                if session.container is None:
+                    session.threads = session.thread_limit
                 yield session
         finally:
             with self.lock:
                 session.users -= 1
+                if not session.users and key in self.disabled:
+                    session.close()
                 self._trim(prefer=session if not was_resident else None)
 
     def _trim(self, prefer=None):
@@ -801,14 +955,17 @@ class DecoderBank:
         # decoder. Keep a useful stable subset; newly opened transient codecs
         # are the first eviction candidates when the idle reservation is full.
         if resident > limit and prefer is not None and idle(str(prefer.path), prefer):
-            prefer.close()
             resident -= prefer.bytes_hint
+            prefer.close()
         for key, session in self.sessions.items():
             if resident <= limit:
                 break
             if idle(key, session):
-                session.close()
                 resident -= session.bytes_hint
+                session.close()
+        # Optional native frames may use slack only. Never evict a resident
+        # codec to keep a frame, or scale history with the UI cache window.
+        self.native_frames.configure(min(64 * 1024**2, self.limit // 8, limit - resident))
         # Publish a scalar snapshot so GUI-side budget calculation never
         # waits for a codec close under this bank's lock.
         self.idle_bytes = sum(s.bytes_hint for s in self.sessions.values()
@@ -817,6 +974,7 @@ class DecoderBank:
     def release_idle(self):
         """Drop native codec buffers, retaining session seek anchors for resume."""
         with self.lock:
+            self.native_frames.configure(0)
             for session in self.sessions.values():
                 if session.users == 0:
                     session.close()

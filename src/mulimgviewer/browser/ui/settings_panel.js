@@ -19,6 +19,9 @@ function setValues(options){if('interval' in options){manualInterval=appliedManu
  }syncControls();
 }
 function syncControls(){
+ for(const [name,field] of inputs){
+  if(field.input.tagName==='SELECT'&&name!=='choice_input_mode'&&name!=='power_mode')presentChoiceHint(field);
+ }
  const controls={save_format:el('save_format').selectedIndex,pdf_compression:el('pdf_compression').selectedIndex,
   video_mode:el('video_mode').checked,loaded_video:displayVideo};
  for(const [name,alternatives] of Object.entries(saveControlConditions)){
@@ -30,6 +33,10 @@ function syncControls(){
  const direction=uiText(el('title_down_up').checked?'Above':'Below');
  el('titleDirection').textContent=direction;
  el('title_down_up').setAttribute('aria-label',direction);
+}
+function presentChoiceHint({input,hint}){
+ const text=[input.selectedOptions[0]?.text,hint&&uiText(hint)].filter(Boolean).join('\n');
+ if(input.title!==text)input.title=text;
 }
 el('fields').addEventListener('input',syncControls);
 el('fields').addEventListener('change',syncControls);
@@ -114,6 +121,8 @@ function formControl(node, fieldMap){
   else if(kind==='slider'){input.type='range';input.min=node.minimum;input.max=node.maximum}
   else input.type=kind==='checkbox'?'checkbox':kind==='colour'?'color':'text';
   if(name!=='choice_input_mode')input.id=name;
+  // Toolbar fields need not use their configuration key as their DOM id.
+  input.addEventListener('input',scheduleDraft);
   input.title=entry.hint;input.setAttribute('aria-label',label||entry.label);
   formText.push([input,entry.hint,label||entry.label]);
   inputs.set(name,{input,original:entry.value,hint:entry.hint});initial[name]=entry.value;defaults[name]=entry.default;
@@ -130,7 +139,12 @@ function formControl(node, fieldMap){
   }
   return input;
  }
- if(kind==='label'){const text=document.createElement('span');text.id=name;text.textContent=label;return text}
+ if(kind==='label'){
+  const text=document.createElement('span');
+  text.id=name;text.textContent=label;
+  if(node.hint)formText.push([text,node.hint,label]);
+  return text;
+ }
  if(kind==='button'){
   const button=document.createElement('button');
   button.id=name;button.textContent=label;
@@ -145,7 +159,11 @@ function formControl(node, fieldMap){
  }
  const container=document.createElement('div');container.className='form-stack';
  if(['cache_quality_fields','cache_png_fields','cache_jpg_quality_row'].includes(name)){container.id=name;container.hidden=true}
- if(node.columns){container.className='form-grid';container.style.gridTemplateColumns='repeat('+node.columns+',minmax(0,1fr))'}
+ if(node.columns){
+  container.className='form-grid';
+  container.dataset.columns=node.columns;
+  container.style.gridTemplateColumns='repeat('+node.columns+',minmax(0,1fr))';
+ }
  if(node.horizontal)container.className='form-row';
  for(const child of children)container.append(formControl(child,fieldMap));
  // Associate captions in the form with their controls, including sliders in nested rows.
@@ -162,7 +180,7 @@ function buildSettingsForm(schema,panes) {
  formControl({kind:'choice',name:'choice_input_mode'},fieldMap);
  for(const pane of panes){
   const group=document.createElement('details'),title=document.createElement('summary');
-  group.dataset.section=pane.name;title.textContent=pane.title;group.open=['Input & Playback','Layout & Display'].includes(pane.title);
+  group.dataset.section=pane.name;title.textContent=pane.title;
   group.append(title,formControl(pane.content,fieldMap));el('fields').append(group);
  }
 }
@@ -218,6 +236,7 @@ async function changeAlgorithms(data){
  const select=el('customfunc_choice');
  select.replaceChildren(...result.names.map(algorithmOption));
  select.selectedIndex=result.selection;
+ presentChoiceHint(inputs.get('customfunc_choice'));
  scheduleDraft();
  wakePlaybackStatus();
  const message=adding

@@ -289,6 +289,32 @@ class AuxiliaryWindowTests(unittest.TestCase):
         control.get_row.assert_called_once_with(123)
         self.assertEqual(control.OnGetItemText(123, 9), '')
 
+    def test_index_sizes_translated_headers_at_high_dpi_and_keeps_manual_width(self):
+        from mulimgviewer.desktop.ui.dialogs.index_table import IndexTable
+        from mulimgviewer.src.index_model import view_columns
+
+        self.addCleanup(set_language, current_language())
+        model = Mock(video=False, visual_total=0)
+        model.rows.return_value = 0
+        model.summary_fields.side_effect = lambda: dict(mode='Image', input='Sequential', pages=0, sources=0, items=0)
+        frame = IndexTable(None, model, show=False)
+        self.windows.append(frame)
+        table = frame.index_table
+        with patch.object(frame, 'FromDIP', side_effect=lambda size: size * 2):
+            for view in (2, 0):
+                frame._choose_view(view)
+                frame.change_view(None)
+                for n, column in enumerate(view_columns(view, False)):
+                    label = table.GetColumn(n).GetText()
+                    self.assertGreaterEqual(table.GetColumnWidth(n), column.width * 2, label)
+                    self.assertGreater(table.GetColumnWidth(n), table.GetTextExtent(label).width, label)
+            table.SetColumnWidth(0, 60)
+            manual = table.GetColumnWidth(0)
+            set_language('de')
+            self.assertEqual(table.GetColumnWidth(0), manual)
+            search = frame.m_search_txt
+            self.assertGreater(search.GetMinSize().width, search.GetTextExtent(search.GetToolTipText()).width)
+
 
 if __name__ == '__main__':
     unittest.main()

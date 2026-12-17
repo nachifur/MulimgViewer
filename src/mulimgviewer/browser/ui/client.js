@@ -11,6 +11,7 @@ let messages={},initial={},prefs={},currentLanguage="en",pageCount=0;
 let revision=0,url=null,playing=false,fields=[],inputs=new Map(),defaults={};
 let viewportSteps=null, staticMenuShortcuts={}, indexProbeSettings=null, indexCopyError='', saveControlConditions={};
 let pageEdited=false,pageEditVersion=0,failedRevision=0,displayedInputRevision=0;
+let navigationVersion=0;
 let controlCommands=Promise.resolve(),pageCommandsPending=0,queuedSliderSeek=null;
 function queueControlCommand(operation){
  const result=controlCommands.then(operation);
@@ -67,8 +68,15 @@ async function sendCommand(action,data,pageVersion){
  }
  if(['open','open-dropped','open-parallel-list'].includes(action) ||
     (['seek','index-jump'].includes(action) && pageEditVersion===pageVersion))pageEdited=false;
+ // Invalidate in-flight state reads and decodes only after successful
+ // navigation. Editing a page number or a rejected command leaves them valid.
+ if(['open','open-dropped','open-parallel-list','seek','index-jump','previous','next'].includes(action)){
+  ++navigationVersion;
+  finishCanvasPaint();
+ }
  wakePlaybackStatus();
  if(res.status===200){
+  if(action==='zoom-display'&&data.input_revision!==undefined&&data.input_revision!==displayedInputRevision)return;
   const result=JSON.parse(text);
   if(result.row_col && data.settings?.row_col===el('row_col').value)el('row_col').value=result.row_col;
   if(['open','open-dropped','open-parallel-list','refresh','zoom-display'].includes(action))scheduleCachePolicy(true);

@@ -3,7 +3,8 @@ import os
 import threading
 import time
 from collections import deque
-from concurrent.futures import CancelledError, Future, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor, wait
+from contextlib import contextmanager
 
 
 # Video stage workers
@@ -13,6 +14,7 @@ class PipelineWorkers:
         # Coordinators wait for child futures without consuming CPU permits.
         # Keep a lane beyond the admitted budget, including on 2-core runners.
         self.pool = ThreadPoolExecutor(max_workers=max(2, (os.cpu_count() or 2)+1, extract+stitch+1), thread_name_prefix='video-work')
+        self._prepare_pool = self._new_prepare_pool()
         self.limits = [extract, stitch]
         self.total_budget = extract + stitch
         self.active = [0, 0]
@@ -32,6 +34,58 @@ class PipelineWorkers:
         self.closed = [False, False]
         self.handles = [set(), set()]
         self.stages = (StageExecutor(self, 0), StageExecutor(self, 1))
+
+    def _new_prepare_pool(self):
+        # The parent already holds CPU and memory permits for these children.
+        # A separate executor lets it drain them even if every decoder is busy.
+        return ThreadPoolExecutor(max_workers=self.pool._max_workers - 1, thread_name_prefix='frame-prepare')
+
+    @contextmanager
+    def frame_preparation(self, slots):
+        """Reuse workers across refills, bounding outstanding frames per lease."""
+        if slots < 1:
+            raise ValueError('Frame preparation needs at least one reserved slot')
+        pending = set()
+        pool = self._prepare_pool
+
+        def submit(function, *args):
+            if len(pending) >= slots:
+                # A slow earlier frame must not block an available slot.
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                pending.difference_update(done)
+                for future in done:
+                    future.result()
+            pending.add(pool.submit(function, *args))
+
+        try:
+            yield submit
+        finally:
+            # Do not release permits or start a fallback decode while a child
+            # still owns frame data, even if the decoder itself failed.
+            wait(pending)
+        for future in pending:
+            future.result()
+
+    def discard_outside_window(self, lo, hi):
+        """Detach stale queued work without interrupting active decoder leases."""
+        retired = []
+        with self.lock:
+            for stage, queue in enumerate(self.queues):
+                for _ in range(len(queue)):
+                    job = queue.popleft()
+                    future, span = job[0], job[7]
+                    # Export and original-frame materialization use the same
+                    # page priorities but have their own cancellation policy.
+                    if future.cancelled() or (future.pipeline_window_bound and span is not None
+                                              and (span[1] < lo or span[0] > hi)):
+                        retired.append(future)
+                        self.handles[stage].discard(future)
+                    else:
+                        queue.append(job)
+        # Callbacks can schedule dependencies. Never run them under our lock.
+        for future in retired:
+            future.cancel()
+            future.set_running_or_notify_cancel()
 
     def configure(self, extract, stitch, memory_budget=None, costs=(1, 1), total_budget=None):
         limits = [max(1, int(extract)), max(1, int(stitch))]
@@ -147,8 +201,10 @@ class PipelineWorkers:
             return (3, abs(offset))
         return (1 if abs(offset) <= inner else 2, abs(offset))
 
-    def submit(self, stage, fn, args, kwargs, resource_key=None, cpu_cost=1, coordinator=False, page_span=None):
+    def submit(self, stage, fn, args, kwargs, resource_key=None, cpu_cost=1, coordinator=False, page_span=None,
+               window_bound=False):
         future = Future()
+        future.pipeline_window_bound = window_bound
         with self.lock:
             if self.closed[stage]:
                 raise RuntimeError('Cannot schedule work after shutdown')
@@ -193,6 +249,11 @@ class PipelineWorkers:
                     for index, job in enumerate(queue):
                         cpu = min(job[5], self.limits[stage], max(1, self.total_budget-1) if stage == 0 else self.total_budget)
                         if stage==0 and self._downstream_waiters:
+                            # A live budget reduction can leave the decode limit
+                            # above the total. Hand the next free permit to a
+                            # waiting compositor before refilling the decode queue.
+                            if cpu >= cpu_left:
+                                continue
                             # Lend only genuinely idle downstream capacity.
                             if borrow and self.active[0]>=self.limits[0]:continue
                             if memory_left is not None and self.costs[0] * cpu + downstream_memory > memory_left:
@@ -282,6 +343,7 @@ class PipelineWorkers:
                 complete = all(self.closed) and not any(self.handles)
             if complete:
                 self.pool.shutdown(wait=False)
+                self._prepare_pool.shutdown(wait=False)
 
     def trim_idle(self):
         # Called only by the background reclaimer. Never drain a productive
@@ -289,9 +351,11 @@ class PipelineWorkers:
         with self.lock:
             if any(self.active) or self.coordinators or self.downstream_active or any(self.queues) or any(self.closed):
                 return False
-            old = self.pool
+            old, old_prepare = self.pool, self._prepare_pool
             self.pool = ThreadPoolExecutor(max_workers=old._max_workers, thread_name_prefix='video-work')
+            self._prepare_pool = self._new_prepare_pool()
         old.shutdown(wait=True)
+        old_prepare.shutdown(wait=True)
         return True
 
     def shutdown(self, stage, block=True, cancel=False):
@@ -309,6 +373,7 @@ class PipelineWorkers:
             complete = all(self.closed) and not any(self.handles)
         if complete:
             self.pool.shutdown(wait=block)
+            self._prepare_pool.shutdown(wait=block)
 
 
 class StageExecutor:
@@ -328,7 +393,9 @@ class StageExecutor:
         cpu_cost = kwargs.pop('cpu_cost', 1)
         coordinator=kwargs.pop('coordinator',False)
         page_span = kwargs.pop('page_span', None)
-        return self.group.submit(self.stage, fn, args, kwargs, resource_key, cpu_cost, coordinator, page_span)
+        window_bound = kwargs.pop('window_bound', False)
+        return self.group.submit(self.stage, fn, args, kwargs, resource_key, cpu_cost, coordinator, page_span,
+                                 window_bound)
 
     def shutdown(self, wait=True, cancel_futures=False):
         self.group.shutdown(self.stage, wait, cancel_futures)

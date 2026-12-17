@@ -15,22 +15,39 @@ def catalog(code):
 
 
 CANVAS_MENU_LABELS = {
-    "refresh": "🔄 refresh",
-    "previous": "⬅️ Previous Page",
-    "next": "➡️ Next Page",
-    "save": "💾 Save",
+    "refresh": "Refresh",
+    "previous": "Previous Page",
+    "next": "Next Page",
+    "save": "Save",
     "select": "Select image",
-    "create": "🔍 Create zoom box here",
-    "clear": "🗑️ Clear all zoom boxes",
+    "create": "Create zoom box here",
+    "clear": "Clear all zoom boxes",
     "box": "Selection box",
     "move": "Move box {box} to this position",
     "delete": "Delete box {box}",
-    "inject": "📝 Inject title: {title}",
+    "inject": "Inject title: {title}",
     "image": "Image",
 }
 
 
 language = DEFAULT_LANGUAGE
+
+
+def unlabelled_control_names(translate):
+    """Give controls without an adjacent caption the same spoken names in both clients."""
+    names = {
+        'choice_input_mode': translate('Input mode'),
+        'output_directory': translate('Output folder'),
+        'customfunc_choice': translate('Algorithm'),
+        'title_rename_text': translate('Rename'),
+    }
+    for field, row in (
+        ('func_layout_vertical', 'Algorithms'), ('img_vertical', 'Page'),
+        ('one_img_vertical', 'Per source'), ('img_unit_vertical', 'Image unit'),
+        ('magnifer_vertical', 'Magnifiers'),
+    ):
+        names[field] = f'{translate(row)} · {translate("Vertical")}'
+    return names
 
 
 def tr(message):

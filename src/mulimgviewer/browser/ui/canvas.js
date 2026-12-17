@@ -52,11 +52,15 @@ el('stage').addEventListener('wheel',event=>{
   return;
  }
  if(surface.dataset.tool!=='magnifier')return;
- const direction=delta<0?1:-1, accelerated=acceleratedCanvas;
- wheelZoom=wheelZoom.then(()=>run(()=>refreshCanvas('zoom-display',{direction,accelerated})));
+ const direction=delta<0?1:-1,accelerated=acceleratedCanvas,inputRevision=displayedInputRevision;
+ wheelZoom=wheelZoom.then(()=>{
+  if(inputRevision===displayedInputRevision)
+   return run(()=>refreshCanvas('zoom-display',{direction,accelerated,input_revision:inputRevision}));
+ });
 },{passive:false});
 
-const img=el('canvas'),surface=el('frame'),stage=el('stage'),tileLayer=el('tileLayer');
+const surface=el('frame'),stage=el('stage'),tileLayer=el('tileLayer');
+let img=el('canvas'),pendingImage=img.cloneNode(false);
 let drag=null,tileScene=null,publishingCanvas=false,tileRefresh=0;
 function canvasPixels(){return tileScene?[tileScene.width,tileScene.height]:[img.naturalWidth,img.naturalHeight]}
 function point(event){
@@ -212,18 +216,22 @@ function canvasScale(){return followSystemScale?1:1/(window.devicePixelRatio||1)
 function sizeCanvas(){
  const scale=canvasScale();
  if(tileScene){
-  tileLayer.style.width=tileScene.width*scale+'px';
-  tileLayer.style.height=tileScene.height*scale+'px';
- }else if(img.naturalWidth)img.style.width=img.naturalWidth*scale+'px';
+  const width=tileScene.width*scale+'px',height=tileScene.height*scale+'px';
+  if(tileLayer.style.width!==width)tileLayer.style.width=width;
+  if(tileLayer.style.height!==height)tileLayer.style.height=height;
+ }else if(img.naturalWidth){
+  const width=img.naturalWidth*scale+'px';
+  if(img.style.width!==width)img.style.width=width;
+ }
 }
 const canvasRetryDelay=500;
 function canRetryCanvasTransfer(error){
  return error.canvasTransport||error.status===408||error.status===429||error.status>=500;
 }
-async function fetchCanvasBlob(path){
- let response,message;
+async function fetchCanvasBlob(path,response=null){
+ let message;
  try{
-  response=await fetch(path,{headers});
+  if(!response)response=await fetch(path,{headers});
   if(response.ok)return await response.blob();
   message=(await response.text())||response.statusText;
  }catch(error){
@@ -304,7 +312,50 @@ async function redrawTiles(){
 }
 stage.addEventListener('scroll',queueTileRefresh,{passive:true});
 new ResizeObserver(queueTileRefresh).observe(stage);
-async function publishCanvas(state){
+function setCanvasHidden(node,hidden){
+ if(node.hidden!==hidden)node.hidden=hidden;
+}
+// A decoded image can arrive before the browser has drawn its predecessor.
+// Overlap the download and decode, but let the previous rendering opportunity
+// finish before replacing it. A hidden tab may suspend animation callbacks.
+let canvasPaint=null,paintedRevision=0,paintedAt=0;
+function finishCanvasPaint(){
+ const paint=canvasPaint;
+ if(!paint)return;
+ canvasPaint=null;
+ cancelAnimationFrame(paint.frame);
+ clearTimeout(paint.timer);
+ paint.resolve?.();
+}
+function markCanvasPaint(){
+ finishCanvasPaint();
+ const paint=canvasPaint={revision,navigation:navigationVersion};
+ paint.frame=requestAnimationFrame(()=>{
+  const opportunity=performance.now();
+  paint.timer=setTimeout(()=>{
+   if(paint!==canvasPaint)return;
+   if(!document.hidden&&paint.revision===revision&&paint.navigation===navigationVersion){
+    paintedRevision=revision;
+    paintedAt=opportunity;
+   }
+   finishCanvasPaint();
+  },0);
+ });
+}
+function waitForCanvasPaint(){
+ return new Promise(resolve=>{canvasPaint.resolve=resolve});
+}
+document.addEventListener('visibilitychange',()=>{
+ finishCanvasPaint();
+ if(!document.hidden&&playing&&revision>0){
+  // An in-flight download can finish while the tab is hidden. Give the
+  // restored canvas a paint before acknowledging that revision.
+  markCanvasPaint();
+  canvasPaint.restoring=true;
+ }
+});
+async function publishCanvas(state,frameResponse=null){
+ const navigation=navigationVersion;
  const wasTiled=tileScene,previous=canvasPixels();
  const changedInput=displayedInputRevision!==state.input_revision;
  let next=null,scene=null;
@@ -313,14 +364,30 @@ async function publishCanvas(state){
    scene={...state.canvas,revision:state.revision,tiles:new Map()};
    const reset=changedInput||previous[0]!==scene.width||previous[1]!==scene.height;
    scene.tiles=await visibleTiles(scene,reset);
+   if(state.automatic_page&&canvasPaint)await waitForCanvasPaint();
+   if(navigation!==navigationVersion){releaseTiles(scene.tiles);return}
   }else{
-   next=URL.createObjectURL(await fetchCanvasBlob('/frame/'+state.revision));
-   img.src=next;
-   try{await img.decode()}catch(error){
+   const blob=await fetchCanvasBlob('/frame/'+state.revision,frameResponse);
+   if(navigation!==navigationVersion)return;
+   next=URL.createObjectURL(blob);
+   // Keep the current revision and its dimensions intact while the
+   // next image decodes. A failed transfer leaves the last page usable.
+   pendingImage.src=next;
+   try{await pendingImage.decode()}catch(error){
+    pendingImage.removeAttribute('src');
     URL.revokeObjectURL(next);
-    if(url)img.src=url;else img.removeAttribute('src');
     throw error;
    }
+   if(state.automatic_page&&canvasPaint)await waitForCanvasPaint();
+   if(navigation!==navigationVersion){
+    pendingImage.removeAttribute('src');
+    URL.revokeObjectURL(next);
+    return;
+   }
+   pendingImage.alt=img.alt;
+   img.replaceWith(pendingImage);
+   [img,pendingImage]=[pendingImage,img];
+   pendingImage.removeAttribute('src');
   }
  }
  if(wasTiled)releaseTiles(wasTiled.tiles);
@@ -328,15 +395,18 @@ async function publishCanvas(state){
  tileRetryTimer=0;
  tileScene=scene;
  if(scene)tileLayer.replaceChildren(...Array.from(scene.tiles.values(),tile=>tile.node));
- else tileLayer.replaceChildren();
- if(!next)img.removeAttribute('src');
- img.hidden=!next;tileLayer.hidden=!scene;el('empty').hidden=!!state.revision;
+ else if(tileLayer.childElementCount)tileLayer.replaceChildren();
+ if(!next&&img.hasAttribute('src'))img.removeAttribute('src');
+ setCanvasHidden(img,!next);
+ setCanvasHidden(tileLayer,!scene);
+ setCanvasHidden(el('empty'),!!state.revision);
  sizeCanvas();
  const current=canvasPixels();
  if(changedInput||previous[0]!==current[0]||previous[1]!==current[1])stage.scrollTo(0,0);
  displayedInputRevision=state.input_revision;
  if(url)URL.revokeObjectURL(url);
  url=next;revision=state.revision;gridOrigins=state.grid_origins||[];
+ if(state.playing&&!document.hidden)markCanvasPaint();
  hoverPoint=null;
 }
 function applyDisplayScale(){
@@ -354,11 +424,18 @@ window.addEventListener('resize',()=>{
 let lastFitTicket=null,fitWindowMinimum;
 function fitViewer(state){
  const body=document.body;
- if(!state.fit){body.classList.remove('fit-window');lastFitTicket=null;return}
- if(document.fullscreenElement)return;
+ if(!state.fit){
+  if(body.classList.contains('fit-window'))body.classList.remove('fit-window');
+  lastFitTicket=null;
+  return;
+ }
  if(!fitWindowMinimum || !state.fit_ticket || state.fit_ticket===lastFitTicket || !el('empty').hidden || revision!==state.revision)return;
  const image=surface.getBoundingClientRect();
  if(!image.width||!image.height)return;
+ // A refresh in fullscreen consumes the request just like the desktop.
+ // Leaving fullscreen must preserve the user's previous window bounds.
+ lastFitTicket=state.fit_ticket;
+ if(document.fullscreenElement)return;
  const stageRect=stage.getBoundingClientRect();
  const stageStyle=getComputedStyle(stage);
  const insets=(start,end)=>parseFloat(stageStyle['padding'+start])+parseFloat(stageStyle['padding'+end]);
@@ -368,8 +445,7 @@ function fitViewer(state){
  const windowHeight=standaloneWindow?Math.max(0,outerHeight-innerHeight):0;
  const width=Math.ceil(Math.max(minWidth-windowWidth,image.width+Math.max(0,bodyRect.width-stageRect.width)+insets('Left','Right')));
  const height=Math.ceil(Math.max(minHeight-windowHeight,image.height+Math.max(0,bodyRect.height-stageRect.height)+insets('Top','Bottom')));
- lastFitTicket=state.fit_ticket;
- if(standaloneWindow&&!document.fullscreenElement&&!isBrowserWindowMaximized()){
+ if(standaloneWindow&&!isBrowserWindowMaximized()){
   body.classList.remove('fit-window');
   const outerTargetWidth=Math.min(width+windowWidth,screen.availWidth);
   const outerTargetHeight=Math.min(height+windowHeight,screen.availHeight);

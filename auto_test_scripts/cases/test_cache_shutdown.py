@@ -11,6 +11,41 @@ from mulimgviewer.src.cache_layout import schedule_cache_removal, clear_cache_on
 
 
 class ShutdownTests(unittest.TestCase):
+    def test_closed_pipeline_releases_futures_and_discards_late_results(self):
+        from mulimgviewer.src.viewer_session import ViewerSession
+
+        with tempfile.TemporaryDirectory() as directory:
+            session = ViewerSession(cache_root=Path(directory) / 'cache_frames')
+            images = session.image_pipeline
+            early, late = Future(), Future()
+            paths = [Path(directory) / name for name in ('early', 'late')]
+            paths[0].write_bytes(b'early')
+            early.set_result((paths[0],))
+            late.add_done_callback(images._task_done)
+            with images.lock:
+                images.running.update({('generation', 0): early, ('generation', 1): late})
+            session.close()
+            self.assertFalse(images.running)
+            self.assertFalse(paths[0].exists())
+            paths[1].write_bytes(b'late')
+            late.set_result((paths[1],))
+            self.assertFalse(paths[1].exists())
+
+    def test_external_cache_removal_respects_close_wait(self):
+        from mulimgviewer.src.viewer_session import ViewerSession
+
+        for wait in (False, True):
+            with self.subTest(wait=wait), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / 'cache_frames'
+                session = ViewerSession(cache_root=root)
+                with patch('mulimgviewer.src.cache_layout.schedule_cache_removal') as remove:
+                    cleanup = session.close(wait=wait, remove_cache=True)
+                self.assertIs(cleanup, remove.return_value)
+                if wait:
+                    cleanup.result.assert_called_once_with()
+                else:
+                    cleanup.result.assert_not_called()
+
     def test_close_removes_all_layers_only_after_writers_finish(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)/'cache_frames'

@@ -37,7 +37,7 @@ class _PlaybackTimer:
             if self.native is not None:
                 milliseconds = max(1, milliseconds)
                 self.deadline = perf_counter() + milliseconds / 1000
-                due = ctypes.c_longlong(-milliseconds * 10000)
+                due = ctypes.c_longlong(-math.ceil(milliseconds * 10000))
                 if self.native.arm(self.native.timer, ctypes.byref(due), 0, None, None, False):
                     if self.worker is None:
                         self.worker = threading.Thread(target=self._wait, args=(self.native,),
@@ -46,7 +46,7 @@ class _PlaybackTimer:
                     return True
                 self._release_native()
             self.deadline = None
-        return self.fallback.Start(milliseconds, oneShot=oneShot)
+        return self.fallback.Start(math.ceil(milliseconds), oneShot=oneShot)
 
     def Stop(self):
         with self.lock:
@@ -105,7 +105,7 @@ class _PlaybackTimer:
         if remaining > 0:
             # A stale native wake can race a re-arm. The current generation
             # still gets a new one-shot wait; never advance a page early.
-            self.Start(max(1, math.ceil(remaining * 1000)))
+            self.Start(max(1, remaining * 1000))
         else:
             self.callback(None)
 

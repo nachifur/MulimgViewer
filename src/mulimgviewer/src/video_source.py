@@ -1,8 +1,10 @@
 """Video input lists, FFmpeg discovery, and page-to-frame mapping."""
+import math
 import os
 import shutil
 import sys
 from collections.abc import Sequence
+from fractions import Fraction
 from operator import index as integer_index
 from pathlib import Path
 
@@ -10,16 +12,21 @@ from pathlib import Path
 VIDEO_EXTENSIONS = ('.mp4','.avi','.mov','.mkv','.webm','.m4v','.mpg','.mpeg','.ts','.mts','.m2ts','.wmv','.flv','.rm','.rmvb','.vob','.ogv','.3gp')
 
 
+def _positive_number(value):
+    """ffprobe can return missing numeric fields as N/A or 0/0."""
+    try:
+        number = float(Fraction(value))
+    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+        return 0.
+    return number if math.isfinite(number) and number > 0 else 0.
+
+
 def stream_metadata(p):
     """Read frame rate/count from a header-only ffprobe response."""
-    from fractions import Fraction
     streams = p.get("streams", []) if isinstance(p, dict) else []
     vs = next((s for s in streams if s.get('codec_type') == 'video'), None)
     if vs is None:
         raise RuntimeError("no video stream found")
-
-    rate = vs.get('avg_frame_rate') or vs.get('r_frame_rate') or '0/1'
-    fps = float(Fraction(rate)) if rate not in ('0/0', '0/1', None, '') else 0.0
 
     total = 0
     nb = vs.get('nb_frames')
@@ -40,12 +47,18 @@ def stream_metadata(p):
                 except Exception:
                     pass
 
-    dur = float(vs.get('duration') or p.get('format', {}).get('duration') or 0)
-    if total <= 0 and fps > 0 and dur > 0:
-        total = int(round(dur * fps))
-
-    if fps <= 0 and total > 0 and dur > 0:
+    video_duration = _positive_number(vs.get('duration'))
+    dur = video_duration or _positive_number((p.get('format') or {}).get('duration'))
+    fps = _positive_number(vs.get('avg_frame_rate'))
+    if not fps and total > 0 and video_duration:
+        fps = total / video_duration
+    if not fps:
+        # Audio can outlast the video. Use container time only as a last resort.
+        fps = _positive_number(vs.get('r_frame_rate'))
+    if not fps and total > 0 and dur:
         fps = total / dur
+    if total <= 0 and dur and fps and math.isfinite(dur * fps):
+        total = round(dur * fps)
 
     if total <= 0:
         # At least allow the first frame to be rendered to prevent the UI from remaining in a permanent "Waiting" state

@@ -28,6 +28,7 @@ class DeferredFrame:
     video: int
     index: int
     token: tuple
+    original: Image.Image = None
 
 
 class DeferredPage:
@@ -46,8 +47,13 @@ class DeferredPage:
             if frame:
                 if key[0] == 'header':
                     return frame.header
-                if key[0] == 'preview' and key[2:] == (frame.preview.size, int(Image.BICUBIC)):
+                if (key[0] == 'preview' and frame.preview is not None
+                        and key[2:] == (frame.preview.size, int(Image.BICUBIC))):
                     return frame.preview
+        elif isinstance(key, (str, os.PathLike)):
+            frame = self.frames.get(os.path.normpath(key))
+            if frame is not None and frame.original is not None:
+                return frame.original
         return self.fallback(key)
 
 
@@ -55,6 +61,7 @@ class DeferredFrames:
     def __init__(self):
         self.lock = threading.RLock()
         self.frames = {}
+        self.fallbacks = {}
         self.limit = self.bytes = 0
 
     def configure(self, limit):
@@ -77,7 +84,9 @@ class DeferredFrames:
         weight = 1024 + 2 * len(path) + 4 * preview.width * preview.height
         with self.lock:
             if self.bytes + weight > self.limit:
+                self.fallbacks[path] = 'Preview memory limit'
                 return False
+            self.fallbacks.pop(path, None)
             frame = DeferredFrame(CachedImageInfo(image.size, image.mode), preview,
                                   uuid4().hex, video, index, token)
             # Retired pages may still own a reference. Charge those pixels
@@ -91,14 +100,42 @@ class DeferredFrames:
         with self.lock:
             return self.frames.get(os.path.normpath(path))
 
+    def note_fallback(self, path, reason):
+        with self.lock:
+            self.fallbacks[os.path.normpath(path)] = reason
+
+    def retire_previews(self):
+        """Release idle pixels without suggesting their files have been saved."""
+        with self.lock:
+            for path in self.frames:
+                self.fallbacks[path] = 'Virtual / not cached'
+            self.frames.clear()
+
     def discard(self, path):
         with self.lock:
-            self.frames.pop(os.path.normpath(path), None)
+            key = os.path.normpath(path)
+            self.frames.pop(key, None)
+            self.fallbacks.pop(key, None)
 
     def prune(self, allowed):
         with self.lock:
             for path in self.frames.keys() - allowed:
                 del self.frames[path]
+            for path in self.fallbacks.keys() - allowed:
+                del self.fallbacks[path]
+
+    def status(self, paths, token):
+        """Inspect only the presented page, without probing files on the UI thread."""
+        count, reasons = 0, set()
+        with self.lock:
+            for path in paths:
+                key = os.path.normpath(path)
+                frame = self.frames.get(key)
+                if frame is not None and frame.token == token:
+                    count += 1
+                elif key in self.fallbacks:
+                    reasons.add(self.fallbacks[key])
+        return count, reasons
 
     def page(self, paths, token, fallback):
         with self.lock:

@@ -33,6 +33,7 @@ def main():
     samples, pages, timings, paints, errors, fingerprints = [], deque(), [], [], [], []
     pending = {}
     interaction = {}
+    cache_ready = [None]  # The initial open has no prior page cache.
 
     class Window(MulimgViewer):
         def check_version(self):
@@ -70,7 +71,7 @@ def main():
         window = Window(None, session_profile=SessionProfile(root / "session.json"),
                         cache_root=root / "cache_frames")
         window.SetSize((1200, 850))
-        window.Show()
+        window.ShowWithoutActivating()
         window.row_col.ChangeValue("3,4" if args.parallel else "1,1")
         issued = [("open", 1)]
 
@@ -80,6 +81,7 @@ def main():
                 if page == issued[-1][1]:
                     continue
                 issued.append((mode, page))
+                cache_ready.append(window.session.ready_frame(page - 1) is not None)
                 pending.update(start=now(), page=page)
                 window._seek_display_page(page)
                 return
@@ -91,6 +93,7 @@ def main():
                     sequence = [page for page in sequence if page != target] + [target]
                     record = interaction["burst"] = dict(requests=sequence, submission_ms=[])
                     issued.append(("burst", target))
+                    cache_ready.append(None)
                     pending.update(start=now(), page=target)
                     for page in sequence:
                         tick = now()
@@ -102,6 +105,7 @@ def main():
                 if "zoom" not in interaction:
                     interaction["zoom"] = dict(before=[width, height], from_scale=window.show_scale.GetValue())
                     issued.append(("zoom", page))
+                    cache_ready.append(None)
                     pending.update(start=now(), page=page)
                     window.refresh(wx.CommandEvent(), zoom_direction=1)
                     return
@@ -118,6 +122,7 @@ def main():
                     window.show_scale.ChangeValue(f"{scale},{scale}")
                     interaction["pan-setup"] = dict(requested_scale=scale)
                     issued.append(("pan-setup", page))
+                    cache_ready.append(None)
                     pending.update(start=now(), page=page)
                     window.refresh(wx.CommandEvent())
                     return
@@ -170,7 +175,7 @@ def main():
                 except FileNotFoundError:
                     continue
         result = dict(source=str(args.source), root=str(args.root.resolve()), parallel=args.parallel,
-                      started_pages=issued, paint_ms=timings, pixel_sha256=fingerprints,
+                      started_pages=issued, cache_ready=cache_ready, paint_ms=timings, pixel_sha256=fingerprints,
                       wx_paint_ms=paints, canvas=type(window.img_last).__name__,
                       dimensions=list(window.show_bmp_in_panel.size), rss_samples=samples, errors=errors,
                       interactions=interaction, final_page=window.session.presented_batch + 1,

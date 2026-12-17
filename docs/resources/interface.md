@@ -23,9 +23,13 @@
 | 菜单项 | 默认按键与用途 |
 | --- | --- |
 | Open → Sequential / Parallel auto | **Ctrl+E** 打开单个来源；**Ctrl+A** 打开并自动发现并行来源。 |
-| Open → Parallel manual / Image File List | **Ctrl+M** 手动选择来源；**Ctrl+F** 打开图像或视频文件清单。 |
+| Open → Parallel manual / Image/Video File List | **Ctrl+M** 手动选择来源；**Ctrl+F** 打开图像或视频文件清单。 |
 | Select output path | **Ctrl+O** 选择输出目录。 |
 | Save flist / Input flist – Parallel manual | 手动选好一组图像目录后，**Ctrl+P** 将目录列表写到输出目录的 `input_flist_parallel_manual.txt`；**Ctrl+I** 读回这份目录列表。要逐项打开图片或视频文件，请用 Ctrl+F。 |
+
+**拖放输入。** 桌面端可直接拖入文件或文件夹。网页端可向图像区拖入本机绝对路径或本地文件 URI，每行一个。浏览器未提供路径时，请用 **Open** 选择。
+
+勾选 **Video mode** 后拖入一个或多个文件夹，程序会切换到 **Parallel auto**，按拖入顺序递归扫描各目录。每个目录内按路径排序，重复路径只保留第一次。若任一目录没有支持的视频，原画面会保留。按 **Ctrl+R** 可重新扫描。用 **Parallel manual** 手动输入时，每行填一个视频文件路径。
 
 ## Edit 与 Help：默认快捷键
 
@@ -33,6 +37,7 @@
 | --- | --- |
 | Next / Last | **Ctrl+N / Ctrl+L** 下一页 / 上一页。 |
 | Save / Refresh / Hidden | **Ctrl+S** 导出，**Ctrl+R** 应用修改，**Ctrl+H** 收起或恢复顶部工具栏和右侧设置区。 |
+| Full screen | **F11** 切换全屏。默认按 **Esc** 时，优先取消正在拖画的框，其次暂停播放和批量保存。两者都无需处理时退出全屏。 |
 | Pause saving / playback · Cancel saving | **Esc** 暂停正在播放的视频或图像，也暂停正在进行的批量保存；两者同时进行时会一起暂停。点播放或保存可分别继续。要结束本次保存，选择 **Edit → Cancel saving**。 |
 | Up / Down / Left / Right | **方向键**平移超出窗口的画布；在选框模式中移动选中的框。编辑参数时方向键交给文本框，点回图像区即可恢复画布操作。 |
 | Canvas acceleration（画布加速） | **Shift+S** 切换画布加速。开启时，菜单项打勾，底部状态栏显示 **Fast scroll（滚动加速）**。桌面端和网页端都可在 **Shortcuts / EXIF → Shortcuts** 中修改这个快捷键。 |
@@ -41,9 +46,11 @@
 
 表中列出默认配置。加载过自定义快捷键后，以当前菜单项旁显示的按键为准。
 
+如果浏览器拦截快捷键，请改用相应的菜单项或工具栏按钮。
+
 ## 右键菜单与底部反馈
 
-鼠标在图像区时，滚轮可上下移动画布，Shift 加滚轮可横向移动。开启工具栏放大镜后，Ctrl 加滚轮会改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。
+鼠标在图像区时，纵向滚轮可上下平移画布，选框模式下则移动选中的框。横向滚轮或 **Shift+滚轮** 可左右平移画布。开启工具栏放大镜后，**Ctrl+滚轮** 可改变 **Display scale** 并刷新整页。要精确检查 1:1 局部，请按[使用技巧](large-images.md)设置显示与放大比例。
 
 右键目标图可直接刷新、翻页、保存，或用 **Select image** 按点击位置挑图。放大镜开启后可追加同尺寸框；已有框时可清空，选中单框后可移动或删除该框。填写 **Rename** 旁的文字后，右键菜单还会出现 **Inject title**，仅作用于点中的图。挑图范围和输出示例见{ref}`挑图和导出 <select-export>`。
 

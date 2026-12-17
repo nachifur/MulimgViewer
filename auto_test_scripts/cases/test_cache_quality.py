@@ -1,5 +1,6 @@
 """Lossless export policy, PDF encoding and safe full-resolution cache reuse."""
 import copy
+import io
 import sys
 import unittest
 from pathlib import Path
@@ -11,6 +12,102 @@ from mulimgviewer.src.custom_pipeline import CustomPipeline
 from mulimgviewer.src.image_pipeline import MosaicStage
 from mulimgviewer.src.export_controller import export_page
 from mulimgviewer.src.image_encoding import lossless_export
+
+
+class PreviewPngTests(unittest.TestCase):
+    def test_packed_page_encodes_rows_without_recropping_and_checks_each_strip(self):
+        import zlib
+        from mulimgviewer.src import cache_png
+        from mulimgviewer.src.canvas import new_canvas
+
+        page = new_canvas('RGBA', (1031, 701), (60, 50, 80, 33), packed=True)
+        page.paste((31, 19, 7, 0), (22, 252, 906, 546))
+        output = io.BytesIO()
+        checks = []
+        with patch.object(cache_png, 'isal_zlib', cache_png.isal_zlib or zlib), \
+                patch.object(page, 'crop', side_effect=AssertionError('Repacked rows')):
+            self.assertTrue(cache_png.save_preview_png(page, output, lambda: checks.append(1)))
+        self.assertGreaterEqual(len(checks), 3)
+        with Image.open(output) as decoded:
+            self.assertEqual(decoded.tobytes(), page.tobytes())
+
+    def test_fast_filter_keeps_alpha_and_predicts_across_strip_boundaries(self):
+        import numpy as np
+        import zlib
+        from mulimgviewer.src import cache_png
+        from mulimgviewer.src.cache_layout import save_cache_image
+
+        # The same format is exercised even on installations without ISA-L.
+        rng = np.random.default_rng(3)
+        for channels in (3, 4):
+            with self.subTest(channels=channels), patch.object(
+                    cache_png, 'isal_zlib', cache_png.isal_zlib or zlib):
+                pixels = rng.integers(0, 256, size=(1131, 743, channels), dtype=np.uint8)
+                source = Image.fromarray(pixels)
+                stream = io.BytesIO()
+                checks = []
+                save_cache_image(source, stream, 'png', checkpoint=lambda: checks.append(True))
+                with Image.open(stream) as image:
+                    self.assertEqual(image.mode, source.mode)
+                    self.assertEqual(image.tobytes(), pixels.tobytes())
+                self.assertGreater(len(checks), 2)
+                self.assertEqual(source.tobytes(), pixels.tobytes())
+
+    def test_png_falls_back_for_metadata_or_missing_accelerator(self):
+        from mulimgviewer.src import cache_png
+        from mulimgviewer.src.cache_layout import save_cache_image
+
+        source = Image.new('RGB', (150, 150), (1, 2, 3))
+        with patch.object(cache_png, 'isal_zlib', None):
+            self.assertFalse(cache_png.save_preview_png(source, io.BytesIO()))
+            output = io.BytesIO()
+            save_cache_image(source, output, 'png')
+            with Image.open(output) as image:
+                self.assertEqual(source.tobytes(), image.tobytes())
+        source.info['transparency'] = (1, 2, 3)
+        output = io.BytesIO()
+        save_cache_image(source, output, 'png')
+        with Image.open(output) as image:
+            self.assertEqual((1, 2, 3), image.info['transparency'])
+
+    def test_codec_failure_discards_partial_png_and_preserves_cancellation(self):
+        import zlib
+        from types import SimpleNamespace
+        from mulimgviewer.src import cache_png
+        from mulimgviewer.src.cache_layout import save_cache_image
+
+        class Plane(bytearray):
+            line_size = 192
+
+        rgb = SimpleNamespace(width=64, height=3, planes=[Plane(576)])
+        source = Image.new('RGB', (150, 150), (1, 2, 3))
+        with patch.object(cache_png, 'isal_zlib', zlib), patch.object(
+                zlib, 'compress', side_effect=zlib.error('codec failed')):
+            self.assertIsNone(cache_png.encode_rgb_plane(rgb))
+            output = io.BytesIO()
+            save_cache_image(source, output, 'png', checkpoint=lambda: None)
+            with Image.open(output) as image:
+                self.assertEqual(image.tobytes(), source.tobytes())
+
+            def cancel():
+                raise RuntimeError('cancelled')
+
+            with self.assertRaisesRegex(RuntimeError, 'cancelled'):
+                cache_png.save_preview_png(source, io.BytesIO(), cancel)
+
+    def test_png_filter_supports_padded_video_planes(self):
+        import numpy as np
+        import zlib
+        from types import SimpleNamespace
+        from mulimgviewer.src import cache_png
+
+        plane = np.arange(11 * 64, dtype=np.uint8).reshape(11, 64)
+        class PaddedPlane(bytearray):
+            line_size = 64
+        rgb = SimpleNamespace(width=19, height=11, planes=[PaddedPlane(plane)])
+        with patch.object(cache_png, 'isal_zlib', cache_png.isal_zlib or zlib):
+            with Image.open(io.BytesIO(cache_png.encode_rgb_plane(rgb))) as image:
+                self.assertEqual(image.tobytes(), plane[:, :57].tobytes())
 
 
 class CacheQualityTests(unittest.TestCase):

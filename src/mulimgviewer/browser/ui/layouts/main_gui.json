@@ -280,7 +280,8 @@
                     "kind": "label",
                     "name": "layout_vertical_label",
                     "label": "Vertical",
-                    "children": []
+                    "children": [],
+                    "hint": "Fill this grid vertically instead of horizontally"
                   },
                   {
                     "kind": "label",
@@ -566,7 +567,8 @@
                     "kind": "text",
                     "name": "addfunc",
                     "label": "",
-                    "children": []
+                    "children": [],
+                    "hint": "Enter an algorithm name or path, then press Enter to add it."
                   },
                   {
                     "kind": "button",

@@ -17,6 +17,107 @@ from mulimgviewer.src.canvas import LazyVideoImage, PixelCache, source_resolutio
 
 
 class CacheLayoutTests(unittest.TestCase):
+    def test_public_cache_rejects_a_redirected_root_before_cleanup(self):
+        import stat
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / 'algorithms'
+            sentinel = root / 'shared' / 'processed' / 'keep'
+            sentinel.parent.mkdir(parents=True)
+            sentinel.write_bytes(b'untouched')
+            lstat = Path.lstat
+
+            def junction(path):
+                if path == root:
+                    return SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0x400)
+                return lstat(path)
+
+            with patch.object(Path, 'lstat', junction), self.assertRaises(ValueError):
+                VisibleCache(root).clear_owned()
+            self.assertEqual(sentinel.read_bytes(), b'untouched')
+
+    def test_cancelled_mosaic_writer_does_not_pin_closed_pixels(self):
+        import gc
+        import weakref
+        from mulimgviewer.src.canvas import MosaicWriter, new_canvas
+        image = new_canvas('RGBA', (324, 180), 'white', packed=True)
+        raster = weakref.ref(image._packed_rows())
+        writer = MosaicWriter(image)
+        writer.blit(Image.new('RGB', (160, 90), 'red'), 11, 14)
+        image.close()
+        gc.collect()
+        self.assertIsNone(raster())
+        self.assertIs(writer.image, image)
+
+    def test_nested_publication_rechecks_ancestors_and_releases_shared_directories(self):
+        import stat
+        with tempfile.TemporaryDirectory() as folder:
+            publisher = VisibleCache(Path(folder) / 'views')
+            target = publisher.root / 'original' / 'stitched'
+            source = Path(folder) / 'private'
+            source.write_bytes(b'row')
+            first, second = {'page': 1}, {'page': 2}
+            publisher.publish(target, {'frames/a': source}, first)
+            publisher.publish(target, {'frames/b': source}, second)
+            publisher.remove(first)
+            self.assertEqual((target / 'frames/b').read_bytes(), b'row')
+            checked = {}
+            publisher._inside(target / 'frames/b', checked)
+            lstat = Path.lstat
+
+            def switched(path):
+                if path == target / 'frames':
+                    return SimpleNamespace(st_mode=stat.S_IFLNK)
+                return lstat(path)
+
+            with patch.object(Path, 'lstat', switched), self.assertRaises(ValueError):
+                publisher._inside(target / 'frames/nested/item', checked, create=True)
+            self.assertFalse((target / 'frames/nested').exists())
+            publisher.remove(second)
+            self.assertFalse(target.exists())
+            self.assertFalse(publisher._parent_files)
+
+    def test_packed_tiles_match_clipped_rgba_paste_and_display_is_a_snapshot(self):
+        from mulimgviewer.src.canvas import MosaicWriter, PackedCanvas, new_canvas, rgba_display
+        background = (3, 31, 61, 255)
+        size = (219, 167)
+        expected = Image.new('RGBA', size, background)
+        image = new_canvas('RGBA', size, background, packed=True)
+        self.assertIsInstance(image, PackedCanvas)
+        original = Image.frombytes('RGB', (97, 53), bytes(i % 251 for i in range(97 * 53 * 3)))
+        preview = original.resize((73, 47), Image.BICUBIC)
+        tile = preview.copy()
+        alpha = Image.new('RGBA', (61, 101), (70, 80, 90, 0))
+        alpha.putpixel((2, 1), (201, 80, 7, 113))
+        mosaic = MosaicWriter(image)
+        for src, ref, x, y in ((tile, preview, 7, 4), (tile, preview, 91, 53),
+                               (alpha, alpha, 31, 19), (tile, preview, -8, 134)):
+            expected.paste(ref.convert('RGBA'), (x, y))
+            mosaic.blit(src, x, y)
+        mosaic.finish()
+        self.assertEqual(image.tobytes(), expected.tobytes())
+        writer = image.load()
+        view, data = rgba_display(image)
+        writer[0, 0] = (0, 0, 0, 0)
+        image.close()
+        self.assertEqual(data, expected.tobytes())
+        self.assertEqual(view.tobytes(), data)
+        self.assertEqual(tile.tobytes(), preview.tobytes())
+
+    def test_packed_mosaic_falls_back_before_a_missing_packer_or_transparent_tile(self):
+        from mulimgviewer.src.canvas import MosaicWriter, new_canvas
+        tile = Image.new('RGB', (92, 79), (16, 28, 43)).resize((81, 68), Image.BICUBIC)
+        for background in ((6, 5, 4, 255), (6, 5, 4, 12)):
+            image = new_canvas('RGBA', (192, 128), background, packed=True)
+            writer = MosaicWriter(image)
+            writer.blit(tile, 2, 4)
+            with patch.object(tile, 'tobytes', side_effect=ValueError('No RGBX packer')):
+                writer.blit(tile, 91, 52)
+            writer.finish()
+            expected = Image.new('RGBA', image.size, background)
+            for box in ((2, 4), (91, 52)):
+                expected.paste(tile.convert('RGBA'), box)
+            self.assertEqual(image.tobytes(), expected.tobytes())
+
     def test_page_json_separation_and_format_change_cleanup_preserve_replacement(self):
         from mulimgviewer.src.cache_layout import write_page_catalog, page_catalog_path, remove_page_catalog
         with tempfile.TemporaryDirectory() as directory:
@@ -120,6 +221,19 @@ class CacheLayoutTests(unittest.TestCase):
         self.assertLessEqual(len(_metrics),_limit)
         self.assertLessEqual(len(render_metrics._masks),_limit)
         self.assertLessEqual(render_metrics._mask_bytes,render_metrics._mask_limit)
+
+    def test_pending_mosaic_tracks_its_page_until_pixel_handoff(self):
+        cache = PixelCache(2048)
+        with Image.new('RGBA', (16, 16)) as image:
+            cache.put('private-old', image, owner='page-0', priority=True)
+            cache.put('private-new', image, owner='page-1', priority=True)
+            cache.prune({'page-1'})
+            self.assertIsNone(cache.take('private-old'))
+            self.assertIs(cache.take('private-new'), image)
+            self.assertIsNone(cache.take('private-new'))
+            self.assertEqual((cache.bytes, cache.priority_bytes), (0, 0))
+            cache.put('page-1', image, priority=True)
+            self.assertEqual((cache.bytes, cache.priority_bytes), (1024, 1024))
 
     def test_cached_image_headers_are_byte_bounded_and_cleaned_with_source(self):
         cache=PixelCache(700)
@@ -240,6 +354,37 @@ class CacheLayoutTests(unittest.TestCase):
             with Image.open(target/page_name(0)) as image:self.assertEqual(image.getpixel((0,0)),(0,0,255))
             with Image.open(old) as image:self.assertEqual(image.getpixel((0,0)),(255,0,0))
 
+    def test_partial_publication_cannot_certify_the_previous_owner(self):
+        import os
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            publisher = VisibleCache(root / 'algorithms')
+            target = publisher.root / 'original' / 'processed'
+            old, new = root / 'old.png', root / 'new.png'
+            old.write_bytes(b'old')
+            new.write_bytes(b'new')
+            a, b = {'page': 0}, {'page': 0}
+            original = {'1.png': old, '2.png': old}
+            publisher.publish(target, original, a)
+            replace = os.replace
+
+            def fail_second(source, path):
+                if path == target / '2.png':
+                    raise PermissionError(path)
+                replace(source, path)
+
+            with patch('os.replace', side_effect=fail_second), self.assertRaises(PermissionError):
+                publisher.publish(target, {'1.png': new, 'extra.png': new, '2.png': new}, b)
+            self.assertEqual((target / '1.png').read_bytes(), b'new')
+            self.assertFalse(publisher.current(a))
+            self.assertFalse(publisher.current(b))
+            publisher.publish(target, original, a)
+            self.assertTrue(publisher.current(a))
+            self.assertEqual((target / '1.png').read_bytes(), b'old')
+            self.assertFalse((target / 'extra.png').exists())
+            publisher.remove(a)
+            self.assertFalse(publisher.file_users)
+
     def test_unrelated_algorithms_publish_without_waiting_for_other_io(self):
         import threading,os
         with tempfile.TemporaryDirectory() as directory:
@@ -260,6 +405,38 @@ class CacheLayoutTests(unittest.TestCase):
                     self.assertTrue((publisher.root/'Ready'/'stitched'/'frame.png').is_file())
                 finally:release.set()
                 slow.result(timeout=2)
+
+    def test_ownership_checks_only_wait_for_changes_to_the_same_page(self):
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(3) as pool:
+            root = Path(directory)
+            publisher = VisibleCache(root / 'algorithms')
+            target = publisher.root / 'original' / 'stitched'
+            source = root / 'input.png'
+            Image.new('RGB', (3, 2)).save(source)
+            first, other, replacement = ({'page': page} for page in (0, 1, 0))
+            for owner in (first, other):
+                publisher.publish(target, {page_name(owner['page']): source}, owner)
+            entered, release = threading.Event(), threading.Event()
+
+            def delay_publication():
+                entered.set()
+                return release.wait(5)
+
+            job = pool.submit(publisher.publish, target, {page_name(0): source},
+                              replacement, delay_publication)
+            try:
+                self.assertTrue(entered.wait(2))
+                old = pool.submit(publisher.current, first)
+                self.assertTrue(pool.submit(publisher.current, other).result(timeout=2))
+                self.assertFalse(old.done())
+            finally:
+                release.set()
+            job.result(timeout=2)
+            self.assertFalse(old.result(timeout=2))
+            self.assertTrue(publisher.current(replacement))
+            self.assertFalse(list(target.glob('__tmp_*')))
+            publisher.remove(first)
+            self.assertTrue((target / page_name(0)).is_file())
 
     def test_publication_does_not_remove_other_pages(self):
         with tempfile.TemporaryDirectory() as directory:

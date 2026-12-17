@@ -274,7 +274,8 @@ async function catalog(locate=false,requested=null,preserveLocation=false,search
   }
  }
 }
-function setIndexColumnWidth(state,index,width){
+function setIndexColumnWidth(state,index,width,manual=true){
+ if(manual)state.manualColumns.add(index);
  state.widths[index]=Math.max(40,Math.round(width));
  indexTable.querySelector('colgroup').children[index].style.width=state.widths[index]+'px';
  indexTable.style.width=state.widths.reduce((total,value)=>total+value,0)+'px';
@@ -288,7 +289,21 @@ function refreshIndexLabels(){
  state.columnTitles.forEach((title,index)=>{
   const heading=indexTable.tHead.rows[0].cells[index],label=uiText(title);
   heading.firstChild.nodeValue=label;
+  heading.title=label;
   heading.querySelector('.index-column-handle').setAttribute('aria-label',label);
+ });
+ // Measure the actual translated text, including the space reserved for the handle.
+ // Read all headings before writing widths to avoid a layout pass per column.
+ const range=document.createRange();
+ const widths=Array.from(indexTable.tHead.rows[0].cells,(heading,index)=>{
+  if(state.manualColumns.has(index))return state.widths[index];
+  range.selectNodeContents(heading.firstChild);
+  const style=getComputedStyle(heading);
+  const padding=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
+  return Math.max(state.defaultWidths[index],Math.ceil(range.getBoundingClientRect().width+padding));
+ });
+ widths.forEach((width,index)=>{
+  if(width!==state.widths[index])setIndexColumnWidth(state,index,width,false);
  });
 }
 
@@ -350,8 +365,10 @@ async function loadIndexCatalog(sequence,locate,requested,preserveLocation,searc
  indexContext=data.context;indexView=view;indexExportName=data.export_name;
  const batches=new Map();
  if(data.offset%data.batch_size===0)batches.set(data.offset,data.rows);
- const widths=preserveLocation&&indexRows?.view===view?indexRows.widths:data.column_widths;
+ const keepWidths=preserveLocation&&indexRows?.view===view;
+ const widths=keepWidths?indexRows.widths:data.column_widths.slice();
  indexRows={view,context:data.context,total:data.total,columns:data.columns.length,columnTitles:data.columns,
+  defaultWidths:data.column_widths,manualColumns:keepWidths?indexRows.manualColumns:new Set(),
   summary:data.summary,widths,batchSize:data.batch_size,batches,initial:{offset:data.offset,rows:data.rows},target:null,anchor:null,loading:false,failed:false,
   resizeColumn:preserved?.resizeColumn??0};
  if(preserved?.selected==null)clearIndexSelection();

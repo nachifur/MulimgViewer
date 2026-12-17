@@ -1,5 +1,5 @@
 """Minimal local Chromium driver for viewer UI tests without a Python WebSocket dependency."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, build_opener
@@ -129,6 +129,15 @@ def open_browser(executable, profile, url):
         yield browser
     finally:
         if browser is not None:
+            # Let Chromium close its network and cache processes before the
+            # owner removes the profile. TerminateProcess can leave locked files.
+            if process.poll() is None:
+                # The page connection may close before the reply arrives.
+                with suppress(EOFError, OSError, AssertionError):
+                    browser.socket.settimeout(2)
+                    browser.call('Browser.close', {})
+                with suppress(subprocess.TimeoutExpired):
+                    process.wait(timeout=3)
             browser.close()
         if process.poll() is None:
             process.terminate()

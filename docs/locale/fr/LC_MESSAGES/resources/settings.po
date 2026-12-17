@@ -271,8 +271,11 @@ msgstr "Un redémarrage normal rétablit les paramètres de la dernière session
 msgid "拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。"
 msgstr "Faites glisser le séparateur pour régler la largeur et double-cliquez pour revenir au réglage automatique. Dans la fenêtre principale, utilisez `Alt+Shift+←/→` et `Alt+Shift+Home`. Les raccourcis personnalisés priment. La largeur du volet et les groupes ouverts sont enregistrés automatiquement."
 
-msgid "在 **Configuration** 中，**Preferences** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
-msgstr "Dans **Configuration**, **Preferences** règle les raccourcis et les champs EXIF. **Import / Export** charge ou exporte un fichier JSON pour échanger les réglages entre bureau et navigateur. Le remplacement d’un fichier demande confirmation."
+msgid "**Defer video frame writes** 默认关闭。勾选后按 **Ctrl+R**，查看器可在原始视频帧写入缓存前显示预览。其他程序要等文件写入后才能读取它们。缓存格式单独设置。"
+msgstr "**Defer video frame writes** est désactivé par défaut. Activez cette option puis appuyez sur **Ctrl+R** pour permettre l’aperçu avant l’écriture des images vidéo d’origine dans le cache. Les autres programmes pourront lire les fichiers une fois l’écriture terminée. Le format du cache se règle séparément."
+
+msgid "在 **Configuration** 中，**Shortcuts / EXIF** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
+msgstr "Dans **Configuration**, **Shortcuts / EXIF** règle les raccourcis et les champs EXIF. **Import / Export** charge ou exporte un fichier JSON pour échanger les réglages entre bureau et navigateur. Le remplacement d’un fichier demande confirmation."
 
 
 msgid "**Display scale / Zoom scale** 填水平、垂直比例。**Image size / Zoom size** 填宽、高像素，`-1,-1` 表示自动。勾选 **Match image ratio** 后，放大框与放大图按原图宽高比计算。**Follow system scale** 默认关闭。勾选后按 Refresh，画布和控件间距会跟随缩放。网页的物理显示大小也受浏览器页面缩放影响。导出比例在 **Save Settings** 单独设置。"

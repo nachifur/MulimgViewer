@@ -8,6 +8,59 @@ from playback_policy import PlaybackPacer, ProductionJob, completion_estimates, 
 
 
 class PacerTests(unittest.TestCase):
+    def test_live_page_counts_before_request_and_outside_forward_prefetch(self):
+        pacer = PlaybackPacer()
+        pacer.publish('view', 5, 10., new_page=True)
+        pacer.request('view', [6, 7], (3, 7), 5, 1, 10.5)
+        pacer.publish('view', 4, 11., new_page=True)
+        pacer.publish('old', 7, 11.1, new_page=True)
+        pacer.publish('view', 4, 11.2)
+        self.assertEqual(pacer.pending, {6, 7})
+        self.assertIsNone(pacer.period)
+        pacer.publish('view', 6, 12., new_page=True)
+        pacer.publish('view', 7, 13., new_page=True)
+        self.assertEqual(pacer.observed_fps(13.), 1.)
+        self.assertEqual(pacer.period, 1.25)
+        self.assertEqual(pacer.observed_fps(15.), .6)
+
+    def test_interrupted_first_group_recovers_before_the_first_period_estimate(self):
+        p = PlaybackPacer()
+        p.request('c', range(1, 9), (0, 8), 0, 1, 0.)
+        for page in range(1, 4):
+            p.publish('c', page, .03 * page, group_size=4)
+        self.assertIsNone(p.period)
+        for page in range(4, 9):
+            p.publish('c', page, 144 + .03 * page, group_size=4)
+        self.assertAlmostEqual(p.period, .03)
+        self.assertAlmostEqual(p.observed_fps(144.24), .5)
+
+    def test_suspension_does_not_throttle_ready_pages_after_resume(self):
+        p = PlaybackPacer()
+        p.request('c', range(1, 18), (0, 17), 0, 1, 0.)
+        for page in range(1, 10):
+            p.publish('c', page, .03 * page)
+        # The process, including the scheduler and writers, stopped for
+        # 144 seconds. Keep pending work and wall-clock counters intact.
+        p.publish('c', 10, 144.30)
+        interval, _ = p.recommend('c', 144.30, 12, 10, 100, .001, .01, .03)
+        self.assertLessEqual(interval, .03)
+        self.assertAlmostEqual(p.observed_fps(144.30), .1)
+        self.assertEqual(p.pending, set(range(11, 18)))
+        p.publish('c', 11, 144.33)
+        p.publish('c', 12, 144.36)
+        self.assertAlmostEqual(p.period, .03)
+
+    def test_continuous_work_on_a_slow_page_keeps_backpressure(self):
+        p = PlaybackPacer()
+        p.request('c', range(1, 7), (0, 6), 0, 1, 0.)
+        for page in range(1, 5):
+            p.publish('c', page, .03 * page)
+        for now in range(1, 21):
+            p.recommend('c', now, 1, 2, 100, .001, .01, .03)
+        p.publish('c', 5, 20.1)
+        p.publish('c', 6, 20.2)
+        self.assertGreater(p.period, 1.)
+
     def test_wall_clock_supply_counts_completions_and_exposes_idle_time(self):
         pacer = PlaybackPacer()
         pacer.request('view', [1, 2, 3], (0, 3), 0, 1, 10.)

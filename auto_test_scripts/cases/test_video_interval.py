@@ -10,6 +10,36 @@ from test_video_cache import PerformanceMonitor, SharedConfig, VideoManager
 
 
 class VideoIntervalTests(unittest.TestCase):
+    def test_resume_with_low_stock_trims_suspended_age_from_inflight_deadlines(self):
+        from playback_policy import PlaybackPacer
+        self.vm._window_token = 'resume'
+        self.vm._pacing_model_period = .03
+        p = self.vm._playback_pacer = PlaybackPacer()
+        context = self.vm._pacing_context()
+        p.request(context, [49, 50, 52], (49, 60), 48, 1, 0.)
+        p.publish(context, 49, .03)
+        p.publish(context, 50, .06)
+        self.cfg.cache_num = 8
+        self.cfg.cache_img = [None] * 120
+        self.cfg.cache_img[51] = True
+        self.cfg.power_mode = 3
+        self.cfg.manual_interval = .01
+        parent, dependency, target = Future(), Future(), Future()
+        parent.video_timing = dict(queued_at=0., started_at=.01, expected_seconds=.08,
+                                   page_period=.03, page_ready_local=51, page_ready_at=.06)
+        dependency.video_parent = parent
+        dependency.video_local_batch = 52
+        target.video_dependencies = (dependency,)
+        target.video_timing = dict(queued_at=.05, expected_seconds=.01)
+        self.vm._pending_extract = {(0, 52): parent}
+        self.vm._window_stitches = {('resume', 52): target}
+        with patch('time.perf_counter', return_value=144.07):
+            self.vm._refresh_playback_interval()
+        self.assertLess(self.cfg.interval_recommend, .05)
+        self.assertAlmostEqual(self.vm._next_stitch_eta(52, 144.08), .03)
+        target.video_dependencies = (parent,)
+        self.assertAlmostEqual(self.vm._next_stitch_eta(52, 144.08), .08)
+
     def test_incremental_raw_page_eta_does_not_wait_for_outer_window_job(self):
         self.vm._window_token = 'page-eta'
         parent = Future()
@@ -49,6 +79,19 @@ class VideoIntervalTests(unittest.TestCase):
         self.assertAlmostEqual(self.vm._next_stitch_eta(51, 2.), .1)
         outer.video_timing['started_at'] = 1.
         self.assertAlmostEqual(self.vm._next_stitch_eta(51, 2.), 29.1)
+
+    def test_fractional_frame_period_is_not_rounded_up_by_the_pacer(self):
+        from playback_policy import PlaybackPacer
+        self.vm._window_token = 'ready'
+        self.vm._pacing_model_period = .001
+        self.vm._playback_pacer = PlaybackPacer()
+        self.cfg.cache_img = [True] * 120
+        self.cfg.manual_interval = 1001 / 30000
+        self.vm._refresh_playback_interval()
+        self.assertEqual(self.cfg.interval_recommend, self.cfg.manual_interval)
+        self.cfg.manual_interval = None
+        self.vm._apply_interval_recommendation(1001 / 30000)
+        self.assertEqual(self.cfg.interval, 1001 / 30000)
 
     def test_full_ready_buffer_uses_measured_supply_until_stock_runs_low(self):
         from playback_policy import PlaybackPacer

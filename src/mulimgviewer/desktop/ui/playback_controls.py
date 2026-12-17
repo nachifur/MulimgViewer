@@ -1,6 +1,7 @@
 """Image and video navigation, plus timed video playback controls."""
 import math
 import wx
+from wx.lib.wordwrap import wordwrap
 
 POWER_TOOLTIP_REFRESH_MS = 350
 
@@ -61,23 +62,48 @@ class PerformanceTooltip(wx.PopupWindow):
     def __init__(self, target):
         super().__init__(target, wx.BORDER_SIMPLE)
         self.target = target
-        self.label = wx.StaticText(self)
-        self._unwrapped_text = None
+        # Native StaticText repaints the unwrapped value and resizes itself
+        # before Wrap/Fit can restore the final geometry on Windows.
+        self.label = wx.Control(self, style=wx.BORDER_NONE)
+        self.label.SetCanFocus(False)
+        self.label.SetBackgroundStyle(wx.BG_STYLE_PAINT)
+        self.label.Bind(wx.EVT_PAINT, self._paint)
+        self._layout_key = None
         self.SetBackgroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_INFOBK))
         self.label.SetForegroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_INFOTEXT))
-        layout = wx.BoxSizer(wx.VERTICAL)
-        layout.Add(self.label, 1, wx.ALL, self.FromDIP(8))
-        self.SetSizer(layout)
+
+    def _paint(self, event):
+        dc = wx.AutoBufferedPaintDC(self.label)
+        dc.SetBackground(wx.Brush(self.GetBackgroundColour()))
+        dc.Clear()
+        dc.SetFont(self.label.GetFont())
+        dc.SetTextForeground(self.label.GetForegroundColour())
+        padding = self.FromDIP(8)
+        dc.DrawLabel(self.label.GetLabel(), self.label.GetClientRect().Deflate(padding))
 
     def present(self, text):
-        if self._unwrapped_text != text:
-            self._unwrapped_text = text
-            self.label.SetLabel(text)
-            self.label.Wrap(self.FromDIP(420))
-            self.Fit()
         anchor = self.target.GetScreenRect()
         monitor = wx.Display.GetFromWindow(self.target)
         work_area = wx.Display(max(0, monitor)).GetClientArea()
+        padding = self.FromDIP(8)
+        wrap_width = max(1, min(self.FromDIP(420), work_area.width - 2 * padding - self.FromDIP(4)))
+        key = (text, wrap_width, padding)
+        if self._layout_key != key or not self.IsShown():
+            self._layout_key = key
+            dc = wx.ClientDC(self.label)
+            dc.SetFont(self.label.GetFont())
+            wrapped = wordwrap(text, wrap_width, dc)
+            height = dc.GetMultiLineTextExtent(wrapped)[1] + 2 * padding
+            # Keep the footprint stable as numbers gain or lose digits. Allow
+            # a longer translation or an extra status line to grow the popup.
+            if self.IsShown():
+                height = max(height, self.GetClientSize().height)
+            size = (wrap_width + 2 * padding, height)
+            if self.GetClientSize() != size:
+                self.SetClientSize(size)
+                self.label.SetSize(self.GetClientSize())
+            self.label.SetLabel(wrapped)
+            self.label.Refresh(eraseBackground=False)
         width, height = self.GetSize()
         x = max(work_area.x, min(anchor.x, work_area.GetRight() - width + 1))
         y = anchor.GetBottom() + 1
@@ -210,7 +236,9 @@ class VideoPlaybackMixin:
             self._schedule_playback_tick()
         else:
             self.play_timer.Stop()
-        self.play.SetLabel("⏸" if self.session.playing else "▶")
+        label = "⏸" if self.session.playing else "▶"
+        if self.play.GetLabel() != label:
+            self.play.SetLabel(label)
         if not self.interval.HasFocus() and not getattr(self, '_interval_user_edited', False):
             self._write_interval(self.session.playback_controls().interval_text)
         self.update_status_bar_for_current_page()
@@ -221,7 +249,11 @@ class VideoPlaybackMixin:
         delay = self.session.playback_delay()
         if delay is not None:
             # A positive one-shot timer yields to wx paint and input events.
-            self.play_timer.Start(min(2147483647, max(1, math.ceil(delay * 1000 - 1e-9))), oneShot=True)
+            # Round only to the 100 ns resolution of the native timer.
+            milliseconds = min(2147483647, max(1, round(delay * 1000, 4)))
+            if not getattr(self.play_timer, 'native', None):
+                milliseconds = math.ceil(milliseconds)
+            self.play_timer.Start(milliseconds, oneShot=True)
 
     def _schedule_frame_wait(self, retry_ms: int = 80):
         """Wait on the selected batch without advancing the native timer."""

@@ -48,6 +48,20 @@ class PlaybackTimerTests(unittest.TestCase):
             clock.worker.join(2)
             self.assertFalse(clock.worker.is_alive())
 
+    def test_fractional_period_uses_native_precision_and_falls_back_to_whole_ms(self):
+        from mulimgviewer.desktop.ui.playback_timer import _PlaybackTimer
+
+        fallback, native = Mock(), Mock()
+        timer = _PlaybackTimer(Mock(), Mock(), fallback, native)
+        timer.worker = Mock()
+        with patch('mulimgviewer.desktop.ui.playback_timer.perf_counter', return_value=1.):
+            timer.Start(1000 / 30)
+        self.assertAlmostEqual(timer.deadline, 1 + 1 / 30)
+        self.assertEqual(native.arm.call_args.args[1]._obj.value, -333334)
+        native.arm.return_value = False
+        timer.Start(1000 / 30)
+        fallback.Start.assert_called_once_with(34, oneShot=True)
+
     def test_unsupported_system_retains_wx_timer(self):
         owner = wx.Frame(None)
         try:

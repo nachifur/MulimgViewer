@@ -14,7 +14,7 @@ The public release is available under [GPLv3](LICENSE). Businesses may run it, m
 - **Services** — Ask about deployment, training, custom development or maintenance. Buying services leaves the software license unchanged.
 - **Alternative terms** — For proprietary distribution of a derivative, ask for a review. Include the version, components, integration method, recipients and distribution model.
 
-[联系刘佳伟 / Contact Jiawei Liu](mailto:liujiawei18@mails.ucas.ac.cn) · 请勿在公开 Issue 中提交客户资料、源码或商业秘密。Keep customer details, private code and confidential information out of public issues.
+联系刘佳伟 / Contact Jiawei Liu · [1476879092@qq.com](mailto:1476879092@qq.com) · 请勿在公开 Issue 中提交客户资料、源码或商业秘密。Keep customer details, private code and confidential information out of public issues.
 
 ## 授权边界 / What can be licensed
 

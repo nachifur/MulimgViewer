@@ -1,8 +1,8 @@
 # MulimgViewer 贡献者许可协议 / Contributor License Agreement v1.0
 
-**签署前请注意**　你保留著作权。对你明确列出的贡献，刘佳伟可以收费提供闭源许可，无需另行征得同意或向你分成。授权在权利存续期内不可撤销。补签历史贡献完全自愿。请先阅读全文，有疑问可[私下咨询](mailto:liujiawei18@mails.ucas.ac.cn)。
+**签署前请注意**　你保留著作权。对你明确列出的贡献，刘佳伟可以收费提供闭源许可，无需另行征得同意或向你分成。授权在权利存续期内不可撤销。补签历史贡献完全自愿。请先阅读全文，有疑问可[联系刘佳伟（1476879092@qq.com）](mailto:1476879092@qq.com)。
 
-**Before you agree** — You keep your copyright. Jiawei Liu may license the contributions you identify for a fee under proprietary terms without further consent or revenue sharing. The grant is irrevocable for the life of the rights. Signing for past work is voluntary. Please read the full terms and [ask privately](mailto:liujiawei18@mails.ucas.ac.cn) if anything is unclear.
+**Before you agree** — You keep your copyright. Jiawei Liu may license the contributions you identify for a fee under proprietary terms without further consent or revenue sharing. The grant is irrevocable for the life of the rights. Signing for past work is voluntary. Please read the full terms and [email 1476879092@qq.com privately](mailto:1476879092@qq.com) if anything is unclear.
 
 ## 1. 当事人与范围 / Parties and scope
 

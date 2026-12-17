@@ -423,11 +423,10 @@ class SessionProfile:
                     if document:
                         if source == legacy[1]:
                             # Only the old browser-specific file used the bundled-only font order.
-                            from .render_layout import bundled_title_fonts, title_font_catalog
+                            from .render_layout import legacy_browser_title_fonts, title_font_catalog
                             fonts = title_font_catalog()
                             store = ConfigurationStore(configuration_directory, fonts=fonts)
-                            document = store._resolve_font(document, [
-                                path for path in bundled_title_fonts() if path.suffix == '.ttf'])
+                            document = store._resolve_font(document, legacy_browser_title_fonts())
                             index = document.get('output', {}).get('title_font')
                             if type(index) is int and 0 <= index < len(fonts):
                                 document['title_font_name'] = fonts[index][0]
@@ -512,16 +511,16 @@ class ConfigurationStore:
         return merge_config_document(document, self.load('reset'))
 
     def _resolve_font(self, document, legacy_fonts):
+        from .render_layout import title_font_index
         output = document.get('output', {})
         font_names = [label for label, _ in self.fonts]
         if 'title_font_name' in document and font_names:
             label = document['title_font_name']
-            output['title_font'] = font_names.index(label) if label in font_names else 0
+            output['title_font'] = title_font_index(self.fonts, label)
         elif legacy_fonts and type(output.get('title_font')) is int:
             index = output['title_font']
-            paths = [str(path) for _, path in self.fonts]
-            if 0 <= index < len(legacy_fonts) and str(legacy_fonts[index]) in paths:
-                output['title_font'] = paths.index(str(legacy_fonts[index]))
+            if 0 <= index < len(legacy_fonts):
+                output['title_font'] = title_font_index(self.fonts, '', legacy_fonts[index])
         return document
 
     def load(self, role, *, legacy_fonts=()):

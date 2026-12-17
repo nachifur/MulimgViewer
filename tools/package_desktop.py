@@ -49,7 +49,11 @@ def stage(prefix):
     resources.update(package / name for name in ("mulimgviewer.png", "mulimgviewer.svg", "browser/app.py", "desktop/app.py"))
     for path in sorted(resources):
         source = ROOT / path
-        if not source.is_file() or path.suffix not in {".py", ".json", ".png", ".svg", ".ttf", ".ttc", ".html", ".css", ".js"}:
+        font_notice = path.parent == package / "font" / "using" and path.suffix == ".txt"
+        if path.parent == package / "font" / "using" and path.suffix.lower() in {".ttf", ".otf", ".ttc"}:
+            if path.name not in {"07_Fira-Code.ttf", "10_WenQuanYi-Micro-Hei.ttf"}:
+                continue
+        if not source.is_file() or (not font_notice and path.suffix not in {".py", ".json", ".png", ".svg", ".ttf", ".ttc", ".html", ".css", ".js"}):
             continue
         if path.name in {"session_config.json", "userdef_config.json"}:
             continue

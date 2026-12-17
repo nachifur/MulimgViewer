@@ -1,6 +1,7 @@
 """Layout spacing and bounded text measurement for rendered pages."""
 import os
 import platform
+import struct
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -123,30 +124,38 @@ def title_font_catalog():
         font_names = sorted(_windows_font_families())
         registry_fonts = {}
         reg_path = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
-        try:
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, reg_path) as key:
-                i = 0
-                while True:
-                    try:
-                        display_name, font_file, _ = winreg.EnumValue(key, i)
+        user_fonts = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Microsoft/Windows/Fonts"
+        for hive, directory in ((winreg.HKEY_LOCAL_MACHINE, font_dir),
+                                (winreg.HKEY_CURRENT_USER, user_fonts)):
+            try:
+                with winreg.OpenKey(hive, reg_path) as key:
+                    i = 0
+                    while True:
+                        try:
+                            display_name, font_file, _ = winreg.EnumValue(key, i)
+                        except OSError:
+                            break
                         i += 1
                         if not isinstance(font_file, str):
                             continue
-                        font_path = font_dir / font_file
-                        if not font_path.is_file():
-                            continue
-                        if font_path.suffix.lower() not in [".ttf", ".otf", ".ttc"]:
+                        font_path = directory / os.path.expandvars(font_file)
+                        if not font_path.is_file() or font_path.suffix.lower() not in {".ttf", ".otf", ".ttc"}:
                             continue
                         clean_name = display_name.replace(" (TrueType)", "").replace(" (OpenType)", "")
                         registry_fonts[clean_name.lower()] = (clean_name, str(font_path))
-                    except OSError:
-                        break
-        except Exception:
-            registry_fonts = {}
+            except OSError:
+                continue
         for name in font_names:
             item = registry_fonts.get(name.lower())
             if item:
                 font_items.append(item)
+        # Keep the previous native order, but make local bold/italic styles
+        # and per-user installations available even if GDI lists families only.
+        seen = {label.casefold() for label, _ in font_items}
+        font_items.extend(item for name, item in sorted(registry_fonts.items()) if name not in seen)
+        seen = {label.casefold() for label, _ in font_items}
+        font_items.extend(item for item in _collect_font_items_from_dirs((user_fonts,))
+                          if item[0].casefold() not in seen)
     elif sys_platform == "Linux":
         font_dirs = [
             Path("/usr/share/fonts"),
@@ -179,7 +188,83 @@ def title_font_catalog():
 
 def bundled_title_fonts():
     directory = Path(__file__).resolve().parents[1] / 'font' / 'using'
-    return sorted(p for p in directory.iterdir() if p.suffix.lower() in {'.ttf', '.otf', '.ttc'})
+    # Only the separately licensed, documented fallback fonts are distributed.
+    return [directory / name for name in ('07_Fira-Code.ttf', '10_WenQuanYi-Micro-Hei.ttf')
+            if (directory / name).is_file()]
+
+
+def legacy_browser_title_fonts():
+    """Preserve the numeric order of browser preferences saved before v4."""
+    directory = Path(__file__).resolve().parents[1] / 'font' / 'using'
+    return [directory / name for name in (
+        '01_Arial.ttf', '02_Arial-Bold.ttf', '03_Arial-Italic.ttf',
+        '04_Calibri-Light.ttf', '05_Calibri-Italic.ttf', '06_Calibri-Bold.ttf',
+        '07_Fira-Code.ttf', '09_Times-New-Roman.ttf', '10_WenQuanYi-Micro-Hei.ttf')]
+
+
+def title_font_index(fonts, label, path=None):
+    """Resolve saved names and old bundled filenames against installed fonts."""
+    if not fonts:
+        return 0
+    if path is not None:
+        for index, (_, installed) in enumerate(fonts):
+            if os.path.normcase(str(path)) == os.path.normcase(str(installed)):
+                return index
+        label = Path(path).stem.partition('_')[2] or label
+    def key(name):
+        return ''.join(c for c in str(name).casefold().removesuffix(' (bundled)') if c.isalnum())
+    wanted = key(label)
+    aliases = {'song': 'simsun', 'calibriitalic': 'calibrilightitalic'}
+    wanted = aliases.get(wanted, wanted)
+    for index, (name, _) in enumerate(fonts):
+        if aliases.get(key(name), key(name)) == wanted:
+            return index
+    # An unavailable font must not select an unrelated historical index.
+    for index, (name, _) in enumerate(fonts):
+        if key(name) == 'wenquanyimicrohei':
+            return index
+    return 0
+
+
+def load_title_font(paths, index, size):
+    """Load the preferred local font, then try known offline fallbacks."""
+    selected = paths[index] if 0 <= index < len(paths) else None
+    candidates = ([selected] if selected else []) + bundled_title_fonts() + list(paths)
+    for path in dict.fromkeys(map(str, candidates)):
+        try:
+            return ImageFont.truetype(path, size), path
+        except (OSError, ValueError):
+            continue
+    try:
+        return ImageFont.load_default(size=size), ''
+    except TypeError:  # Pillow before scalable default fonts.
+        return ImageFont.load_default(), ''
+
+
+def pdf_font_embedding_allowed(path):
+    """Check the selected face's OpenType embedding flags before subsetting."""
+    try:
+        with Path(path).open('rb') as source:
+            header = source.read(12)
+            if header[:4] == b'ttcf':
+                offset = struct.unpack('>I', source.read(4))[0]
+                source.seek(offset)
+                header = source.read(12)
+            count = struct.unpack_from('>H', header, 4)[0]
+            for _ in range(count):
+                tag, _, offset, length = struct.unpack('>4sIII', source.read(16))
+                if tag != b'OS/2':
+                    continue
+                if length < 10:
+                    return False
+                source.seek(offset + 8)
+                flags = struct.unpack('>H', source.read(2))[0]
+                # Only installable, preview/print or editable embedding.
+                # ReportLab subsets fonts, so reject no-subsetting/bitmap-only.
+                return flags in (0, 4, 8, 12)
+    except (OSError, ValueError, struct.error):
+        pass
+    return False
 
 
 # Font measurements and masks

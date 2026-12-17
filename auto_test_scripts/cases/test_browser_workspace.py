@@ -2050,10 +2050,10 @@ assert 'mulimgviewer.desktop.ui.main' not in sys.modules
 
     def test_legacy_browser_font_restores_the_same_file_after_catalog_change(self):
         from mulimgviewer.src.config_values import write_config
-        from mulimgviewer.src.render_layout import bundled_title_fonts
+        from mulimgviewer.src.render_layout import legacy_browser_title_fonts
 
         session = self.session
-        legacy = [p for p in bundled_title_fonts() if p.suffix == '.ttf']
+        legacy = legacy_browser_title_fonts()
         old_index = len(legacy) - 1
         path = session.root / 'legacy.json'
         write_config(path, {'output': {'title_font': old_index}})

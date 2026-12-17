@@ -28,6 +28,7 @@ from .custom_func.runtime import render_context, state as processing_state
 from .custom_func.contract import specification, processing_indices, display_indices, display_grid, original_index
 from .cache_layout import page_name, source_names, write_source_catalog
 from .render_layout import MeasuredFont
+from .render_layout import load_title_font, pdf_font_embedding_allowed
 from .render_layout import gap_pair
 
 def _fit_aspect(width, height, source_size):
@@ -791,19 +792,23 @@ class ImgManager(ImgData):
         Return the registered font name for the given font path to avoid registering the same font twice.
         """
         font_path = str(font_path)
-        base_name = Path(font_path).stem.replace(" ", "_")
-        if base_name in self._pdf_font_cache:
-            return self._pdf_font_cache[base_name]
+        if not pdf_font_embedding_allowed(font_path):
+            return None
+        import hashlib
+        identity = str(Path(font_path).resolve())
+        base_name = Path(font_path).stem.replace(" ", "_") + "_" + hashlib.sha256(identity.encode()).hexdigest()[:12]
+        if identity in self._pdf_font_cache:
+            return self._pdf_font_cache[identity]
         try:
             registered_fonts = pdfmetrics.getRegisteredFontNames()
             if base_name not in registered_fonts:
                 pdfmetrics.registerFont(TTFont(base_name, font_path))
-            self._pdf_font_cache[base_name] = base_name
+            self._pdf_font_cache[identity] = base_name
         except Exception as exc:
             # Log the exception but keep the fallback cache
             traceback.print_exc()
             print(f"[PDF Font Register Error] base_name={base_name}, font_path={font_path}, err={exc}")
-            self._pdf_font_cache[base_name] = base_name
+            return None
         return base_name
 
     def save_pdf_with_vector_text(self, pdf_path, base_img):
@@ -825,6 +830,10 @@ class ImgManager(ImgData):
                 continue
 
             font_name = self._get_pdf_font_name(entry.get("font_path", ""))
+            if font_name is None:
+                # The stitched raster already includes the title. Do not
+                # embed restricted fonts or replace the rendered text.
+                continue
             font_size = entry.get("font_size", 12)
             pdf_canvas.setFont(font_name, font_size)
 
@@ -1901,7 +1910,7 @@ class ImgManager(ImgData):
                 'source_id': id,
                 "text": text,
                 "lines": lines,
-                "font_path": self.title_setting[9][self.title_setting[7]],
+                "font_path": getattr(self, "_title_font_path", ""),
                 "font_size": int(self.title_setting[8]),
                 "color": self.text_color,
                 "delta_x": delta_x,
@@ -2045,8 +2054,9 @@ class ImgManager(ImgData):
             self.text_color=rgb2hex(','.join(str(int(v)) for v in configured[:3]))
         # calculate title size
         font_size = int(self.title_setting[8])
-        self.font = MeasuredFont.wrap(ImageFont.truetype(
-            self.title_setting[9][self.title_setting[7]], font_size))
+        font, self._title_font_path = load_title_font(
+            self.title_setting[9], self.title_setting[7], font_size)
+        self.font = MeasuredFont.wrap(font)
         standard_size = width_2
         self.title_size, self.title_list, self.title_max_size = self.ImgF.cal_txt_size_adjust_title(
             title_list, standard_size, self.font, font_size)

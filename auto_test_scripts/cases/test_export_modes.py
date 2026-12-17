@@ -87,7 +87,7 @@ class ExportModesTests(unittest.TestCase):
         p=[None]*41
         p[:7]=[[1,2],[1,1],[2,1],[2,2,0,0,0,0,0,0],[.5,.5],[1,1],[24,16]]
         p[7:17]=[0,[1,1],[wx.Colour(255,0,0,255)],[1,1],False,False,2,True,True,True]
-        p[17]=[False,False,False,True,True,True,True,0,'12',[str(Path(__file__).resolve().parents[2]/'src/mulimgviewer/font/using/01_Arial.ttf')],0,False,False,'']
+        p[17]=[False,False,False,True,True,True,True,0,'12',[str(Path(__file__).resolve().parents[2]/'src/mulimgviewer/font/using/10_WenQuanYi-Micro-Hei.ttf')],0,False,False,'']
         p[18:32]=[True,serial,False,0,sequential,False,False,False,False,False,[24,16],[1,1],False,[1,1]]
         p[32:]=[algorithm=='single','',0,1,True,1,algorithm=='all','2,2',False]
         m.layout_params=p

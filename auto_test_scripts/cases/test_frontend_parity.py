@@ -392,17 +392,17 @@ class FrontendParityTests(unittest.TestCase):
                 self.open_web(browser, self.images('startup-recovery', 2), 2)
 
     def test_browser_only_legacy_font_keeps_its_file_in_the_shared_profile(self):
-        from mulimgviewer.src.render_layout import bundled_title_fonts, title_font_catalog
+        from mulimgviewer.src.render_layout import legacy_browser_title_fonts, title_font_catalog
 
         user = self.root / 'legacy-browser'
         user.mkdir()
-        legacy = [path for path in bundled_title_fonts() if path.suffix == '.ttf']
-        write_config(user / 'web-session.json', {'output': {'title_font': 0}})
+        legacy = legacy_browser_title_fonts()
+        write_config(user / 'web-session.json', {'output': {'title_font': 6}})
         empty_seed = self.root / 'empty-seed'
         profile = SessionProfile.for_application(empty_seed, user_directory=user)
         fonts = title_font_catalog()
         selected = profile.read()['title_font_name']
-        self.assertEqual(Path(dict(fonts)[selected]), legacy[0])
+        self.assertEqual(Path(dict(fonts)[selected]), legacy[6])
 
     def test_legacy_configuration_roles_migrate_in_either_client(self):
         for directory in (self.web_configs, self.desktop.directory):

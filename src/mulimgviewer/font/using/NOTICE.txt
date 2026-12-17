@@ -1,0 +1,25 @@
+MulimgViewer offline title font fallbacks
+
+Installed system fonts are preferred. Only the following open source
+font files are distributed with MulimgViewer.
+
+07_Fira-Code.ttf
+Version 5.002 (5.2).
+Copyright 2014-2020 The Fira Code Project Authors
+(https://github.com/tonsky/FiraCode).
+Fira Mono is a trademark of The Mozilla Corporation.
+SIL Open Font License, Version 1.1. See Fira-Code-OFL.txt.
+Upstream: https://github.com/tonsky/FiraCode/tree/5.2
+
+10_WenQuanYi-Micro-Hei.ttf
+Version 0.2.0-beta.
+Digitized data copyright 2007, Google Corporation.
+Copyright 2008-2009 WenQuanYi Board of Trustees (http://wenq.org/)
+and Qianqian Fang.
+Droid is a trademark of Google and may be registered in certain jurisdictions.
+The font's embedded license identifies Apache License, Version 2.0.
+See WenQuanYi-Apache-2.0.txt.
+Upstream: https://wenq.org/legacy/index.cgi?MicroHei%28en%29=
+
+The fonts retain their own licenses. MulimgViewer's GPLv3 or separate
+commercial permission does not change the licenses of these font files.

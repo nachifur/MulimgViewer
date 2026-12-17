@@ -41,6 +41,17 @@ def verify_wheel(wheel, version):
             resources.extend(path.relative_to(package).as_posix()
                              for path in package.glob(pattern) if path.is_file())
         packaged = set(archive.namelist())
+        font_prefix = "mulimgviewer/font/using/"
+        expected_fonts = {font_prefix + name for name in (
+            "07_Fira-Code.ttf", "10_WenQuanYi-Micro-Hei.ttf")}
+        required_font_notices = {font_prefix + name for name in (
+            "Fira-Code-OFL.txt", "WenQuanYi-Apache-2.0.txt", "NOTICE.txt")}
+        actual_fonts = {name for name in packaged if name.startswith(font_prefix)
+                        and Path(name).suffix.lower() in {".ttf", ".otf", ".ttc"}}
+        if actual_fonts != expected_fonts:
+            raise ValueError(f"Unexpected packaged title fonts: {actual_fonts ^ expected_fonts}")
+        if not required_font_notices <= packaged:
+            raise ValueError("Missing title font notices in wheel")
         for private in PRIVATE_CONFIGS:
             if f'mulimgviewer/configs/{private}' in packaged:
                 raise ValueError(f'Personal configuration must not be bundled in a wheel: {private}')

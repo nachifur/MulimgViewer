@@ -12,7 +12,7 @@ from ..src.config_values import SessionProfile
 from ..src.custom_func.main import get_available_algorithms
 from ..src.index_model import INDEX_CACHE_PROBE_INTERVAL_MS, INDEX_CACHE_PROBE_LIMIT, INDEX_COPY_ERROR, INDEX_PANE_MINIMUM_DIP
 from ..src.image_encoding import CACHE_POLICY_FIELDS, SAVE_CONTROL_CONDITIONS
-from ..src.render_layout import bundled_title_fonts
+from ..src.render_layout import legacy_browser_title_fonts
 from ..src.utils import browse_local_sources
 from .command_receipts import CommandReceipts
 
@@ -58,7 +58,7 @@ class BrowserSession(ViewerSession):
 
     @staticmethod
     def _legacy_fonts():
-        return [path for path in bundled_title_fonts() if path.suffix == '.ttf']
+        return legacy_browser_title_fonts()
 
     def call(self, callback):
         with self.lock:

@@ -1,9 +1,9 @@
 # 参与 MulimgViewer / Contributing to MulimgViewer
 
-> **仅供演练 / Preview only** · [PR #239](https://github.com/nachifur/MulimgViewer/pull/239#issuecomment-7797821334)
+> **仅供演练 / Preview only** · [正式贡献指南 / Contribution guide](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)
 >
-> 请保留评论中的演练标识。此 PR 不收集正式授权。
-> Keep the test label when copying a sample. This PR does not collect signatures.
+> 请在当前 PR 中复制机器人生成的中英文示例之一，保留演练标识并另发评论。此 PR 不收集正式授权。
+> Copy either sample from the bot on the current PR and post it as a new comment with the test label intact. This PR does not collect signatures.
 
 [参与指南与证明](docs/misc/contributing.md) · [双重授权 / Dual licensing](LICENSE.md) · [CLA v1.0](CLA.md) · [商业授权与服务](COMMERCIAL.md)
 

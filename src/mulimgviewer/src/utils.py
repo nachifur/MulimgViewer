@@ -21,7 +21,7 @@ def about_details(version):
     return (
         ("Version", str(version)),
         ("Maintainer", "nachifur"),
-        ("Contact", "1476879092@qq.com"),
+        ("Contact", "nachifur@qq.com"),
         ("Python", platform.python_version()),
         ("System", f"{platform.system()} {platform.release()}"),
         ("Architecture", platform.machine() or "Unknown"),

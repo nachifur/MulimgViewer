@@ -268,10 +268,10 @@ msgstr "役割の申請と昇格"
 #: ../../misc/contributing.md:41
 msgid ""
 "申请社区角色或晋升时，在 GitHub Issue "
-"中提出申请，或由维护者公开提名，写明拟申请角色、贡献领域、参与周期、成果链接及希望承担的工作。由项目创始人或相关领域维护者核对，在讨论中公布结果、依据、负责范围和认定日期，并按职责分配权限。需要补充时，应说明下一步要完成什么。"
+"中提出申请，或由维护者公开提名，写明拟申请角色、贡献领域、参与周期、成果链接及希望承担的工作。由项目发起人或相关领域维护者核对，在讨论中公布结果、依据、负责范围和认定日期，并按职责分配权限。需要补充时，应说明下一步要完成什么。"
 msgstr ""
 "コミュニティの役割や昇格はGitHub "
-"Issueで申請するか、メンテナーが公開推薦する。希望する役割、貢献分野、参加期間、成果へのリンク、担当したい作業を記載する。プロジェクト創設者または担当分野のメンテナーが確認し、結果、根拠、担当範囲、認定日を議論内に記録した上で、職責に応じて権限を付与する。補足が必要な場合は、次に必要な作業を説明する。"
+"Issueで申請するか、メンテナーが公開推薦する。希望する役割、貢献分野、参加期間、成果へのリンク、担当したい作業を記載する。プロジェクト発起人または担当分野のメンテナーが確認し、結果、根拠、担当範囲、認定日を議論内に記録した上で、職責に応じて権限を付与する。補足が必要な場合は、次に必要な作業を説明する。"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:43
@@ -307,11 +307,11 @@ msgstr "証明書には氏名、GitHubユーザー名、貢献概要、日付、
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给刘佳伟。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[1476879092@qq.com](mailto:1476879092@qq.com)"
+"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给项目发起人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
+"[nachifur@qq.com](mailto:nachifur@qq.com)"
 msgstr ""
-"証明書はメールで申請する。以下の例を自分の情報に置き換え、Jiawei Liuへ送信する。**必要な申請資料がすべて届いてから作成まで7営業日かかる。** "
-"[1476879092@qq.com](mailto:1476879092@qq.com)"
+"証明書はメールで申請する。以下の例を自分の情報に置き換え、nachifurへ送信する。**必要な申請資料がすべて届いてから作成まで7営業日かかる。** "
+"[nachifur@qq.com](mailto:nachifur@qq.com)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:55
@@ -320,8 +320,8 @@ msgstr "テンプレートの「コミュニティでの役割と認定記録」
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】刘佳伟（nachifur）**。"
-msgstr "メール件名の例：**[MulimgViewer参加証明書申請] Jiawei Liu (nachifur)**。"
+msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
+msgstr "メール件名の例：**[MulimgViewer参加証明書申請] nachifur**。"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:59
@@ -337,8 +337,8 @@ msgstr "証明書の言語（中国語／英語／二言語）：二言語"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:63
-msgid "姓名：刘佳伟 / Jiawei Liu"
-msgstr "氏名：刘佳伟 / Jiawei Liu"
+msgid "姓名：请填写中文及英文姓名"
+msgstr "氏名：中国語と英語の氏名を記入"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:65
@@ -399,8 +399,8 @@ msgstr "機能回帰テスト：https://github.com/nachifur/MulimgViewer/commit/
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:87
-msgid "致谢页公开署名：刘佳伟（nachifur）"
-msgstr "謝辞ページでの公開名：刘佳伟 (nachifur)"
+msgid "致谢页公开署名：nachifur"
+msgstr "謝辞ページでの公開名：nachifur"
 
 msgid "复制申请模板"
 msgstr "申請テンプレートをコピー"

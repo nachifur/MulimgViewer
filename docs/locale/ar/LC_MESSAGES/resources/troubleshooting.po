@@ -1,5 +1,5 @@
 # Arabic translations for MulimgViewer.
-# Copyright (C) 2026 Jiawei Liu
+# Copyright (C) 2026 nachifur
 # This file is distributed under the same license as the MulimgViewer project.
 # FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
 #

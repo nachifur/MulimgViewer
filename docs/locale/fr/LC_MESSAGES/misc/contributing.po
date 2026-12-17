@@ -319,12 +319,12 @@ msgstr "Candidatures et promotion"
 #: ../../misc/contributing.md:41
 msgid ""
 "申请社区角色或晋升时，在 GitHub Issue "
-"中提出申请，或由维护者公开提名，写明拟申请角色、贡献领域、参与周期、成果链接及希望承担的工作。由项目创始人或相关领域维护者核对，在讨论中公布结果、依据、负责范围和认定日期，并按职责分配权限。需要补充时，应说明下一步要完成什么。"
+"中提出申请，或由维护者公开提名，写明拟申请角色、贡献领域、参与周期、成果链接及希望承担的工作。由项目发起人或相关领域维护者核对，在讨论中公布结果、依据、负责范围和认定日期，并按职责分配权限。需要补充时，应说明下一步要完成什么。"
 msgstr ""
 "Postulez pour un rôle communautaire ou une promotion dans un problème GitHub, ou soyez "
 "publiquement nommé par un responsable. Indiquez le rôle demandé, le domaine de contribution, la "
 "période de participation, les liens de résultats et le travail que vous souhaitez entreprendre. "
-"Le fondateur du projet ou le responsable concerné examine la candidature et enregistre le "
+"Le porteur du projet ou le responsable concerné examine la candidature et enregistre le "
 "résultat, les raisons, la portée et la date de reconnaissance dans la discussion, puis attribue "
 "les autorisations en fonction des responsabilités. Si du travail supplémentaire est nécessaire, "
 "expliquez les prochaines étapes."
@@ -377,12 +377,12 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给刘佳伟。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[1476879092@qq.com](mailto:1476879092@qq.com)"
+"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给项目发起人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
+"[nachifur@qq.com](mailto:nachifur@qq.com)"
 msgstr ""
 "Demandez un certificat par email. Remplacez l'exemple ci-dessous par vos informations et envoyez-"
-"le à Jiawei Liu. **La préparation prend 7 jours ouvrables après réception du dossier de "
-"candidature complet.** [1476879092@qq.com](mailto:1476879092@qq.com)"
+"le à nachifur. **La préparation prend 7 jours ouvrables après réception du dossier de "
+"candidature complet.** [nachifur@qq.com](mailto:nachifur@qq.com)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:55
@@ -395,8 +395,8 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】刘佳伟（nachifur）**。"
-msgstr "Exemple d'objet d'e-mail : **[MulimgViewer Demande de certificat] Jiawei Liu (nachifur)**."
+msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
+msgstr "Exemple d'objet d'e-mail : **[MulimgViewer Demande de certificat] nachifur**."
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:59
@@ -417,8 +417,8 @@ msgstr "Langue du certificat (Chinois / Anglais / bilingue) : bilingue"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:63
-msgid "姓名：刘佳伟 / Jiawei Liu"
-msgstr "Nom : 刘佳伟 / Jiawei Liu"
+msgid "姓名：请填写中文及英文姓名"
+msgstr "Nom : Votre nom en chinois et en anglais"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:65
@@ -491,8 +491,8 @@ msgstr "Tests de régression fonctionnelle : https://github.com/nachifur/MulimgV
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:87
-msgid "致谢页公开署名：刘佳伟（nachifur）"
-msgstr "Crédit public dans les remerciements : 刘佳伟 (nachifur)"
+msgid "致谢页公开署名：nachifur"
+msgstr "Crédit public dans les remerciements : nachifur"
 
 msgid "复制申请模板"
 msgstr "Copier le modèle de demande"

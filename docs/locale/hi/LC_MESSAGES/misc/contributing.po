@@ -311,11 +311,11 @@ msgstr "भूमिका अनुप्रयोग और पदोन्न
 #: ../../misc/contributing.md:41
 msgid ""
 "申请社区角色或晋升时，在 GitHub Issue "
-"中提出申请，或由维护者公开提名，写明拟申请角色、贡献领域、参与周期、成果链接及希望承担的工作。由项目创始人或相关领域维护者核对，在讨论中公布结果、依据、负责范围和认定日期，并按职责分配权限。需要补充时，应说明下一步要完成什么。"
+"中提出申请，或由维护者公开提名，写明拟申请角色、贡献领域、参与周期、成果链接及希望承担的工作。由项目发起人或相关领域维护者核对，在讨论中公布结果、依据、负责范围和认定日期，并按职责分配权限。需要补充时，应说明下一步要完成什么。"
 msgstr ""
 "GitHub अंक में सामुदायिक भूमिका या पदोन्नति के लिए आवेदन करें, या किसी अनुरक्षक द्वारा सार्वजनिक "
 "रूप से नामांकित हों। अनुरोधित भूमिका, योगदान क्षेत्र, भागीदारी अवधि, परिणाम लिंक और वह कार्य "
-"बताएं जिसे आप करना चाहते हैं। परियोजना संस्थापक या प्रासंगिक अनुरक्षक आवेदन की समीक्षा करता है और"
+"बताएं जिसे आप करना चाहते हैं। परियोजना के आरंभकर्ता या प्रासंगिक अनुरक्षक आवेदन की समीक्षा करता है और"
 " चर्चा में परिणाम, कारण, दायरा और मान्यता तिथि को रिकॉर्ड करता है, फिर जिम्मेदारियों के अनुसार "
 "अनुमतियां प्रदान करता है। यदि अधिक कार्य की आवश्यकता है, तो अगले चरणों की व्याख्या करें।"
 
@@ -365,12 +365,11 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给刘佳伟。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[1476879092@qq.com](mailto:1476879092@qq.com)"
+"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给项目发起人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
+"[nachifur@qq.com](mailto:nachifur@qq.com)"
 msgstr ""
-"ईमेल द्वारा प्रमाणपत्र का अनुरोध करें. नीचे दिए गए उदाहरण को अपनी जानकारी से बदलें और इसे भेजें "
-"Jiawei Liu. **संपूर्ण आवेदन सामग्री प्राप्त होने के बाद तैयारी में 7 कार्य दिवस लगते हैं।** "
-"[1476879092@qq.com](mailto:1476879092@qq.com)"
+"ईमेल द्वारा प्रमाणपत्र का अनुरोध करें. नीचे दिए गए उदाहरण को अपनी जानकारी से बदलें और इसे nachifur को भेजें। **संपूर्ण आवेदन सामग्री प्राप्त होने के बाद तैयारी में 7 कार्य दिवस लगते हैं।** "
+"[nachifur@qq.com](mailto:nachifur@qq.com)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:55
@@ -383,8 +382,8 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】刘佳伟（nachifur）**。"
-msgstr "उदाहरण ईमेल विषय: **[मुलिमगव्यूअर प्रमाणपत्र आवेदन] जियावेई लियू (नाचीफुर)**."
+msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
+msgstr "उदाहरण ईमेल विषय: **[मुलिमगव्यूअर प्रमाणपत्र आवेदन] nachifur**."
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:59
@@ -404,8 +403,8 @@ msgstr "प्रमाणपत्र भाषा (चीनी / अंग्
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:63
-msgid "姓名：刘佳伟 / Jiawei Liu"
-msgstr "नाम: 刘佳伟 / Jiawei Liu"
+msgid "姓名：请填写中文及英文姓名"
+msgstr "नाम: अपना नाम चीनी और अंग्रेज़ी में लिखें"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:65
@@ -472,8 +471,8 @@ msgstr "कार्यात्मक प्रतिगमन परीक्�
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:87
-msgid "致谢页公开署名：刘佳伟（nachifur）"
-msgstr "स्वीकृतियों में सार्वजनिक क्रेडिट: 刘佳伟 (nachifur)"
+msgid "致谢页公开署名：nachifur"
+msgstr "स्वीकृतियों में सार्वजनिक क्रेडिट: nachifur"
 
 msgid "复制申请模板"
 msgstr "आवेदन का प्रारूप कॉपी करें"

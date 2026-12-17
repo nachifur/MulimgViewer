@@ -19,8 +19,8 @@ __all__ = ["version", "author", "copyright", "project", "html_favicon"]
 
 # -- Project information -----------------------------------------------------
 project = "MulimgViewer"
-author = "Jiawei Liu"
-copyright = "2026, Jiawei Liu"
+author = "nachifur"
+copyright = "2026, nachifur"
 release = version
 
 language = "zh_CN"

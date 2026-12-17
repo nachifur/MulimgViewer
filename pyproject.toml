@@ -45,7 +45,7 @@ dynamic = ["version", "dependencies", "optional-dependencies"]
 
 [[project.authors]]
 name = "nachifur"
-email = "1476879092@qq.com"
+email = "nachifur@qq.com"
 
 [project.license]
 text = "GPL v3"

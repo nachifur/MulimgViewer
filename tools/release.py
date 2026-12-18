@@ -137,11 +137,11 @@ def check_release(prepare=False, full=False, tag=None):
             raise ValueError("Documentation language links are stale. Run tools/release.py --prepare")
         directory.write_text(expected, encoding="utf-8")
 
-    template_path = ROOT / "README.template.md"
+    template_path = ROOT / "tools/README.template.md"
     template = template_path.read_text(encoding="utf-8")
     begin, end = "<!-- manual-links -->", "<!-- /manual-links -->"
     if template.count(begin) != 1 or template.count(end) != 1 or template.index(begin) >= template.index(end):
-        raise ValueError("README.template.md needs one marked block for manual links")
+        raise ValueError("tools/README.template.md needs one marked block for manual links")
     before, block = template.split(begin)
     _, after = block.split(end)
     direct_links = [

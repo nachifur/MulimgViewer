@@ -45,7 +45,7 @@ jobs:
   #         cache: ${{ env.cache }}
   #         cache-dependency-path: |-
   #           requirements.txt
-  #           requirements/dev.txt
+  #           tools/requirements-dev.txt
   #     - name: Install dependencies
   #       run: |
   #         pip install -e '.[dev]'
@@ -70,7 +70,7 @@ jobs:
           cache: ${{ env.cache }}
           cache-dependency-path: |-
             requirements.txt
-            requirements/dev.txt
+            tools/requirements-dev.txt
       - name: Verify release metadata
         run: python tools/release.py
       - name: Verify tag and prepare release notes

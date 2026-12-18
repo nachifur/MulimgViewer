@@ -67,7 +67,7 @@ mulimgviewer = ["configs/userdef_config.json", "configs/session_config.json", "c
 "mulimgviewer.configs" = ["userdef_config.json", "session_config.json", ".config_roles_migration.json"]
 
 [tool.setuptools.data-files]
-"share/applications" = ["assets/desktop/mulimgviewer.desktop"]
+"share/applications" = ["tools/packaging/mulimgviewer.desktop"]
 "share/icons/hicolor/256x256/apps" = ["src/mulimgviewer/mulimgviewer.png"]
 "share/icons/hicolor/scalable/apps" = ["src/mulimgviewer/mulimgviewer.svg"]
 
@@ -75,10 +75,10 @@ mulimgviewer = ["configs/userdef_config.json", "configs/session_config.json", "c
 file = "requirements.txt"
 
 [tool.setuptools.dynamic.optional-dependencies.dev]
-file = "requirements/dev.txt"
+file = "tools/requirements-dev.txt"
 
 [tool.setuptools.dynamic.optional-dependencies.update]
-file = "requirements/update.txt"
+file = "tools/requirements-update.txt"
 
 [tool.setuptools.dynamic.version]
 attr = "mulimgviewer.release_version.__version__"

@@ -339,38 +339,35 @@ msgid "申请参与证明"
 msgstr "طلب شهادة مساهمة"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:51
-msgid ""
-"证明填写姓名、GitHub "
-"用户名、贡献概述、日期、已认定的社区角色、主要贡献类别（最多两类）及实际贡献周期。详细工作通过致谢页链接查看。角色以出具日期的认定结果为准；晋升或完成新的重要贡献后，可以申请更新证明。"
-msgstr ""
-"تتضمن الشهادات اسم المستلم، واسم مستخدم GitHub، وملخص المساهمة، والتاريخ، ودور المجتمع المعترف "
-"به، وما يصل إلى فئتين رئيسيتين للمساهمة، وفترة المساهمة الفعلية. يتم ربط العمل التفصيلي من خلال "
-"صفحة الشكر والتقدير. يعكس الدور التقدير في تاريخ الإصدار؛ يمكن طلب شهادة محدثة بعد الترقية أو "
-"مساهمة كبيرة جديدة."
-
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给 MulimgViewer 项目创始人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**申请或晋升社区角色。** [新建角色申请 "
+"Issue](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml)，提交贡献记录，等待维护者认定。已有相应角色的认定"
+" Issue，可直接进入下一步。"
 msgstr ""
-"طلب الشهادة عن طريق البريد الإلكتروني. استبدل المثال أدناه بمعلوماتك وأرسله إلى nachifur. "
-"**يستغرق التحضير 7 أيام عمل بعد استلام مواد الطلب الكاملة.** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**التقدم بطلب للحصول على دور في المجتمع أو الترقية.** [افتح Issue لطلب "
+"الدور](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml) وقدّم "
+"سجلات مساهماتك وانتظر تأكيد الدور من أحد المشرفين. إذا كان هناك Issue يوثّق اعتماد الدور "
+"المعني، فانتقل إلى الخطوة التالية."
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:55
-msgid "请在模板的“社区角色及认定记录”一栏填写已认定的角色及对应 Issue 或其他认定记录链接。首次申请贡献者证明的，在该栏填写“请维护者确认”，由维护者根据成果确认贡献者身份。"
+#: ../../misc/contributing.md:54
+msgid ""
+"**邮件申请参与证明。** 角色认定后，填写下方模板，发送至 MulimgViewer "
+"项目创始人（nachifur）[nachifur@qq.com](mailto:nachifur@qq.com)。 邮件主题示例为 **【MulimgViewer "
+"参与证明申请】nachifur**。 **收到完整申请材料后，制作需要 7 个工作日。**"
 msgstr ""
-"في حقل \"دور المجتمع وسجل الاعتراف\" الخاص بالقالب، قم بتوفير دورك المعترف به والمشكلة المقابلة "
-"أو رابط سجل الاعتراف الآخر. للحصول على شهادة Contributor لأول مرة، أدخل \"يرجى التأكيد مع "
-"المشرف\"؛ سيؤكد المشرف حالة المساهم الخاصة بك بناءً على عملك."
+"**اطلب شهادة المساهمة عبر البريد الإلكتروني.** بعد اعتماد دورك، املأ النموذج أدناه وأرسله إلى "
+"مؤسس مشروع MulimgViewer (nachifur) على [nachifur@qq.com](mailto:nachifur@qq.com). مثال لموضوع "
+"البريد الإلكتروني: **[MulimgViewer تطبيق الشهادة ] nachifur**. **يستغرق إعداد الشهادة 7 أيام "
+"عمل بعد استلام مواد الطلب كاملة.**"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
-msgstr "مثال لموضوع البريد الإلكتروني: **[MulimgViewer تطبيق الشهادة ] nachifur**."
+#: ../../misc/contributing.md:56
+msgid "证书以签发时认定的社区角色为准，详细贡献见致谢页。晋升或完成新的重要贡献后，可申请更新证书。"
+msgstr ""
+"تعكس الشهادة دورك المعتمد في المجتمع عند إصدارها. وترد تفاصيل المساهمات في صفحة الشكر والتقدير."
+" يمكنك طلب تحديث الشهادة بعد الترقية أو تقديم مساهمة مهمة جديدة."
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:59
@@ -405,10 +402,8 @@ msgstr "فئات المساهمة الرئيسية ( ما يصل إلى اثني
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:69
-msgid "社区角色及认定记录：填写已认定角色及对应 Issue 或其他认定记录链接，首次申请填写“请维护者确认”"
-msgstr ""
-"دور المجتمع وسجل الاعتراف: أدخل الدور المعترف به والمشكلة المقابلة أو رابط سجل الاعتراف الآخر؛ "
-"بالنسبة للطلب الأول، أدخل \"يرجى التأكيد مع المشرف\""
+msgid "社区角色及认定记录：填写已认定角色及对应的角色申请或晋升 Issue 链接"
+msgstr "الدور في المجتمع وسجل الاعتماد: اذكر الدور المعتمد ورابط Issue الخاص بطلب الدور أو الترقية"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:71

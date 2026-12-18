@@ -300,35 +300,35 @@ msgstr ""
 msgid "申请参与证明"
 msgstr "Request contribution certificate"
 
-#: ../../misc/contributing.md:51
-msgid ""
-"证明填写姓名、GitHub "
-"用户名、贡献概述、日期、已认定的社区角色、主要贡献类别（最多两类）及实际贡献周期。详细工作通过致谢页链接查看。角色以出具日期的认定结果为准；晋升或完成新的重要贡献后，可以申请更新证明。"
-msgstr ""
-"Certificate contain name, GitHub username, contribution summary, date, confirmed community role, "
-"up to two main contribution categories, and actual contribution period. Detailed work dey for "
-"acknowledgements link. Role na the one confirmed as of issue date. After promotion or important "
-"new work, person fit request updated certificate."
-
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给 MulimgViewer 项目创始人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**申请或晋升社区角色。** [新建角色申请 "
+"Issue](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml)，提交贡献记录，等待维护者认定。已有相应角色的认定"
+" Issue，可直接进入下一步。"
 msgstr ""
-"Request certificate by email. Replace the example below with your own details and send am to "
-"nachifur. **Preparation take 7 working days after complete application materials arrive.** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**Apply for community role or promotion.** [Open Issue to apply for "
+"role](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml), submit "
+"your contribution records, and wait make maintainer confirm your role. If Issue already dey wey"
+" record recognition for di role, move to di next step."
 
-#: ../../misc/contributing.md:55
-msgid "请在模板的“社区角色及认定记录”一栏填写已认定的角色及对应 Issue 或其他认定记录链接。首次申请贡献者证明的，在该栏填写“请维护者确认”，由维护者根据成果确认贡献者身份。"
+#: ../../misc/contributing.md:54
+msgid ""
+"**邮件申请参与证明。** 角色认定后，填写下方模板，发送至 MulimgViewer "
+"项目创始人（nachifur）[nachifur@qq.com](mailto:nachifur@qq.com)。 邮件主题示例为 **【MulimgViewer "
+"参与证明申请】nachifur**。 **收到完整申请材料后，制作需要 7 个工作日。**"
 msgstr ""
-"For “Community role and recognition record”, put confirmed role and corresponding Issue or other "
-"recognition-record link. For first Contributor certificate, write “Please confirm with a "
-"maintainer”; maintainer go use your work to confirm contributor status."
+"**Request contribution certificate by email.** After dem don confirm your role, fill di "
+"template below and send am to MulimgViewer Project Founder (nachifur) for "
+"[nachifur@qq.com](mailto:nachifur@qq.com). Email subject example: **[MulimgViewer Certificate "
+"Application] nachifur**. **E dey take 7 working days to prepare di certificate after dem "
+"receive complete application materials.**"
 
-#: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
-msgstr "Email subject example: **[MulimgViewer Certificate Application] nachifur**."
+#: ../../misc/contributing.md:56
+msgid "证书以签发时认定的社区角色为准，详细贡献见致谢页。晋升或完成新的重要贡献后，可申请更新证书。"
+msgstr ""
+"Di certificate show di community role wey dem recognize on di day wey dem issue am. Details of "
+"contributions dey for acknowledgements page. You fit request updated certificate after "
+"promotion or another important contribution."
 
 #: ../../misc/contributing.md:59
 msgid ""
@@ -359,10 +359,10 @@ msgstr ""
 "quality assurance"
 
 #: ../../misc/contributing.md:69
-msgid "社区角色及认定记录：填写已认定角色及对应 Issue 或其他认定记录链接，首次申请填写“请维护者确认”"
+msgid "社区角色及认定记录：填写已认定角色及对应的角色申请或晋升 Issue 链接"
 msgstr ""
-"Community role and recognition record: put confirmed role and matching Issue or other record "
-"link; for first application, write “Please confirm with a maintainer”"
+"Community role and recognition record: write di role wey dem recognize and link to di role "
+"application or promotion Issue"
 
 #: ../../misc/contributing.md:71
 msgid "贡献周期（起止年月）：请按贡献记录填写"

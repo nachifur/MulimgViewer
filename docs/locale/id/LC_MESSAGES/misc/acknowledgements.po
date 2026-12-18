@@ -170,11 +170,26 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:17
-msgid "**JingYuXu-experts** — 测试程序启动、多图导入与翻页、并行对比等基本功能，分析缺陷、协助定位问题，并提出改进方案。"
+msgid ""
+"**徐靖宇（JingYuXu-experts）** — 参与 v4 阶段的全面软件测试，覆盖程序启动、多图导入与翻页、并行对比等功能，分析缺陷、协助定位问题，并提出软件交互逻辑与设计改进建议。 "
+"[#207](https://github.com/nachifur/MulimgViewer/issues/207) · "
+"[#206](https://github.com/nachifur/MulimgViewer/issues/206) · "
+"[#205](https://github.com/nachifur/MulimgViewer/issues/205) · "
+"[#234](https://github.com/nachifur/MulimgViewer/issues/234) · "
+"[#233](https://github.com/nachifur/MulimgViewer/issues/233) · "
+"[#232](https://github.com/nachifur/MulimgViewer/issues/232) · "
+"[#230](https://github.com/nachifur/MulimgViewer/issues/230)"
 msgstr ""
-"**JingYuXu-experts** — Fungsi inti yang diuji termasuk startup, impor dan navigasi beberapa "
-"gambar, dan perbandingan paralel; menganalisis cacat, membantu menemukan masalah, dan mengusulkan"
-" perbaikan."
+"**徐靖宇（JingYuXu-experts）** — Berpartisipasi dalam pengujian menyeluruh perangkat lunak v4, termasuk "
+"proses mulai aplikasi, impor dan navigasi beberapa gambar, serta perbandingan paralel. Menganalisis "
+"cacat, membantu menemukan penyebabnya, dan mengusulkan perbaikan logika interaksi dan desain "
+"perangkat lunak. [#207](https://github.com/nachifur/MulimgViewer/issues/207) · "
+"[#206](https://github.com/nachifur/MulimgViewer/issues/206) · "
+"[#205](https://github.com/nachifur/MulimgViewer/issues/205) · "
+"[#234](https://github.com/nachifur/MulimgViewer/issues/234) · "
+"[#233](https://github.com/nachifur/MulimgViewer/issues/233) · "
+"[#232](https://github.com/nachifur/MulimgViewer/issues/232) · "
+"[#230](https://github.com/nachifur/MulimgViewer/issues/230)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:18

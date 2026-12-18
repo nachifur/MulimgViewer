@@ -360,41 +360,37 @@ msgid "申请参与证明"
 msgstr "Solicitar un certificado de contribución"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:51
-msgid ""
-"证明填写姓名、GitHub "
-"用户名、贡献概述、日期、已认定的社区角色、主要贡献类别（最多两类）及实际贡献周期。详细工作通过致谢页链接查看。角色以出具日期的认定结果为准；晋升或完成新的重要贡献后，可以申请更新证明。"
-msgstr ""
-"Los certificados incluyen el nombre del destinatario, el nombre de usuario GitHub, el resumen de "
-"la contribución, la fecha, el rol comunitario reconocido, hasta dos categorías principales de "
-"contribución y el período de contribución real. El trabajo detallado está vinculado a través de "
-"la página de agradecimientos. El rol refleja el reconocimiento en la fecha de emisión; Se puede "
-"solicitar un certificado actualizado tras un ascenso o una nueva aportación significativa."
-
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给 MulimgViewer 项目创始人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**申请或晋升社区角色。** [新建角色申请 "
+"Issue](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml)，提交贡献记录，等待维护者认定。已有相应角色的认定"
+" Issue，可直接进入下一步。"
 msgstr ""
-"Solicite un certificado por correo electrónico. Reemplace el siguiente ejemplo con su información"
-" y envíelo a nachifur. **La preparación demora 7 días hábiles después de recibir los materiales"
-" de solicitud completos.** [nachifur@qq.com](mailto:nachifur@qq.com)"
+"**Solicitar un rol en la comunidad o un ascenso.** [Abre un Issue de solicitud de "
+"rol](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml), presenta"
+" los registros de tus contribuciones y espera la confirmación de un mantenedor. Si ya existe un"
+" Issue que acredita el rol correspondiente, pasa al siguiente paso."
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:55
-msgid "请在模板的“社区角色及认定记录”一栏填写已认定的角色及对应 Issue 或其他认定记录链接。首次申请贡献者证明的，在该栏填写“请维护者确认”，由维护者根据成果确认贡献者身份。"
+#: ../../misc/contributing.md:54
+msgid ""
+"**邮件申请参与证明。** 角色认定后，填写下方模板，发送至 MulimgViewer "
+"项目创始人（nachifur）[nachifur@qq.com](mailto:nachifur@qq.com)。 邮件主题示例为 **【MulimgViewer "
+"参与证明申请】nachifur**。 **收到完整申请材料后，制作需要 7 个工作日。**"
 msgstr ""
-"En el campo “Rol comunitario y registro de reconocimiento” de la plantilla, proporcione su rol "
-"reconocido y el problema correspondiente u otro enlace de registro de reconocimiento. Para "
-"obtener un certificado Contributor por primera vez, ingrese \"Confirme con un mantenedor\"; un "
-"mantenedor confirmará su estado de colaborador en función de su trabajo."
+"**Solicitar un certificado de contribución por correo electrónico.** Una vez confirmado el rol,"
+" rellena la plantilla de abajo y envíala al fundador del proyecto MulimgViewer (nachifur) a "
+"[nachifur@qq.com](mailto:nachifur@qq.com). Ejemplo de asunto de correo electrónico: "
+"**[MulimgViewer Solicitud de certificado] nachifur**. **La preparación tarda 7 días laborables "
+"desde la recepción de la solicitud completa.**"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
+#: ../../misc/contributing.md:56
+msgid "证书以签发时认定的社区角色为准，详细贡献见致谢页。晋升或完成新的重要贡献后，可申请更新证书。"
 msgstr ""
-"Ejemplo de asunto de correo electrónico: **[MulimgViewer Solicitud de certificado] nachifur**."
+"El certificado refleja el rol reconocido en la comunidad en la fecha de emisión. Las "
+"contribuciones detalladas figuran en la página de agradecimientos. Puedes solicitar un "
+"certificado actualizado tras un ascenso o una nueva contribución importante."
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:59
@@ -432,11 +428,10 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:69
-msgid "社区角色及认定记录：填写已认定角色及对应 Issue 或其他认定记录链接，首次申请填写“请维护者确认”"
+msgid "社区角色及认定记录：填写已认定角色及对应的角色申请或晋升 Issue 链接"
 msgstr ""
-"Rol comunitario y registro de reconocimiento: ingrese el rol reconocido y el Asunto "
-"correspondiente u otro enlace de registro de reconocimiento; para una primera aplicación, ingrese"
-" \"Confirme con un mantenedor\""
+"Rol en la comunidad y registro de reconocimiento: indica el rol reconocido y el enlace al Issue"
+" de solicitud de rol o ascenso correspondiente"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:71

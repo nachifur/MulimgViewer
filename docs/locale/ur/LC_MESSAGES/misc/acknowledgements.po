@@ -166,11 +166,26 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:17
-msgid "**JingYuXu-experts** — 测试程序启动、多图导入与翻页、并行对比等基本功能，分析缺陷、协助定位问题，并提出改进方案。"
+msgid ""
+"**徐靖宇（JingYuXu-experts）** — 参与 v4 阶段的全面软件测试，覆盖程序启动、多图导入与翻页、并行对比等功能，分析缺陷、协助定位问题，并提出软件交互逻辑与设计改进建议。 "
+"[#207](https://github.com/nachifur/MulimgViewer/issues/207) · "
+"[#206](https://github.com/nachifur/MulimgViewer/issues/206) · "
+"[#205](https://github.com/nachifur/MulimgViewer/issues/205) · "
+"[#234](https://github.com/nachifur/MulimgViewer/issues/234) · "
+"[#233](https://github.com/nachifur/MulimgViewer/issues/233) · "
+"[#232](https://github.com/nachifur/MulimgViewer/issues/232) · "
+"[#230](https://github.com/nachifur/MulimgViewer/issues/230)"
 msgstr ""
-"**JingYuXu-experts** — ٹیسٹ شدہ بنیادی افعال بشمول اسٹارٹ اپ، ایک سے زیادہ امیج امپورٹ اور "
-"نیویگیشن، اور متوازی موازنہ؛ نقائص کا تجزیہ کیا، مسائل کا پتہ لگانے میں مدد کی، اور بہتری کی "
-"تجویز پیش کی۔"
+"**徐靖宇（JingYuXu-experts）** — v4 سافٹ ویئر کی جامع جانچ میں حصہ لیا، جس میں آغاز، متعدد تصاویر کی "
+"درآمد اور نیویگیشن اور متوازی موازنہ شامل تھے۔ نقائص کا تجزیہ کیا، ان کی وجوہات کی شناخت میں مدد کی "
+"اور تعامل کی منطق اور سافٹ ویئر کے ڈیزائن میں بہتری کی تجاویز دیں۔ "
+"[#207](https://github.com/nachifur/MulimgViewer/issues/207) · "
+"[#206](https://github.com/nachifur/MulimgViewer/issues/206) · "
+"[#205](https://github.com/nachifur/MulimgViewer/issues/205) · "
+"[#234](https://github.com/nachifur/MulimgViewer/issues/234) · "
+"[#233](https://github.com/nachifur/MulimgViewer/issues/233) · "
+"[#232](https://github.com/nachifur/MulimgViewer/issues/232) · "
+"[#230](https://github.com/nachifur/MulimgViewer/issues/230)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:18

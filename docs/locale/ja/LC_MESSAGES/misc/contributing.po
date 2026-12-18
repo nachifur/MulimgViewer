@@ -298,30 +298,31 @@ msgid "申请参与证明"
 msgstr "参加証明書の申請"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:51
-msgid ""
-"证明填写姓名、GitHub "
-"用户名、贡献概述、日期、已认定的社区角色、主要贡献类别（最多两类）及实际贡献周期。详细工作通过致谢页链接查看。角色以出具日期的认定结果为准；晋升或完成新的重要贡献后，可以申请更新证明。"
-msgstr "証明書には氏名、GitHubユーザー名、貢献概要、日付、認定済みの役割、主要な貢献カテゴリ（最大2つ）、実際の貢献期間を記載する。詳細は謝辞ページへのリンクで確認できる。役割は発行日時点の認定結果に基づく。昇格や新たな重要な貢献の後に更新を申請できる。"
-
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给 MulimgViewer 项目创始人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**申请或晋升社区角色。** [新建角色申请 "
+"Issue](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml)，提交贡献记录，等待维护者认定。已有相应角色的认定"
+" Issue，可直接进入下一步。"
 msgstr ""
-"証明書はメールで申請する。以下の例を自分の情報に置き換え、nachifurへ送信する。**必要な申請資料がすべて届いてから作成まで7営業日かかる。** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**コミュニティの役割または昇格を申請する。** [役割申請用の Issue "
+"を作成](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml)し、貢献記録を提出してメンテナーによる認定を待ちます。該当する役割の認定"
+" Issue がすでにある場合は、次の手順に進めます。"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:55
-msgid "请在模板的“社区角色及认定记录”一栏填写已认定的角色及对应 Issue 或其他认定记录链接。首次申请贡献者证明的，在该栏填写“请维护者确认”，由维护者根据成果确认贡献者身份。"
-msgstr "テンプレートの「コミュニティでの役割と認定記録」欄に、認定済みの役割と対応するIssueなどの認定記録へのリンクを記載する。初めてContributor証明書を申請する場合は「メンテナーによる確認を希望」と記入し、メンテナーが成果に基づいて貢献者としての資格を確認する。"
+#: ../../misc/contributing.md:54
+msgid ""
+"**邮件申请参与证明。** 角色认定后，填写下方模板，发送至 MulimgViewer "
+"项目创始人（nachifur）[nachifur@qq.com](mailto:nachifur@qq.com)。 邮件主题示例为 **【MulimgViewer "
+"参与证明申请】nachifur**。 **收到完整申请材料后，制作需要 7 个工作日。**"
+msgstr ""
+"**メールで貢献証明書を申請する。** 役割が認定されたら、以下のテンプレートに記入して MulimgViewer プロジェクト創設者（nachifur）の "
+"[nachifur@qq.com](mailto:nachifur@qq.com) に送信してください。 メール件名の例：**[MulimgViewer参加証明書申請] "
+"nachifur**。 **申請資料がすべて揃ってから、作成には 7 営業日かかります。**"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
-msgstr "メール件名の例：**[MulimgViewer参加証明書申請] nachifur**。"
+#: ../../misc/contributing.md:56
+msgid "证书以签发时认定的社区角色为准，详细贡献见致谢页。晋升或完成新的重要贡献后，可申请更新证书。"
+msgstr "証明書には発行日時点で認定されたコミュニティの役割が記載されます。貢献の詳細は謝辞ページで確認できます。昇格または新たな重要な貢献の後、証明書の更新を申請できます。"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:59
@@ -352,8 +353,8 @@ msgstr "主要な貢献カテゴリ（最大2つ）：開発とパフォーマ�
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:69
-msgid "社区角色及认定记录：填写已认定角色及对应 Issue 或其他认定记录链接，首次申请填写“请维护者确认”"
-msgstr "コミュニティでの役割と認定記録：認定済みの役割と対応するIssueなどの記録へのリンクを記入。初回申請は「メンテナーによる確認を希望」と記入"
+msgid "社区角色及认定记录：填写已认定角色及对应的角色申请或晋升 Issue 链接"
+msgstr "コミュニティの役割と認定記録：認定された役割と、対応する役割申請または昇格の Issue のリンクを記入"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:71

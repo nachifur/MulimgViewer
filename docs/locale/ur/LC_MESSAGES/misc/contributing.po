@@ -348,38 +348,36 @@ msgid "申请参与证明"
 msgstr "شراکت کے سرٹیفکیٹ کی درخواست کرنا"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:51
-msgid ""
-"证明填写姓名、GitHub "
-"用户名、贡献概述、日期、已认定的社区角色、主要贡献类别（最多两类）及实际贡献周期。详细工作通过致谢页链接查看。角色以出具日期的认定结果为准；晋升或完成新的重要贡献后，可以申请更新证明。"
-msgstr ""
-"سرٹیفکیٹس میں وصول کنندہ کا نام، GitHub صارف نام، شراکت کا خلاصہ، تاریخ، تسلیم شدہ کمیونٹی رول، "
-"دو اہم شراکت کے زمرے تک، اور شراکت کی اصل مدت شامل ہے۔ تفصیلی کام اعترافات کے صفحہ کے ذریعے منسلک"
-" ہے۔ رول ایشو کی تاریخ پر پہچان کی عکاسی کرتا ہے۔ پروموشن کے بعد ایک تازہ ترین سرٹیفکیٹ کی "
-"درخواست کی جا سکتی ہے یا نئی اہم شراکت۔"
-
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给 MulimgViewer 项目创始人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**申请或晋升社区角色。** [新建角色申请 "
+"Issue](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml)，提交贡献记录，等待维护者认定。已有相应角色的认定"
+" Issue，可直接进入下一步。"
 msgstr ""
-"ای میل کے ذریعہ ایک سرٹیفکیٹ کی درخواست کریں۔ نیچے دی گئی مثال کو اپنی معلومات سے بدلیں اور اسے nachifur کو بھیجیں۔ **درخواست کے مکمل مواد کی وصولی کے بعد تیاری میں 7 کام کے دن لگتے ہیں۔** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**کمیونٹی کے کردار یا ترقی کے لیے درخواست دیں۔** [کردار کی درخواست کا Issue "
+"کھولیں](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml)، اپنی "
+"شراکت کے ریکارڈ جمع کریں اور مینٹینر کی توثیق کا انتظار کریں۔ اگر متعلقہ کردار کی توثیق کا "
+"Issue پہلے سے موجود ہے تو اگلے مرحلے پر جائیں۔"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:55
-msgid "请在模板的“社区角色及认定记录”一栏填写已认定的角色及对应 Issue 或其他认定记录链接。首次申请贡献者证明的，在该栏填写“请维护者确认”，由维护者根据成果确认贡献者身份。"
+#: ../../misc/contributing.md:54
+msgid ""
+"**邮件申请参与证明。** 角色认定后，填写下方模板，发送至 MulimgViewer "
+"项目创始人（nachifur）[nachifur@qq.com](mailto:nachifur@qq.com)。 邮件主题示例为 **【MulimgViewer "
+"参与证明申请】nachifur**。 **收到完整申请材料后，制作需要 7 个工作日。**"
 msgstr ""
-"ٹیمپلیٹ کے \"کمیونٹی رول اور ریکگنیشن ریکارڈ\" فیلڈ میں، اپنا تسلیم شدہ کردار اور متعلقہ ایشو یا "
-"دیگر ریکگنیشن ریکارڈ لنک فراہم کریں۔ پہلی بار Contributor سرٹیفکیٹ کے لیے، \"براہ کرم دیکھ بھال "
-"کرنے والے سے تصدیق کریں\" درج کریں؛ ایک مینٹینر آپ کے کام کی بنیاد پر آپ کے شراکت دار کی حیثیت کی"
-" تصدیق کرے گا۔"
+"**ای میل کے ذریعے شراکت کے سرٹیفکیٹ کی درخواست دیں۔** کردار کی توثیق کے بعد نیچے دیا گیا "
+"ٹیمپلیٹ پُر کریں اور MulimgViewer پروجیکٹ کے بانی (nachifur) کو "
+"[nachifur@qq.com](mailto:nachifur@qq.com) پر بھیجیں۔ ای میل کے موضوع کی مثال: **[MulimgViewer "
+"سرٹیفکیٹ کی درخواست] nachifur**. **درخواست کا مکمل مواد موصول ہونے کے بعد سرٹیفکیٹ کی تیاری میں"
+" 7 کاروباری دن لگتے ہیں۔**"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
-msgstr "ای میل کے موضوع کی مثال: **[MulimgViewer سرٹیفکیٹ کی درخواست] nachifur**."
+#: ../../misc/contributing.md:56
+msgid "证书以签发时认定的社区角色为准，详细贡献见致谢页。晋升或完成新的重要贡献后，可申请更新证书。"
+msgstr ""
+"سرٹیفکیٹ اجرا کی تاریخ پر تسلیم شدہ کمیونٹی کا کردار ظاہر کرتا ہے۔ شراکت کی تفصیلات اعترافات کے"
+" صفحے پر موجود ہیں۔ ترقی یا نئی اہم شراکت کے بعد تازہ سرٹیفکیٹ کی درخواست دی جا سکتی ہے۔"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:59
@@ -414,10 +412,10 @@ msgstr "اہم شراکت کے زمرے (up to two): ترقی اور کارکر�
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:69
-msgid "社区角色及认定记录：填写已认定角色及对应 Issue 或其他认定记录链接，首次申请填写“请维护者确认”"
+msgid "社区角色及认定记录：填写已认定角色及对应的角色申请或晋升 Issue 链接"
 msgstr ""
-"کمیونٹی کا کردار اور شناخت کا ریکارڈ: تسلیم شدہ کردار اور متعلقہ مسئلہ یا دیگر شناختی ریکارڈ کا "
-"لنک درج کریں۔ پہلی درخواست کے لیے، \"براہ کرم مینٹینر سے تصدیق کریں\" درج کریں"
+"کمیونٹی کا کردار اور توثیق کا ریکارڈ: تسلیم شدہ کردار اور متعلقہ کردار کی درخواست یا ترقی کے "
+"Issue کا لنک دیں"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:71

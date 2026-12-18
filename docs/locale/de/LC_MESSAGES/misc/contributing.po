@@ -362,41 +362,38 @@ msgid "申请参与证明"
 msgstr "Anforderung einer Beitragsbescheinigung"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:51
-msgid ""
-"证明填写姓名、GitHub "
-"用户名、贡献概述、日期、已认定的社区角色、主要贡献类别（最多两类）及实际贡献周期。详细工作通过致谢页链接查看。角色以出具日期的认定结果为准；晋升或完成新的重要贡献后，可以申请更新证明。"
-msgstr ""
-"Zu den Zertifikaten gehören der Name des Empfängers, der GitHub-Benutzername, die "
-"Beitragsübersicht, das Datum, die anerkannte Community-Rolle, bis zu zwei Hauptbeitragskategorien"
-" und der tatsächliche Beitragszeitraum. Detaillierte Arbeiten sind auf der Danksagungsseite "
-"verlinkt. Die Rolle spiegelt die Anerkennung zum Zeitpunkt der Ausstellung wider; Nach der "
-"Beförderung oder einem neuen bedeutenden Beitrag kann ein aktualisiertes Zertifikat angefordert "
-"werden."
-
-#. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:53
 msgid ""
-"制作证书通过邮件申请。将下方示例替换为自己的信息，发送给 MulimgViewer 项目创始人（nachifur）。**收到完整申请材料后，制作需要 7 个工作日。** "
-"[nachifur@qq.com](mailto:nachifur@qq.com)"
+"**申请或晋升社区角色。** [新建角色申请 "
+"Issue](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml)，提交贡献记录，等待维护者认定。已有相应角色的认定"
+" Issue，可直接进入下一步。"
 msgstr ""
-"Fordern Sie ein Zertifikat per E-Mail an. Ersetzen Sie das Beispiel unten durch Ihre "
-"Informationen und senden Sie es an nachifur. **Die Vorbereitung dauert 7 Werktage nach Eingang "
-"der vollständigen Bewerbungsunterlagen.** [nachifur@qq.com](mailto:nachifur@qq.com)"
+"**Eine Community-Rolle oder Beförderung beantragen.** [Ein Issue zur Rollenbewerbung "
+"erstellen](https://github.com/nachifur/MulimgViewer/issues/new?template=community-role.yml), "
+"Beitragsnachweise einreichen und auf die Bestätigung durch einen Maintainer warten. Liegt "
+"bereits ein Issue zur Anerkennung der entsprechenden Rolle vor, mit dem nächsten Schritt "
+"fortfahren."
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:55
-msgid "请在模板的“社区角色及认定记录”一栏填写已认定的角色及对应 Issue 或其他认定记录链接。首次申请贡献者证明的，在该栏填写“请维护者确认”，由维护者根据成果确认贡献者身份。"
+#: ../../misc/contributing.md:54
+msgid ""
+"**邮件申请参与证明。** 角色认定后，填写下方模板，发送至 MulimgViewer "
+"项目创始人（nachifur）[nachifur@qq.com](mailto:nachifur@qq.com)。 邮件主题示例为 **【MulimgViewer "
+"参与证明申请】nachifur**。 **收到完整申请材料后，制作需要 7 个工作日。**"
 msgstr ""
-"Geben Sie im Feld „Community-Rolle und Anerkennungsdatensatz“ der Vorlage Ihre anerkannte Rolle "
-"und den entsprechenden Link zu Problem oder anderen Anerkennungsdatensätzen an. Für ein "
-"erstmaliges Contributor-Zertifikat geben Sie „Bitte mit einem Betreuer bestätigen“ ein; Ein "
-"Betreuer bestätigt Ihren Mitwirkendenstatus basierend auf Ihrer Arbeit."
+"**Eine Beitragsbescheinigung per E-Mail beantragen.** Nach Bestätigung der Rolle die folgende "
+"Vorlage ausfüllen und an den Gründer des MulimgViewer-Projekts (nachifur) unter "
+"[nachifur@qq.com](mailto:nachifur@qq.com) senden. Beispiel für einen E-Mail-Betreff: "
+"**[MulimgViewer Zertifikatsantrag] nachifur**. **Die Erstellung dauert nach Eingang der "
+"vollständigen Antragsunterlagen 7 Werktage.**"
 
 #. Machine-assisted translation; formatting and key requirements checked.
-#: ../../misc/contributing.md:57
-msgid "邮件主题示例为 **【MulimgViewer 参与证明申请】nachifur**。"
-msgstr "Beispiel für einen E-Mail-Betreff: **[MulimgViewer Zertifikatsantrag] nachifur**."
+#: ../../misc/contributing.md:56
+msgid "证书以签发时认定的社区角色为准，详细贡献见致谢页。晋升或完成新的重要贡献后，可申请更新证书。"
+msgstr ""
+"Die Bescheinigung gibt die zum Ausstellungsdatum anerkannte Community-Rolle an. Details zu den "
+"Beiträgen finden sich auf der Danksagungsseite. Nach einer Beförderung oder einem weiteren "
+"bedeutenden Beitrag kann eine aktualisierte Bescheinigung beantragt werden."
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:59
@@ -435,11 +432,10 @@ msgstr ""
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:69
-msgid "社区角色及认定记录：填写已认定角色及对应 Issue 或其他认定记录链接，首次申请填写“请维护者确认”"
+msgid "社区角色及认定记录：填写已认定角色及对应的角色申请或晋升 Issue 链接"
 msgstr ""
-"Community-Rolle und Anerkennungsdatensatz: Geben Sie die anerkannte Rolle und das entsprechende "
-"Problem oder einen anderen Link zum Anerkennungsdatensatz ein. Geben Sie für eine erste Anwendung"
-" „Bitte mit einem Betreuer bestätigen“ ein."
+"Community-Rolle und Anerkennungsnachweis: anerkannte Rolle und Link zum entsprechenden "
+"Bewerbungs- oder Beförderungs-Issue angeben"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/contributing.md:71

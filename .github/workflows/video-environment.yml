@@ -7,9 +7,9 @@ name: Cross-platform video environment
       - requirements.txt
       - src/mulimgviewer/src/video_source.py
       - tools/package_desktop.py
-      - tools/auto_test_scripts/cases/test_reporting.py
+      - auto_test_scripts/cases/test_reporting.py
       - tools/check_video_tools.py
-      - tools/auto_test_scripts/cases/test_video_tools.py
+      - auto_test_scripts/cases/test_video_tools.py
       - .github/workflows/video-environment.yml
   push:
     branches: [master, main]
@@ -18,9 +18,9 @@ name: Cross-platform video environment
       - requirements.txt
       - src/mulimgviewer/src/video_source.py
       - tools/package_desktop.py
-      - tools/auto_test_scripts/cases/test_reporting.py
+      - auto_test_scripts/cases/test_reporting.py
       - tools/check_video_tools.py
-      - tools/auto_test_scripts/cases/test_video_tools.py
+      - auto_test_scripts/cases/test_video_tools.py
       - .github/workflows/video-environment.yml
   workflow_dispatch:
 permissions:
@@ -54,9 +54,9 @@ jobs:
         run: python -c "import av, wx, numpy, PIL, psutil, reportlab"
       - name: Test tool discovery without GUI
         run: >-
-          python -m unittest discover -s tools/auto_test_scripts/cases
+          python -m unittest discover -s auto_test_scripts/cases
           -p test_video_tools.py -v
       - name: Open the reported local archive link
         run: >-
-          python -m unittest discover -s tools/auto_test_scripts/cases
+          python -m unittest discover -s auto_test_scripts/cases
           -p test_reporting.py -k package_link -v

@@ -93,8 +93,8 @@ msgstr "Une liste de fichiers d'image"
 msgid "指定视频清单"
 msgstr "Une liste de fichiers vidéo"
 
-msgid "重现固定输入。可从仓库的 `tools/auto_test_scripts/assets/lists/` 打开 TXT 示例，相对路径以清单所在目录为基准；也支持 CSV"
-msgstr "Retournez à la sélection fixe. Essayez un exemple TXT de `tools/auto_test_scripts/assets/lists/`. Les chemins relatifs se résolvent dans le répertoire des listes. Le CSV est également pris en charge."
+msgid "重现固定输入。可从仓库的 `auto_test_scripts/assets/lists/` 打开 TXT 示例，相对路径以清单所在目录为基准；也支持 CSV"
+msgstr "Retournez à la sélection fixe. Essayez un exemple TXT de `auto_test_scripts/assets/lists/`. Les chemins relatifs se résolvent dans le répertoire des listes. Le CSV est également pris en charge."
 
 msgid "**Page** 控制每页的行列，`-1,-1` 请求自动布局。**Multiple frames per source** 可在每个来源内连续显示多项，例如 **Per source** 为 `1,3` 时横排三个位置；**Play sources sequentially** 把来源串起来依次浏览。后者也改变挑图范围。"
 msgstr "**Page** définit des lignes et des colonnes par page. Utilisation `-1,-1` pour la mise en page automatique. **Des cadres multiples par source** montre des éléments consécutifs de chaque source, par exemple trois côtés à côté avec **Par source** à `1,3`. **Jouer les sources en séquence** joue une source après l'autre et modifie également les images sélectionnées pour l'exportation."

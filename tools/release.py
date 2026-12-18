@@ -205,7 +205,7 @@ def check_release(prepare=False, full=False, tag=None):
                             "sphinx", "-E", "-W", "-b", "html", "-D",
                             f"language={language}", "docs", f"docs/_build/release-{language}"],
                            cwd=ROOT, check=True)
-        subprocess.run([sys.executable, "tools/auto_test_scripts/run_tests.py", "--strict-skips"],
+        subprocess.run([sys.executable, "auto_test_scripts/run_tests.py", "--strict-skips"],
                        cwd=ROOT, check=True)
         dist = ROOT / "build" / f"release-{version}" / "dist"
         subprocess.run([sys.executable, "-m", "build", "--outdir", str(dist)],

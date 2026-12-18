@@ -17,7 +17,7 @@ You may request private or GPL-only review. Opening this PR does not sign a CLA.
 
 ## Regression verification
 
-- [ ] Ran `python tools/auto_test_scripts/run_tests.py` against this PR's latest code.
+- [ ] Ran `python auto_test_scripts/run_tests.py` against this PR's latest code.
 - [ ] Added regression cases for the changed behavior; preserved existing assertions.
 - [ ] Linked the **Functional regression report** CI run/artifact below, or attached
       `report.html`, `report.json`, `junit.xml` and the module logs as a ZIP.

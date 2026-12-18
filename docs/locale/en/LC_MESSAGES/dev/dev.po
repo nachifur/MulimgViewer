@@ -164,13 +164,13 @@ msgstr "Performance and regression testing"
 msgid ""
 "做性能对比时固定来源、布局、显示比例、算法和缓存窗口，分别记录冷启动首屏、深处跳转首屏、稳定播放与供给 FPS、CPU "
 "和内存。记录性能模式、操作系统和处理器，区分首次构建与已经命中缓存的结果。工具和用法可从 `python "
-"tools/auto_test_scripts/performance/benchmark_video_playback.py --help` 开始。"
+"auto_test_scripts/performance/benchmark_video_playback.py --help` 开始。"
 msgstr ""
 "Keep sources, layout, display scale, algorithms, and cache window fixed when comparing runs. "
 "Record cold-start time to first page, time to first page after a deep seek, sustained playback "
 "and supply FPS, CPU, and memory. Include the power mode, OS, and processor. Report cold and "
 "cached results separately. Start with `python "
-"tools/auto_test_scripts/performance/benchmark_video_playback.py --help`."
+"auto_test_scripts/performance/benchmark_video_playback.py --help`."
 
 #: ../../dev/dev.md:46
 msgid "开发回归测试与 PR 审查"
@@ -220,19 +220,19 @@ msgstr ""
 
 #: ../../dev/dev.md:75
 msgid ""
-"Windows 也可以在已激活的环境中双击 `tools/auto_test_scripts/run_tests.cmd`。如果双击时使用了错误的 Python，可在 PowerShell "
+"Windows 也可以在已激活的环境中双击 `auto_test_scripts/run_tests.cmd`。如果双击时使用了错误的 Python，可在 PowerShell "
 "中指定解释器；把示例路径替换为自己的路径。"
 msgstr ""
-"On Windows, you can also double-click `tools/auto_test_scripts/run_tests.cmd` in the activated "
+"On Windows, you can also double-click `auto_test_scripts/run_tests.cmd` in the activated "
 "environment. If it picks the wrong Python, specify your interpreter in PowerShell, substituting "
 "your own path below."
 
 #: ../../dev/dev.md:82
 msgid ""
-"Linux 和 macOS 可使用同一个 Python 入口，或执行 `sh tools/auto_test_scripts/run_tests.sh`。GUI 测试需要图形会话；无显示器的 Linux "
+"Linux 和 macOS 可使用同一个 Python 入口，或执行 `sh auto_test_scripts/run_tests.sh`。GUI 测试需要图形会话；无显示器的 Linux "
 "环境在安装 Xvfb 后使用："
 msgstr ""
-"Linux and macOS can use the same Python entry point or `sh tools/auto_test_scripts/run_tests.sh`. GUI "
+"Linux and macOS can use the same Python entry point or `sh auto_test_scripts/run_tests.sh`. GUI "
 "tests require a graphical session. On headless Linux, install Xvfb and run:"
 
 #: ../../dev/dev.md:88
@@ -268,12 +268,12 @@ msgstr ""
 
 #: ../../dev/dev.md:100
 msgid ""
-"固定素材位于 `tools/auto_test_scripts/assets`，包含小型图像、视频、相对路径列表和期望结果，合计约 38 KB。测试不会在正常执行时自动重建期望结果。既有 Windows "
-"验证记录位于 `tools/auto_test_scripts/baseline/verified.json`；实际案例数量以本次报告为准。"
+"固定素材位于 `auto_test_scripts/assets`，包含小型图像、视频、相对路径列表和期望结果，合计约 38 KB。测试不会在正常执行时自动重建期望结果。既有 Windows "
+"验证记录位于 `auto_test_scripts/baseline/verified.json`；实际案例数量以本次报告为准。"
 msgstr ""
-"Fixtures in `tools/auto_test_scripts/assets` include small images, videos, relative path lists, and "
+"Fixtures in `auto_test_scripts/assets` include small images, videos, relative path lists, and "
 "expected outputs (about 38 KB in total). Normal test runs leave expected outputs untouched. An "
-"earlier verified Windows run is recorded in `tools/auto_test_scripts/baseline/verified.json`. Use the "
+"earlier verified Windows run is recorded in `auto_test_scripts/baseline/verified.json`. Use the "
 "current report for actual case counts."
 
 #: ../../dev/dev.md:102
@@ -373,12 +373,12 @@ msgstr "Step 6. Add tests for the change"
 
 #: ../../dev/dev.md:142
 msgid ""
-"新增案例放在 `tools/auto_test_scripts/cases/test_*.py`，使用 unittest；入口会自动发现。多个输入、布局和输出组合应使用带明确参数的 "
-"`subTest`，使失败报告能够定位具体组合。同步更新 `tools/auto_test_scripts/coverage.json` 中的功能映射。"
+"新增案例放在 `auto_test_scripts/cases/test_*.py`，使用 unittest；入口会自动发现。多个输入、布局和输出组合应使用带明确参数的 "
+"`subTest`，使失败报告能够定位具体组合。同步更新 `auto_test_scripts/coverage.json` 中的功能映射。"
 msgstr ""
-"Write unittest cases in `tools/auto_test_scripts/cases/test_*.py` for automatic discovery. Use "
+"Write unittest cases in `auto_test_scripts/cases/test_*.py` for automatic discovery. Use "
 "parameterized `subTest` blocks for input, layout, and output combinations so reports identify the"
-" failing combination. Update the feature mapping in `tools/auto_test_scripts/coverage.json`."
+" failing combination. Update the feature mapping in `auto_test_scripts/coverage.json`."
 
 #: ../../dev/dev.md:144
 msgid "测试应使用固定素材或私有临时副本，避免依赖个人绝对路径、网络和用户文件。新增异步功能应检查任务依赖、内存准入、暂停、取消和关闭清理；新增保存功能应检查文件内容、实际格式和目录结构。"
@@ -389,10 +389,10 @@ msgstr ""
 
 #: ../../dev/dev.md:146
 msgid ""
-"只有在明确修改了素材规范时，才运行 `python tools/auto_test_scripts/generate_assets.py`。同时审查素材生成规则、输入、期望结果和 "
+"只有在明确修改了素材规范时，才运行 `python auto_test_scripts/generate_assets.py`。同时审查素材生成规则、输入、期望结果和 "
 "`manifest.json` 的变化，避免把错误输出当作新的正确答案。"
 msgstr ""
-"Run `python tools/auto_test_scripts/generate_assets.py` only for deliberate fixture specification "
+"Run `python auto_test_scripts/generate_assets.py` only for deliberate fixture specification "
 "changes. Review the generator, inputs, expected results, and `manifest.json` together to avoid "
 "accepting incorrect output as a new reference."
 
@@ -432,10 +432,10 @@ msgstr ""
 #: ../../dev/dev.md:158
 msgid ""
 "目前 CI 工作流配置为 Windows。Linux/macOS、实际 GPU 驱动与硬件、系统对话框外观及长时间运行仍应根据修改范围补充验证。详细案例和维护规则见 "
-"`tools/auto_test_scripts/README.md`。"
+"`auto_test_scripts/README.md`。"
 msgstr ""
 "CI currently runs on Windows. Verify Linux/macOS, real GPU hardware and drivers, system dialog "
-"appearance, and long-running behaviour where relevant. See `tools/auto_test_scripts/README.md` for case"
+"appearance, and long-running behaviour where relevant. See `auto_test_scripts/README.md` for case"
 " details and maintenance guidance."
 
 #: ../../dev/dev.md:160
@@ -700,12 +700,12 @@ msgstr "Install Chromium, Chrome or Edge and run in an environment that can open
 
 msgid ""
 "测试使用真实桌面窗口和浏览器，比较 15 种语言、设置、菜单、索引、导出和错误恢复。只读请求可以重试；改变状态的命令通过完成记录恢复结果，不重复保存。详细场景见仓库的 "
-"`tools/auto_test_scripts/PARITY.md`。"
+"`auto_test_scripts/PARITY.md`。"
 msgstr ""
 "Tests use real desktop windows and a browser to compare 15 languages, settings, menus, indexes, "
 "export and error recovery. Read-only requests may be retried; state-changing commands recover "
 "their results from completion records without saving twice. Detailed scenarios are in "
-"`tools/auto_test_scripts/PARITY.md` in the repository."
+"`auto_test_scripts/PARITY.md` in the repository."
 
 msgid "通过结果只适用于报告记录的环境，不能证明所有操作完全一致。其他系统、浏览器、DPI 和输入法需分别验收。发布前必须运行全量回归，不能只运行一致性模块。"
 msgstr ""

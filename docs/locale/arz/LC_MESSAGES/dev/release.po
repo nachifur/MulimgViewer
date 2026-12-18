@@ -39,8 +39,8 @@ msgstr "السكريبت بتتحقق من علامة محلية موجودة، 
 msgid "每种语言的手册位于 `docs/_build/release-<code>/index.html`。例如日语为 `docs/_build/release-ja/index.html`。"
 msgstr "مفتوح `docs/_build/release-<code>/index.html` لكل لغة، على سبيل المثال `docs/_build/release-ja/index.html` لليابانية."
 
-msgid "`tools/auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
-msgstr "`tools/auto_test_scripts/reports/latest.json` بتشير إلى أحدث إداري تقرير التراجع. افتحها `report.html` لتحقق من الفشل، والقفز والبيئة التجريبية."
+msgid "`auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
+msgstr "`auto_test_scripts/reports/latest.json` بتشير إلى أحدث إداري تقرير التراجع. افتحها `report.html` لتحقق من الفشل، والقفز والبيئة التجريبية."
 
 msgid "`build/release-4.0.0/dist/` 包含供 Python 安装的 `.whl` 和源码 `.tar.gz`。需要双击启动的用户请使用下一步的桌面离线包。"
 msgstr "`build/release-4.0.0/dist/` بتحتوي على عجلة Python اللي ممكن تثبيتها وأرشيف المصدر. للمستخدمين اللي عايزين إطلاق سطح المكتب، بناء الحزم غير متصلة في الخطوة التالية."

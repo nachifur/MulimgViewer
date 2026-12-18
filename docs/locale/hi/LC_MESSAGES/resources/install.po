@@ -51,8 +51,8 @@ msgstr "अपेक्षित परिणाम"
 msgid "图形界面"
 msgstr "ग्राफिक इंटरफ़ेस"
 
-msgid "启动程序，选择 Sequential，打开 `tools/auto_test_scripts/assets/images/source_001`"
-msgstr "आवेदन शुरू करें, अनुक्रमिक चुनें और खोलें `tools/auto_test_scripts/assets/images/source_001`."
+msgid "启动程序，选择 Sequential，打开 `auto_test_scripts/assets/images/source_001`"
+msgstr "आवेदन शुरू करें, अनुक्रमिक चुनें और खोलें `auto_test_scripts/assets/images/source_001`."
 
 msgid "能显示图像并翻页"
 msgstr "चित्र दिखाई देते हैं और आप पृष्ठ को बदल सकते हैं।"

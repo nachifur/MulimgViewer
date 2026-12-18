@@ -51,8 +51,8 @@ msgstr "النتيجة المتوقعة"
 msgid "图形界面"
 msgstr "واجهة رسومية"
 
-msgid "启动程序，选择 Sequential，打开 `tools/auto_test_scripts/assets/images/source_001`"
-msgstr "ابدأ التطبيق، حدد تسلسل، وفتح `tools/auto_test_scripts/assets/images/source_001`."
+msgid "启动程序，选择 Sequential，打开 `auto_test_scripts/assets/images/source_001`"
+msgstr "ابدأ التطبيق، حدد تسلسل، وفتح `auto_test_scripts/assets/images/source_001`."
 
 msgid "能显示图像并翻页"
 msgstr "بتظهر الصور ويمكنك تدور الصفحة."

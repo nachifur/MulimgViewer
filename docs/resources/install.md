@@ -76,7 +76,7 @@ python MulimgViewer.py --web
 
 | 检查 | 怎么做 | 应该看到什么 |
 | --- | --- | --- |
-| 图形界面 | 启动程序，选择 Sequential，打开 `tools/auto_test_scripts/assets/images/source_001` | 能显示图像并翻页 |
+| 图形界面 | 启动程序，选择 Sequential，打开 `auto_test_scripts/assets/images/source_001` | 能显示图像并翻页 |
 | 视频工具 | 运行 `python tools/check_video_tools.py` | 列出当前解释器、FFmpeg 和 FFprobe 的路径，两个程序均可执行 |
 | 多视频播放 | 按[双视频示例](usage.md)打开 Cat 和 Sunset，翻到下一页 | 两个标题仍在各自画面下，两路视频同时前进 |
 

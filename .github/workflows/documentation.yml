@@ -4,7 +4,6 @@ name: Documentation release checks
   push:
     paths:
       - 'docs/**'
-      - 'CHANGELOG.md'
       - 'tools/build_translations.py'
       - 'src/mulimgviewer/release_version.py'
       - 'src/mulimgviewer/src/languages.py'
@@ -13,7 +12,6 @@ name: Documentation release checks
   pull_request:
     paths:
       - 'docs/**'
-      - 'CHANGELOG.md'
       - 'tools/build_translations.py'
       - 'src/mulimgviewer/release_version.py'
       - 'src/mulimgviewer/src/languages.py'

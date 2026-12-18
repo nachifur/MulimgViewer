@@ -21,8 +21,8 @@ msgstr "Bereiten Sie den Release-Inhalt vor"
 msgid "在 `src/mulimgviewer/release_version.py` 将 `__version__` 设为 `\"4.0.0\"`。版本号使用三段数字；前缀 `v` 只写在 Git 标签中。"
 msgstr "Set `__version__` zu `\"4.0.0\"` in `src/mulimgviewer/release_version.py`. Verwenden Sie drei numerische Komponenten. Die `v` Das Präfix gehört zum Git-Tag."
 
-msgid "平时将变更说明写在 `CHANGELOG.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
-msgstr "Sammeln Sie die Freigabe Notizen unter `## 未发布` in `CHANGELOG.md`. Geben Sie die Versionnummer nur in der oben genannten Versiondatei ein. Der Befehl \"bereiten\" bewegt die ausstehenden Notizen in diese Version und erzeugt ihr README. Überprüfen Sie die Beispiele und Bilder, bevor Sie die Befehle ausführen."
+msgid "平时将变更说明写在 `docs/misc/changelog.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
+msgstr "Sammeln Sie die Freigabe Notizen unter `## 未发布` in `docs/misc/changelog.md`. Geben Sie die Versionnummer nur in der oben genannten Versiondatei ein. Der Befehl \"bereiten\" bewegt die ausstehenden Notizen in diese Version und erzeugt ihr README. Überprüfen Sie die Beispiele und Bilder, bevor Sie die Befehle ausführen."
 
 msgid "版本为 3.9.7 时保留原 README。从 4.0.0 起，脚本会用根目录的 `README.template.md` 生成根目录的 `README.md`。修改新版介绍时编辑模板，再重新生成。"
 msgstr "Version 3.9.7 behält den Original README. Ab 4.0.0 erzeugt das Skript die Wurzel `README.md` aus der Vorlage. Bearbeiten Sie die Vorlage und regenerieren Sie, wenn Sie die Veröffentlichungs-Einführung ändern. (`README.template.md` → `README.md`)"
@@ -89,10 +89,10 @@ msgstr ""
 ".app, getrennt für Intel und Apple Silicon. Jede Plattform wird nativ gebaut. Die Weboberfläche "
 "verwendet einen installierten Browser."
 
-msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `CHANGELOG.md` 的「未发布」下填写变化，再执行："
+msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `docs/misc/changelog.md` 的「未发布」下填写变化，再执行："
 msgstr ""
 "Ändern Sie die Version in `src/mulimgviewer/release_version.py`, ergänzen Sie Änderungen unter "
-"„未发布“ in `CHANGELOG.md` und führen Sie aus:"
+"„未发布“ in `docs/misc/changelog.md` und führen Sie aus:"
 
 msgid ""
 "完整检查包括版本、15 种语言的手册、回归测试、wheel 和源码包。Linux 无显示器时用 `xvfb-run -a`。可通过 `SPHINX_PYTHON` "

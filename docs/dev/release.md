@@ -8,7 +8,7 @@
 
 ## 准备版本内容
 
-修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `CHANGELOG.md` 的「未发布」下填写变化，再执行：
+修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `docs/misc/changelog.md` 的「未发布」下填写变化，再执行：
 
 ```sh
 python tools/release.py --prepare

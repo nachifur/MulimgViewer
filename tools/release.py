@@ -178,17 +178,18 @@ def check_release(prepare=False, full=False, tag=None):
             readme.write_bytes(expected.encode("utf-8"))
             print("Updated README.md. Include it in the release commit.")
 
-    changes = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    changelog = ROOT / "docs/misc/changelog.md"
+    changes = changelog.read_text(encoding="utf-8")
     section = re.search(rf"^## {re.escape(version)}[ \t]*\n(.*?)(?=^## |\Z)",
                         changes, re.M | re.S)
     if prepare and not section:
         pending = re.search(r"^## 未发布[ \t]*\n(.*?)(?=^## |\Z)", changes, re.M | re.S)
         if pending and pending[1].strip():
             changes = changes[:pending.start(1)] + f"\n## {version}\n" + changes[pending.start(1):]
-            (ROOT / "CHANGELOG.md").write_bytes(changes.encode("utf-8"))
+            changelog.write_bytes(changes.encode("utf-8"))
             section = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", changes, re.M | re.S)
     if not section or not section[1].strip():
-        raise ValueError("Add release notes under '## 未发布' in CHANGELOG.md and run --prepare")
+        raise ValueError("Add release notes under '## 未发布' in docs/misc/changelog.md and run --prepare")
     if tag:
         notes = ROOT / "build/CHANGELOG.md"
         notes.parent.mkdir(exist_ok=True)

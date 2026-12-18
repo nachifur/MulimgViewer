@@ -96,7 +96,8 @@ def verify_distributions(dist, version):
             name = f'mulimgviewer-{version}/src/mulimgviewer/configs/{private}'
             if name in source_archive.getnames():
                 raise ValueError(f'Personal configuration must not be bundled in a source archive: {private}')
-        for name in (*LICENSE_FILES, 'pyproject.toml', 'requirements.txt', 'src/mulimgviewer/release_version.py',
+        for name in (*LICENSE_FILES, '.github/README.md', 'pyproject.toml',
+                     'requirements.txt', 'src/mulimgviewer/release_version.py',
                      'src/mulimgviewer/browser/command_receipts.py'):
             member = source_archive.extractfile(f'mulimgviewer-{version}/{name}')
             if member is None or member.read().splitlines() != (ROOT / name).read_bytes().splitlines():
@@ -137,6 +138,7 @@ def check_release(prepare=False, full=False, tag=None):
             raise ValueError("Documentation language links are stale. Run tools/release.py --prepare")
         directory.write_text(expected, encoding="utf-8")
 
+    readme = ROOT / ".github/README.md"
     template_path = ROOT / "tools/README.template.md"
     template = template_path.read_text(encoding="utf-8")
     begin, end = "<!-- manual-links -->", "<!-- /manual-links -->"
@@ -145,7 +147,7 @@ def check_release(prepare=False, full=False, tag=None):
     before, block = template.split(begin)
     _, after = block.split(end)
     direct_links = [
-        f"[{name}]({target if target.startswith('https://') else 'docs/' + target})"
+        f"[{name}]({target if target.startswith('https://') else '../docs/' + target})"
         for name, target in languages.values()
     ]
     updated = before + begin + "\n\n" + " · ".join(direct_links) + "\n\n" + end + after
@@ -162,13 +164,12 @@ def check_release(prepare=False, full=False, tag=None):
                 raise ValueError(f"Link to the matching document in docs/ instead: {target}")
             continue
         path, _, anchor = target.partition("#")
-        document = ROOT / path
+        document = readme.parent / path
         if not document.exists() or (anchor and not document.is_file()):
             raise ValueError(f"Missing README target: {target}")
         if anchor and f'<a name="{anchor}"></a>' not in document.read_text(encoding="utf-8"):
             raise ValueError(f"Missing README section: {target}")
     if int(version.split(".")[0]) >= 4:
-        readme = ROOT / "README.md"
         expected = template.replace("{{version}}", version)
         for _, url in languages.values():
             expected = expected.replace(url, url.replace("/latest/", f"/v{version}/"))
@@ -176,7 +177,7 @@ def check_release(prepare=False, full=False, tag=None):
             if not prepare:
                 raise ValueError("README.md is stale. Run python tools/release.py --prepare")
             readme.write_bytes(expected.encode("utf-8"))
-            print("Updated README.md. Include it in the release commit.")
+            print("Updated .github/README.md. Include it in the release commit.")
 
     changelog = ROOT / "docs/misc/changelog.md"
     changes = changelog.read_text(encoding="utf-8")

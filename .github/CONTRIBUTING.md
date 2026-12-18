@@ -1,6 +1,6 @@
 # 参与 MulimgViewer / Contributing to MulimgViewer
 
-[参与指南与证明](docs/misc/contributing.md) · [双重授权 / Dual licensing](LICENSE.md) · [CLA v1.0](CLA.md) · [商业授权与服务](COMMERCIAL.md)
+[参与指南与证明](../docs/misc/contributing.md) · [双重授权 / Dual licensing](../LICENSE.md) · [CLA v1.0](CLA.md) · [商业授权与服务](../docs/agreements/commercial-licensing.md)
 
 欢迎先开 Issue 讨论改动。报告问题、提出建议、测试反馈或申请参与证明无须签署 CLA。提交拟合并的代码、文档或素材时，请说明改动、验证方法、共同作者、第三方来源和许可。
 

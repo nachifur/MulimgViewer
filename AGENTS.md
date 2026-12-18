@@ -9,6 +9,6 @@
 
 - Write text files as UTF-8 without a byte-order mark (BOM). Use LF line endings as required by .gitattributes. For files covered by the end-of-file fixer, leave exactly one final newline and no blank lines at the end. Translation catalogs (.po) are exempt from that hook.
 - Keep requirements.txt files in the order enforced by requirements-txt-fixer. Run the hook after editing dependencies and keep the dependency constraints intact.
-- Keep YAML lines within 80 characters under .yamllint.yaml. Use folded scalars or split commands when wrapping, and check that the parsed values and command behavior stay the same.
+- Keep YAML lines within 80 characters under tools/config/.yamllint.yaml. Use folded scalars or split commands when wrapping, and check that the parsed values and command behavior stay the same.
 - Before handoff, run git diff --check and pre-commit run --files followed by the paths changed or added in the task. When editing hooks or workflows, also run pre-commit run --all-files to match CI coverage. Use Python 3.10 or newer for the hooks. On Windows, put Git for Windows sh.exe on PATH for check-mailmap.
 - If a hook modifies files, review its changes and rerun the relevant checks. An autofix run is complete when a subsequent run passes without further edits.

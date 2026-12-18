@@ -2,9 +2,9 @@
 
 ## 企业如何使用 / Using MulimgViewer at work
 
-公开版本按 [GPLv3](LICENSES/GPL-3.0.txt) 提供。企业可以运行软件、在本单位内部修改使用，也可以在遵守 GPLv3 的前提下收费分发。无需为这些权利购买额外许可。仅使用软件处理图片或视频不会使自己的素材自动适用 GPLv3。分发时请注意保留声明、标明修改、附许可文本，并按适用条款提供对应源码。
+公开版本按 [GPLv3](../../LICENSES/GPL-3.0.txt) 提供。企业可以运行软件、在本单位内部修改使用，也可以在遵守 GPLv3 的前提下收费分发。无需为这些权利购买额外许可。仅使用软件处理图片或视频不会使自己的素材自动适用 GPLv3。分发时请注意保留声明、标明修改、附许可文本，并按适用条款提供对应源码。
 
-The public release is available under [GPLv3](LICENSES/GPL-3.0.txt). Businesses may run it, modify it internally and sell copies in compliance with GPLv3. No separate purchase is required for these rights. Using the viewer alone does not put your images or videos under GPLv3. When distributing, follow the applicable requirements for notices, change records, license text and corresponding source.
+The public release is available under [GPLv3](../../LICENSES/GPL-3.0.txt). Businesses may run it, modify it internally and sell copies in compliance with GPLv3. No separate purchase is required for these rights. Using the viewer alone does not put your images or videos under GPLv3. When distributing, follow the applicable requirements for notices, change records, license text and corresponding source.
 
 ## 何时联系 / When to get in touch
 
@@ -22,8 +22,8 @@ The public release is available under [GPLv3](LICENSES/GPL-3.0.txt). Businesses 
 
 | 需求 / Purpose | 文件 / Document | 约定事项 / Scope |
 | --- | --- | --- |
-| 另行约定开发许可 / Separate development terms | [软件商业许可主合同 / Master agreement](agreements/commercial.md) | 模块、开发人员、交付、费用及支持 / Components, developers, delivery, fees and support |
-| 将许可组件集成到对外销售的产品 / Product distribution | [产品分发附件 / Distribution schedule](agreements/distribution.md) | 可分发文件、闭源权限、渠道、计费及存量客户安排 / Redistributables, proprietary rights, channels, pricing and existing customers |
+| 另行约定开发许可 / Separate development terms | [软件商业许可主合同 / Master agreement](commercial.md) | 模块、开发人员、交付、费用及支持 / Components, developers, delivery, fees and support |
+| 将许可组件集成到对外销售的产品 / Product distribution | [产品分发附件 / Distribution schedule](distribution.md) | 可分发文件、闭源权限、渠道、计费及存量客户安排 / Redistributables, proprietary rights, channels, pricing and existing customers |
 
 例如，企业将查看器组件嵌入一款闭源设备软件时，可在主合同中约定开发团队和组件版本，再在附件中列明准许预装的文件、设备型号和更新范围。
 
@@ -35,6 +35,6 @@ The Chinese templates are for negotiation and legal review. Use the master agree
 
 **This page grants no proprietary license.** Alternative terms are available for negotiation only for versions and components whose rights have been verified. Unverified parts must be excluded, replaced or separately cleared. A signed agreement must specify parties, version and build, components and exclusions, delivery and redistribution rights, term, territory, price and support.
 
-[贡献者协议](CLA.md)只覆盖明确同意的贡献。第三方依赖、编解码器、字体、图片和示例素材须逐项核查，并继续遵守各自的许可。公开版本的 GPLv3 权利不受影响。
+[贡献者协议](../../.github/CLA.md)只覆盖明确同意的贡献。第三方依赖、编解码器、字体、图片和示例素材须逐项核查，并继续遵守各自的许可。公开版本的 GPLv3 权利不受影响。
 
-The [CLA](CLA.md) covers only expressly authorized contributions. Review dependencies, codecs, fonts, images and samples individually and respect their own licenses. Existing GPLv3 rights remain intact.
+The [CLA](../../.github/CLA.md) covers only expressly authorized contributions. Review dependencies, codecs, fonts, images and samples individually and respect their own licenses. Existing GPLv3 rights remain intact.

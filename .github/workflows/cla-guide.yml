@@ -78,7 +78,7 @@ jobs:
           # Use the examples from the trusted default-branch revision.
           # Never read a contributor's version of the signing instructions.
           ref = os.environ["GITHUB_SHA"]
-          doc = api(f"contents/CONTRIBUTING.md?ref={ref}")
+          doc = api(f"contents/.github/CONTRIBUTING.md?ref={ref}")
           guide = base64.b64decode(doc["content"]).decode("utf-8")
           examples = guide.split("<!-- cla-examples:start -->")[1]
           examples, end, _ = examples.partition("<!-- cla-examples:end -->")

@@ -414,5 +414,5 @@ msgstr "Copy application template"
 msgid "已复制"
 msgstr "Copied"
 
-msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
-msgstr "Before opening a PR, read the [Contributor License Agreement (CLA)](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md) and [signing guide](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md). [Signing for past work](https://github.com/nachifur/MulimgViewer/issues/238) is voluntary. Reporting issues or giving feedback requires no signature."
+msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/.github/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/.github/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
+msgstr "Before opening a PR, read the [Contributor License Agreement (CLA)](https://github.com/nachifur/MulimgViewer/blob/master/.github/CLA.md) and [signing guide](https://github.com/nachifur/MulimgViewer/blob/master/.github/CONTRIBUTING.md). [Signing for past work](https://github.com/nachifur/MulimgViewer/issues/238) is voluntary. Reporting issues or giving feedback requires no signature."

@@ -72,7 +72,7 @@ mulimgviewer = ["configs/userdef_config.json", "configs/session_config.json", "c
 "share/icons/hicolor/scalable/apps" = ["src/mulimgviewer/mulimgviewer.svg"]
 
 [tool.setuptools.dynamic.dependencies]
-file = "requirements.txt"
+file = "tools/packaging/requirements.txt"
 
 [tool.setuptools.dynamic.optional-dependencies.dev]
 file = "tools/requirements-dev.txt"

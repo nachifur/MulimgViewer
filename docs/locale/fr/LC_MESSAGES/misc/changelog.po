@@ -78,3 +78,9 @@ msgstr ""
 "partagées. Une réponse perdue est récupérée depuis le résultat réel, évitant les sauvegardes "
 "doubles. Le cache propose JPG, PNG et sélection automatique avec qualité et compression "
 "indépendantes."
+
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `tools/packaging/`。"
+msgstr "Des paquets hors ligne pour le bureau et le web sont disponibles pour Windows x64, Linux x64/ARM64 et macOS sur Intel et Apple Silicon. Les fichiers d’installation depuis les sources se trouvent dans `tools/packaging/`."
+
+msgid "4.0.0b2"
+msgstr "4.0.0b2"

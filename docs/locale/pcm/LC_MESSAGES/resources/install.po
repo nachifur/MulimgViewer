@@ -33,8 +33,8 @@ msgstr "Dem run from source"
 msgid "以下命令适用于 Windows、Linux 和 macOS。先安装 Git 和 Conda，在终端（Windows 可用 Anaconda Prompt）执行："
 msgstr "On Windows, Linux, or macOS, install Git and Conda first Di following commands for terminal (Anaconda Prompt also works on Windows)."
 
-msgid "已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
-msgstr "If you don get di repository, start wit di second command for its root directory If you don get work environment, start wit activation Di environment.yml file dey specifi Python 3.11 and install wxPython, FFmpeg, and PyAV from conda-forge. On subsequent launches, activate di same environment and run di final command from di repository root."
+msgid "已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`tools/packaging/environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
+msgstr "If you don get di repository, start wit di second command for its root directory If you don get work environment, start wit activation Di tools/packaging/environment.yml file dey specifi Python 3.11 and install wxPython, FFmpeg, and PyAV from conda-forge. On subsequent launches, activate di same environment and run di final command from di repository root."
 
 msgid "验证安装"
 msgstr "Di installation wey dey Verify di installation"

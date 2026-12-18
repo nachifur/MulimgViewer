@@ -585,7 +585,7 @@ def write_index_xlsx(path, model, view, cancelled=lambda:False, cache_states=Non
     try:
         from xlsxwriter import Workbook
     except ImportError as error:
-        raise RuntimeError('Excel export requires XlsxWriter; install the updated requirements.txt') from error
+        raise RuntimeError('Excel export requires XlsxWriter. Install it with python -m pip install XlsxWriter') from error
     if not 2 <= sheet_rows <= EXCEL_ROWS:
         raise ValueError('Invalid Excel worksheet row limit')
     path = Path(path)

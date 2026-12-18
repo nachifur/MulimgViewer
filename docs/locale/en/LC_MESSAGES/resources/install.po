@@ -58,11 +58,11 @@ msgstr ""
 
 #: ../../resources/install.md:24
 msgid ""
-"已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`environment.yml` 指定 Python 3.11，由 conda-forge 安装 "
+"已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`tools/packaging/environment.yml` 指定 Python 3.11，由 conda-forge 安装 "
 "wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
 msgstr ""
 "If you already have the repository, start with the third command in its root directory. If you "
-"already have a working environment, start with activation. The environment.yml file specifies "
+"already have a working environment, start with activation. The tools/packaging/environment.yml file specifies "
 "Python 3.11 and installs wxPython, FFmpeg, and PyAV from conda-forge. On subsequent launches, "
 "activate the same environment and run the final command from the repository root."
 

@@ -77,3 +77,9 @@ msgstr ""
 "**Web operations and recovery**. Menus, configuration, index and saving dey follow shared rules. "
 "If command reply lost, app dey check actual result to avoid double save. Cache get JPG, PNG and "
 "automatic choice, with separate quality and compression settings."
+
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `tools/packaging/`。"
+msgstr "Offline bundles for desktop and web dey for Windows x64, Linux x64/ARM64 and macOS Intel/Apple Silicon. Di files wey you need to install from source dey inside `tools/packaging/`."
+
+msgid "4.0.0b2"
+msgstr "4.0.0b2"

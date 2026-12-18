@@ -33,8 +33,8 @@ msgstr "Berjalan dari sumber"
 msgid "以下命令适用于 Windows、Linux 和 macOS。先安装 Git 和 Conda，在终端（Windows 可用 Anaconda Prompt）执行："
 msgstr "Pada Windows, Linux, atau macOS, pasang Git dan Conda terlebih dahulu. Jalankan perintah berikut di terminal (Anaconda Prompt juga berfungsi pada Windows)."
 
-msgid "已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
-msgstr "Jika Anda sudah memiliki repositori, mulai dengan perintah ketiga di direktori akarnya. Jika Anda sudah memiliki lingkungan kerja, mulailah dengan aktivasi. File environment.yml menentukan Python 3.11 dan menginstal wxPython, FFmpeg, dan PyAV dari conda-forge. Pada peluncuran berikutnya, mengaktifkan lingkungan yang sama dan menjalankan perintah akhir dari akar repositori."
+msgid "已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`tools/packaging/environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
+msgstr "Jika Anda sudah memiliki repositori, mulai dengan perintah ketiga di direktori akarnya. Jika Anda sudah memiliki lingkungan kerja, mulailah dengan aktivasi. File tools/packaging/environment.yml menentukan Python 3.11 dan menginstal wxPython, FFmpeg, dan PyAV dari conda-forge. Pada peluncuran berikutnya, mengaktifkan lingkungan yang sama dan menjalankan perintah akhir dari akar repositori."
 
 msgid "验证安装"
 msgstr "Memverifikasi instalasi"

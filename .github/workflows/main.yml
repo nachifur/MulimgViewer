@@ -44,7 +44,7 @@ jobs:
   #         python-version: ${{ env.python-version }}
   #         cache: ${{ env.cache }}
   #         cache-dependency-path: |-
-  #           requirements.txt
+  #           tools/packaging/requirements.txt
   #           tools/requirements-dev.txt
   #     - name: Install dependencies
   #       run: |
@@ -69,7 +69,7 @@ jobs:
           python-version: ${{ env.python-version }}
           cache: ${{ env.cache }}
           cache-dependency-path: |-
-            requirements.txt
+            tools/packaging/requirements.txt
             tools/requirements-dev.txt
       - name: Verify release metadata
         run: python tools/release.py

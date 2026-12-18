@@ -2,7 +2,7 @@
 
 ## v4 预览版
 
-`4.0.0b1` 表示第一个 Beta 测试版，显示名称为「v4 预览版 1」。本次只发布 GitHub 预发布，不上传 PyPI 或 AUR，也不替代最新稳定版。
+`4.0.0b2` 是第二个 Beta 测试版。它在 GitHub 作为预发布提供，最新稳定版保持独立。
 
 同一个包提供桌面和网页两个入口，共用后端与运行库。Windows 提供免安装 ZIP 和当前用户安装器；Linux 提供 tar.gz；macOS 提供包含 .app 的 tar.gz，区分 Intel 与 Apple Silicon。各平台分别构建。网页版使用已安装的浏览器。
 
@@ -33,7 +33,7 @@ python tools/package_desktop.py --compact
 
 三个平台都在 `dist/desktop/` 生成带有系统和架构名称的 `.tar.xz`。省略 `--compact` 时，Windows 使用 ZIP，Linux 和 macOS 使用 tar.gz。解压后按[下载与安装](../resources/install.md)启动。macOS 产物未经签名和公证，Linux 需要兼容的系统库和图形会话。
 
-**构建与验收。** 脚本按照 `environment.yml` 创建临时 Conda 环境，禁用个人默认加装包，并在临时环境中安装 PyInstaller。PyInstaller 以目录模式收集依赖，脚本显式加入 FFmpeg、FFprobe、内置算法和资源，解压自检通过后才输出归档。
+**构建与验收。** 脚本按照 `tools/packaging/environment.yml` 创建临时 Conda 环境，禁用个人默认加装包，并在临时环境中安装 PyInstaller。PyInstaller 以目录模式收集依赖，脚本显式加入 FFmpeg、FFprobe、内置算法和资源，解压自检通过后才输出归档。
 
 新增内置算法时，请将源文件和资源加入 Git。动态导入的算法依赖需加入构建环境并确认 PyInstaller 已收集。发布前请在干净的目标机器上打开两段视频、运行实际算法、导出并重新打开结果。
 
@@ -66,8 +66,8 @@ python tools/package_desktop.py --installer
 git rev-parse HEAD
 python tools/release.py --print-tag
 # After reviewing the release commit:
-git tag -a v4.0.0b1 -m "MulimgViewer v4 Preview 1"
-git push origin refs/tags/v4.0.0b1
+git tag -a v4.0.0b2 -m "MulimgViewer v4 Preview 2"
+git push origin refs/tags/v4.0.0b2
 ```
 
 标签触发各平台打包、严格回归和多语言手册构建，全部成功后创建 GitHub 预发布草稿，附上程序、Python 包、离线手册和 `SHA256SUMS.txt`。维护者检查附件后手动发布草稿。本预览版流程跳过 PyPI 和 AUR；正式版流程仍使用原有发布凭据。

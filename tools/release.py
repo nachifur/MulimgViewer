@@ -97,7 +97,7 @@ def verify_distributions(dist, version):
             if name in source_archive.getnames():
                 raise ValueError(f'Personal configuration must not be bundled in a source archive: {private}')
         for name in (*LICENSE_FILES, '.github/README.md', 'pyproject.toml',
-                     'requirements.txt', 'src/mulimgviewer/release_version.py',
+                     'tools/packaging/requirements.txt', 'src/mulimgviewer/release_version.py',
                      'src/mulimgviewer/browser/command_receipts.py'):
             member = source_archive.extractfile(f'mulimgviewer-{version}/{name}')
             if member is None or member.read().splitlines() != (ROOT / name).read_bytes().splitlines():
@@ -115,15 +115,6 @@ def check_release(prepare=False, full=False, tag=None):
     version = release_version()
     if tag and tag != f"v{version}":
         raise ValueError(f"Tag {tag} does not match v{version}")
-
-    # Older install instructions still point to install.yaml.
-    environment = (ROOT / "environment.yml").read_bytes().replace(b"\r\n", b"\n")
-    legacy = ROOT / "install.yaml"
-    expected_environment = b"# Generated from environment.yml by tools/release.py --prepare.\n" + environment
-    if not legacy.is_file() or legacy.read_bytes().replace(b"\r\n", b"\n") != expected_environment:
-        if not prepare:
-            raise ValueError("install.yaml is stale. Run tools/release.py --prepare")
-        legacy.write_bytes(expected_environment)
 
     languages = run_path(str(ROOT / "src/mulimgviewer/src/languages.py"))["LANGUAGE_INFO"]
     links = []

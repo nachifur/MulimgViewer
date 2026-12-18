@@ -3,8 +3,8 @@ name: Cross-platform video environment
 'on':
   pull_request:
     paths:
-      - environment.yml
-      - requirements.txt
+      - tools/packaging/environment.yml
+      - tools/packaging/requirements.txt
       - src/mulimgviewer/src/video_source.py
       - tools/package_desktop.py
       - auto_test_scripts/cases/test_reporting.py
@@ -14,8 +14,8 @@ name: Cross-platform video environment
   push:
     branches: [master, main]
     paths:
-      - environment.yml
-      - requirements.txt
+      - tools/packaging/environment.yml
+      - tools/packaging/requirements.txt
       - src/mulimgviewer/src/video_source.py
       - tools/package_desktop.py
       - auto_test_scripts/cases/test_reporting.py
@@ -44,7 +44,7 @@ jobs:
       - uses: conda-incubator/setup-miniconda@v4
         with:
           miniforge-version: latest
-          environment-file: environment.yml
+          environment-file: tools/packaging/environment.yml
           activate-environment: mulimgviewer
           auto-activate: false
           channel-priority: strict

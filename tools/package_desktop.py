@@ -131,10 +131,10 @@ def main():
         if WINDOWS:
             # Avoid sharing locked Python DLLs with the active builder environment.
             solve_env["CONDA_ALWAYS_COPY"] = "true"
-        spec = ROOT / "environment.yml"
+        spec = ROOT / "tools/packaging/environment.yml"
         if args.backend == "pyinstaller":
             spec = work / "environment.yml"
-            spec.write_text((ROOT / "environment.yml").read_text(encoding="utf-8").rstrip()
+            spec.write_text((ROOT / "tools/packaging/environment.yml").read_text(encoding="utf-8").rstrip()
                             + "\n  - pip\n  - pip:\n      - pyinstaller==6.22.3\n", encoding="utf-8")
             solve_env["PYTHONNOUSERSITE"] = "1"
             solve_env.pop("PYTHONPATH", None)

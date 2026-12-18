@@ -78,3 +78,9 @@ msgstr ""
 "gemeinsamen Regeln. Verlorene Antworten werden anhand tatsächlicher Ergebnisse wiederhergestellt,"
 " um doppelte Exporte zu verhindern. JPG, PNG und automatische Cachewahl unterstützen eigene "
 "Qualität und Kompression."
+
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `tools/packaging/`。"
+msgstr "Offline-Pakete für Desktop und Web stehen für Windows x64, Linux x64/ARM64 und macOS auf Intel und Apple Silicon bereit. Die Dateien für die Installation aus dem Quellcode liegen unter `tools/packaging/`."
+
+msgid "4.0.0b2"
+msgstr "4.0.0b2"

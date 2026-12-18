@@ -54,13 +54,13 @@ grep 'MulimgViewer Web:' ~/.mulimgviewer/application.log | tail -n 1
 ```sh
 git clone https://github.com/nachifur/MulimgViewer.git
 cd MulimgViewer
-conda env create -f environment.yml
+conda env create -f tools/packaging/environment.yml
 conda activate mulimgviewer
 python tools/check_video_tools.py
 python MulimgViewer.py
 ```
 
-已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。
+已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`tools/packaging/environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。
 
 ### 本机浏览器视图
 

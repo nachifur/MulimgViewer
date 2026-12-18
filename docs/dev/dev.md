@@ -49,7 +49,7 @@ def process_image(image, *, context):
     return image.filter(ImageFilter.GaussianBlur(radius=2))
 ```
 
-输入和返回值均为 Pillow 图像，缓存与导出由框架负责。只有可安全并发调用的算法才声明 `THREAD_SAFE = True`。需要复用模型时，用 `setup()` 返回上下文，处理函数从 `context` 取得模型；框架在算法会话内复用它。批处理实现 `process_batch(images, *, context)`，输出与输入数量、顺序一致。设备、批量和释放接口可参照仓库的 `tools/examples/custom_func/GPU Sharpen/`。
+输入和返回值均为 Pillow 图像，缓存与导出由框架负责。只有可安全并发调用的算法才声明 `THREAD_SAFE = True`。需要复用模型时，用 `setup()` 返回上下文，处理函数从 `context` 取得模型；框架在算法会话内复用它。批处理实现 `process_batch(images, *, context)`，输出与输入数量、顺序一致。设备、批量和释放接口可参照仓库的 `examples/custom_func/GPU Sharpen/`。
 
 调试时先用 **Selected** 验证单算法，再用 **All algorithms** 对照。源帧就绪后，后台可处理各算法，生成各自的拼接，再合成最终页面。检查布局变化、快速跳页和关闭窗口时过期结果的处理；只测单个函数的耗时不能说明整页播放性能。
 

@@ -162,8 +162,10 @@ def check_release(prepare=False, full=False, tag=None):
             raise ValueError(f"Missing README section: {target}")
     if int(version.split(".")[0]) >= 4:
         expected = template.replace("{{version}}", version)
-        for _, url in languages.values():
-            expected = expected.replace(url, url.replace("/latest/", f"/v{version}/"))
+        version_info = run_path(str(ROOT / "src/mulimgviewer/release_version.py"))
+        if not version_info["is_prerelease"](version):
+            for _, url in languages.values():
+                expected = expected.replace(url, url.replace("/latest/", f"/v{version}/"))
         if readme.read_text(encoding="utf-8") != expected:
             if not prepare:
                 raise ValueError("README.md is stale. Run python src/tools/release.py --prepare")

@@ -4,9 +4,11 @@
 
 <!-- manual-links -->
 
-[English](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/en/) · [简体中文](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/) · [हिन्दी](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/hi/) · [Español](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/es/) · [العربية](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/ar/) · [Français](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/fr/) · [বাংলা](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/bn/) · [Português](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/pt/) · [Bahasa Indonesia](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/id/) · [اردو](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/ur/) · [Русский](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/ru/) · [Deutsch](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/de/) · [日本語](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/ja/) · [Naijá](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/pcm/) · [مصرى](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/arz/)
+[English](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/en/) · [简体中文](https://mulimgviewer.readthedocs.io/zh-cn/latest/) · [हिन्दी](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/hi/) · [Español](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/es/) · [العربية](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/ar/) · [Français](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/fr/) · [বাংলা](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/bn/) · [Português](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/pt/) · [Bahasa Indonesia](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/id/) · [اردو](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/ur/) · [Русский](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/ru/) · [Deutsch](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/de/) · [日本語](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/ja/) · [Naijá](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/pcm/) · [مصرى](https://mulimgviewer.readthedocs.io/zh-cn/latest/i18n/arz/)
 
 <!-- /manual-links -->
+
+[???? / Offline manual](https://github.com/nachifur/MulimgViewer/releases/download/v4.0.0b2/MulimgViewer-manual-v4.0.0b2.zip)
 
 **MulimgViewer 是一款多图像与视频查看器，支持并排对比、同步播放、细节查看和图像拼接。**
 

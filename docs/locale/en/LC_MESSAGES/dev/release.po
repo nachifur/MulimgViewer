@@ -22,8 +22,8 @@ msgstr "Prepare the release content"
 msgid "在 `src/mulimgviewer/release_version.py` 将 `__version__` 设为 `\"4.0.0\"`。版本号使用三段数字；前缀 `v` 只写在 Git 标签中。"
 msgstr "Set `__version__` to `\"4.0.0\"` in `src/mulimgviewer/release_version.py`. Use three numeric components. The `v` prefix belongs in the Git tag."
 
-msgid "平时将变更说明写在 `CHANGELOG.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
-msgstr "Collect release notes under `## 未发布` in `CHANGELOG.md`. Enter the version number only in the version file above. The prepare command moves pending notes into that version and generates its README. Review the examples and images before running the commands."
+msgid "平时将变更说明写在 `docs/misc/changelog.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
+msgstr "Collect release notes under `## 未发布` in `docs/misc/changelog.md`. Enter the version number only in the version file above. The prepare command moves pending notes into that version and generates its README. Review the examples and images before running the commands."
 
 msgid "版本为 3.9.7 时保留原 README。从 4.0.0 起，脚本会用根目录的 `README.template.md` 生成根目录的 `README.md`。修改新版介绍时编辑模板，再重新生成。"
 msgstr "Version 3.9.7 keeps the original README. Starting with 4.0.0, the script generates the root `README.md` from the template. Edit the template and regenerate when changing the release introduction. (`README.template.md` → `README.md`)"
@@ -90,10 +90,10 @@ msgstr ""
 "separately for Intel and Apple Silicon. Build each platform natively. The web interface uses an "
 "installed browser."
 
-msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `CHANGELOG.md` 的「未发布」下填写变化，再执行："
+msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `docs/misc/changelog.md` 的「未发布」下填写变化，再执行："
 msgstr ""
 "Change the version in `src/mulimgviewer/release_version.py`, add changes under “未发布” in "
-"`CHANGELOG.md`, then run:"
+"`docs/misc/changelog.md`, then run:"
 
 msgid ""
 "完整检查包括版本、15 种语言的手册、回归测试、wheel 和源码包。Linux 无显示器时用 `xvfb-run -a`。可通过 `SPHINX_PYTHON` "

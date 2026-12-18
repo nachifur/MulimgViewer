@@ -21,8 +21,8 @@ msgstr "Preparar o conteúdo de liberação"
 msgid "在 `src/mulimgviewer/release_version.py` 将 `__version__` 设为 `\"4.0.0\"`。版本号使用三段数字；前缀 `v` 只写在 Git 标签中。"
 msgstr "Set `__version__` para `\"4.0.0\"` em `src/mulimgviewer/release_version.py`. Use três componentes numéricos. O `v` O prefixo pertence à etiqueta Git."
 
-msgid "平时将变更说明写在 `CHANGELOG.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
-msgstr "Colecionar notas de liberação no `## 未发布` em `CHANGELOG.md`. Insira o número de versão apenas no arquivo de versão acima. O comando prepare move notas pendentes para essa versão e gera o seu README. Revise os exemplos e imagens antes de executar os comandos."
+msgid "平时将变更说明写在 `docs/misc/changelog.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
+msgstr "Colecionar notas de liberação no `## 未发布` em `docs/misc/changelog.md`. Insira o número de versão apenas no arquivo de versão acima. O comando prepare move notas pendentes para essa versão e gera o seu README. Revise os exemplos e imagens antes de executar os comandos."
 
 msgid "版本为 3.9.7 时保留原 README。从 4.0.0 起，脚本会用根目录的 `README.template.md` 生成根目录的 `README.md`。修改新版介绍时编辑模板，再重新生成。"
 msgstr "A versão 3.9.7 mantém o README original. A partir de 4.0.0, o script gera a raiz `README.md` do modelo. Modifique o modelo e regenere ao alterar a introdução de lançamento. (`README.template.md` → `README.md`)"
@@ -90,10 +90,10 @@ msgstr ""
 "Apple Silicon. Cada plataforma é compilada no próprio sistema. A web utiliza um navegador "
 "instalado."
 
-msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `CHANGELOG.md` 的「未发布」下填写变化，再执行："
+msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `docs/misc/changelog.md` 的「未发布」下填写变化，再执行："
 msgstr ""
 "Altere a versão em `src/mulimgviewer/release_version.py`, acrescente alterações em «未发布» no "
-"`CHANGELOG.md` e execute:"
+"`docs/misc/changelog.md` e execute:"
 
 msgid ""
 "完整检查包括版本、15 种语言的手册、回归测试、wheel 和源码包。Linux 无显示器时用 `xvfb-run -a`。可通过 `SPHINX_PYTHON` "

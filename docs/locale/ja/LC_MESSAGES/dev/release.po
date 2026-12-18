@@ -21,8 +21,8 @@ msgstr "リリースコンテンツを準備する"
 msgid "在 `src/mulimgviewer/release_version.py` 将 `__version__` 设为 `\"4.0.0\"`。版本号使用三段数字；前缀 `v` 只写在 Git 标签中。"
 msgstr "セット `__version__` について `\"4.0.0\"` について `src/mulimgviewer/release_version.py`. 3つの数字の要素を使用します 労働組合 `v` プレフィックスは Git タグに属します."
 
-msgid "平时将变更说明写在 `CHANGELOG.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
-msgstr "公開のメモを収集する `## 未发布` について `CHANGELOG.md`. バージョン番号は上記のバージョンファイルにのみ入力します. 準備コマンドは,待機中のメモをそのバージョンに移動し,READMEを生成します. 命令を実行する前に例と画像をレビューする."
+msgid "平时将变更说明写在 `docs/misc/changelog.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
+msgstr "公開のメモを収集する `## 未发布` について `docs/misc/changelog.md`. バージョン番号は上記のバージョンファイルにのみ入力します. 準備コマンドは,待機中のメモをそのバージョンに移動し,READMEを生成します. 命令を実行する前に例と画像をレビューする."
 
 msgid "版本为 3.9.7 时保留原 README。从 4.0.0 起，脚本会用根目录的 `README.template.md` 生成根目录的 `README.md`。修改新版介绍时编辑模板，再重新生成。"
 msgstr "バージョン3.9.7はオリジナル READMEを保持しています 脚本は root を生成します `README.md` テンプレートから リリース導入を変更する際にテンプレートを編集して再生します. (`README.template.md` → `README.md`)"
@@ -88,8 +88,8 @@ msgstr ""
 "tar.gz、macOS は .app を含む tar.gz を Intel と Apple Silicon 別に提供します。各 OS 上で個別にビルドし、Web "
 "はインストール済みブラウザーを使います。"
 
-msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `CHANGELOG.md` 的「未发布」下填写变化，再执行："
-msgstr "`src/mulimgviewer/release_version.py` のバージョンを変更し、`CHANGELOG.md` の「未发布」に変更点を記入してから実行します。"
+msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `docs/misc/changelog.md` 的「未发布」下填写变化，再执行："
+msgstr "`src/mulimgviewer/release_version.py` のバージョンを変更し、`docs/misc/changelog.md` の「未发布」に変更点を記入してから実行します。"
 
 msgid ""
 "完整检查包括版本、15 种语言的手册、回归测试、wheel 和源码包。Linux 无显示器时用 `xvfb-run -a`。可通过 `SPHINX_PYTHON` "

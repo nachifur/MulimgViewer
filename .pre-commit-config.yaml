@@ -11,8 +11,8 @@ repos:
         pass_filenames: false
         files: >-
           (?x)^(src/mulimgviewer/(release_version|src/languages)\.py|
-          README\.md|tools/README\.template\.md|CHANGELOG\.md|environment\.yml|install\.yaml|
-          docs/languages\.md)$
+          README\.md|tools/README\.template\.md|environment\.yml|install\.yaml|
+          docs/(languages|misc/changelog)\.md)$
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:

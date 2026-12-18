@@ -21,8 +21,8 @@ msgstr "Preparar el contenido de la liberación"
 msgid "在 `src/mulimgviewer/release_version.py` 将 `__version__` 设为 `\"4.0.0\"`。版本号使用三段数字；前缀 `v` 只写在 Git 标签中。"
 msgstr "Conjunto `__version__` de la `\"4.0.0\"` en `src/mulimgviewer/release_version.py`. Utilice tres componentes numéricos. El `v` El prefijo pertenece a la etiqueta Git."
 
-msgid "平时将变更说明写在 `CHANGELOG.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
-msgstr "Recoger las notas de liberación en `## 未发布` en `CHANGELOG.md`. Ingrese el número de versión sólo en el archivo de versiones anterior. El comando prepare mueve las notas pendientes a esa versión y genera su README. Revise los ejemplos e imágenes antes de ejecutar los comandos."
+msgid "平时将变更说明写在 `docs/misc/changelog.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
+msgstr "Recoger las notas de liberación en `## 未发布` en `docs/misc/changelog.md`. Ingrese el número de versión sólo en el archivo de versiones anterior. El comando prepare mueve las notas pendientes a esa versión y genera su README. Revise los ejemplos e imágenes antes de ejecutar los comandos."
 
 msgid "版本为 3.9.7 时保留原 README。从 4.0.0 起，脚本会用根目录的 `README.template.md` 生成根目录的 `README.md`。修改新版介绍时编辑模板，再重新生成。"
 msgstr "La versión 3.9.7 mantiene el README original. A partir de 4.0.0, el script genera la raíz `README.md` de la plantilla. Modifique la plantilla y regenere al cambiar la introducción de la versión. (`README.template.md` → `README.md`)"
@@ -89,10 +89,10 @@ msgstr ""
 "Intel o Apple Silicon. Cada plataforma se compila en su propio sistema. La web utiliza un "
 "navegador instalado."
 
-msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `CHANGELOG.md` 的「未发布」下填写变化，再执行："
+msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `docs/misc/changelog.md` 的「未发布」下填写变化，再执行："
 msgstr ""
 "Cambie la versión en `src/mulimgviewer/release_version.py`, añada los cambios bajo «未发布» en "
-"`CHANGELOG.md` y ejecute:"
+"`docs/misc/changelog.md` y ejecute:"
 
 msgid ""
 "完整检查包括版本、15 种语言的手册、回归测试、wheel 和源码包。Linux 无显示器时用 `xvfb-run -a`。可通过 `SPHINX_PYTHON` "

@@ -128,6 +128,9 @@ def main():
         work = Path(tmp)
         prefix = work / "runtime"
         solve_env = dict(os.environ, CONDA_ADD_PIP_AS_PYTHON_DEPENDENCY="false")
+        if WINDOWS:
+            # Avoid sharing locked Python DLLs with the active builder environment.
+            solve_env["CONDA_ALWAYS_COPY"] = "true"
         spec = ROOT / "environment.yml"
         if args.backend == "pyinstaller":
             spec = work / "environment.yml"

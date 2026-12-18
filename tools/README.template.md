@@ -93,4 +93,4 @@ QQ 交流群 **945669929**。报告问题或提出功能建议，请前往 [GitH
 }
 ```
 
-[引用信息](CITATION.cff) · [双重授权 / Dual licensing](LICENSE.md) · [更新记录](CHANGELOG.md) · [下载软件](https://github.com/nachifur/MulimgViewer/releases)
+[引用信息](CITATION.cff) · [双重授权 / Dual licensing](LICENSE.md) · [更新记录](docs/misc/changelog.md) · [下载软件](https://github.com/nachifur/MulimgViewer/releases)

@@ -21,8 +21,8 @@ msgstr "إعداد محتوى الإفراج"
 msgid "在 `src/mulimgviewer/release_version.py` 将 `__version__` 设为 `\"4.0.0\"`。版本号使用三段数字；前缀 `v` 只写在 Git 标签中。"
 msgstr "المجموعة `__version__` إلى `\"4.0.0\"` في `src/mulimgviewer/release_version.py`. استخدم ثلاثة مكونات رقمية المُسَمِع `v` المُستقبل يقع في علامة Git."
 
-msgid "平时将变更说明写在 `CHANGELOG.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
-msgstr "جمع ملاحظات الإفراج تحت `## 未发布` في `CHANGELOG.md`. إدخل رقم الإصدار فقط في ملف الإصدار أعلاه. تقوم أية إعدادات أخرى من هذه الإصدارات؟ راجع المثال والصور قبل تشغيل الأوامر."
+msgid "平时将变更说明写在 `docs/misc/changelog.md` 的 `## 未发布` 下。发布时只需在上述版本文件中填写一次版本号。`--prepare` 会将待发布说明归入该版本，并生成对应的 README。检查模板里的示例与配图后执行以下命令。"
+msgstr "جمع ملاحظات الإفراج تحت `## 未发布` في `docs/misc/changelog.md`. إدخل رقم الإصدار فقط في ملف الإصدار أعلاه. تقوم أية إعدادات أخرى من هذه الإصدارات؟ راجع المثال والصور قبل تشغيل الأوامر."
 
 msgid "版本为 3.9.7 时保留原 README。从 4.0.0 起，脚本会用根目录的 `README.template.md` 生成根目录的 `README.md`。修改新版介绍时编辑模板，再重新生成。"
 msgstr "الإصدار 3.9.7 يحتفظ بالقرأ الأصلي بدءا من 4.0.0، النص يخلق الجذر `README.md` من الشكل قم بتحرير القالب وتجديد عند تغيير إدخال الإصدار. (`README.template.md` → `README.md`)"
@@ -88,10 +88,10 @@ msgstr ""
 "محمولاً ومثبّتاً لكل مستخدم؛ Linux ملف tar.gz؛ وmacOS ملف tar.gz يتضمن .app منفصلاً لـ Intel "
 "وApple Silicon. تُبنى كل منصة على نظامها. يستخدم الويب متصفحاً مثبتاً."
 
-msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `CHANGELOG.md` 的「未发布」下填写变化，再执行："
+msgid "修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `docs/misc/changelog.md` 的「未发布」下填写变化，再执行："
 msgstr ""
 "غيّر الإصدار في `src/mulimgviewer/release_version.py`، وأضف التغييرات تحت «未发布» في "
-"`CHANGELOG.md`، ثم شغّل:"
+"`docs/misc/changelog.md`، ثم شغّل:"
 
 msgid ""
 "完整检查包括版本、15 种语言的手册、回归测试、wheel 和源码包。Linux 无显示器时用 `xvfb-run -a`。可通过 `SPHINX_PYTHON` "

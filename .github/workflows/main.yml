@@ -1,6 +1,7 @@
 ---
 "on":
   push:
+    branches-ignore: [ci/b2-apple-silicon-check]
     paths-ignore:
       - "**.md"
       - docs/*

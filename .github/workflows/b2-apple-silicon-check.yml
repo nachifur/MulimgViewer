@@ -1,0 +1,81 @@
+---
+name: Beta 2 Apple Silicon recovery
+'on':
+  push:
+    branches: [ci/b2-apple-silicon-check]
+    paths: [.github/workflows/b2-apple-silicon-check.yml]
+permissions:
+  contents: read
+
+jobs:
+  apple-silicon:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v4.0.0b2
+      - uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          activate-environment: builder
+          channels: conda-forge
+          channel-priority: strict
+      - run: conda install -y -c conda-forge python=3.11
+      - name: Verify tagged source and build Python distributions
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = ad124bcb777c485f325aef3c69833a783f526b09
+          python -m pip install build
+          python -m build --outdir build/mac-python
+          python src/tools/release.py --dist build/mac-python
+      - name: Build and exercise the Apple Silicon desktop bundle
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: python src/tools/package_desktop.py
+      - name: Check that bundled Mach-O files support macOS 15
+        run: |
+          stage="$(mktemp -d)"
+          tar -xzf dist/desktop/MulimgViewer-4.0.0b2-macOS-arm64.tar.gz \
+            -C "$stage"
+          python - "$stage" <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          magics = {b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf',
+                    b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\xbe\xba\xfe\xca',
+                    b'\xca\xfe\xba\xbf', b'\xbf\xba\xfe\xca'}
+          root = Path(sys.argv[1])
+          count = 0
+          for path in root.rglob('*'):
+              if not path.is_file() or path.is_symlink():
+                  continue
+              with path.open('rb') as stream:
+                  if stream.read(4) not in magics:
+                      continue
+              result = subprocess.run(['otool', '-l', str(path)], text=True,
+                                      capture_output=True, check=True)
+              modern = re.findall(r'(?m)^\s+minos\s+(\d+(?:\.\d+){0,2})', result.stdout)
+              legacy = re.findall(r'LC_VERSION_MIN_MACOSX\s+cmdsize\s+\d+\s+version\s+(\d+(?:\.\d+){0,2})',
+                                  result.stdout)
+              for version in modern + legacy:
+                  parts = tuple(map(int, version.split('.')))
+                  if (parts + (0, 0))[:2] > (15, 0):
+                      raise SystemExit(f'{path.relative_to(root)} requires macOS {version}')
+              if modern or legacy:
+                  count += 1
+          if not count:
+              raise SystemExit('No Mach-O deployment targets checked')
+          print(f'Checked deployment targets of {count} Mach-O files')
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MulimgViewer-macos-arm64-recovery
+          path: dist/desktop/MulimgViewer-4.0.0b2-macOS-arm64.tar.gz
+          if-no-files-found: error
+          compression-level: 0

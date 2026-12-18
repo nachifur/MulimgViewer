@@ -78,7 +78,7 @@ def save_preview_png(image, output, checkpoint=None):
             or image.width * image.height < 128 * 128):
         return False
 
-    rows = image._packed_rows() if hasattr(image, '_packed_rows') else None
+    rows = image.packed_rows() if hasattr(image, 'packed_rows') else None
 
     def pixels(top, stop):
         if rows is not None:

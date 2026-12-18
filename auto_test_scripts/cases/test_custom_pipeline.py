@@ -232,14 +232,14 @@ class ProcessingStageTests(unittest.TestCase):
         with self.prepare(manager) as results:
             output=Path(results[0][0])
             self.assertEqual(output.name,'input.png')
-            visible=self.stage.visible.root/'0'/'processed'/'frames'/self.root.name
+            visible=self.stage.visible.root/'0'/'processed_img'/self.root.name
             self.assertTrue((visible/'input.png').is_file())
-            info=json.loads((output.parents[2]/'cache_info.json').read_text(encoding='utf-8'))
+            info=json.loads((output.parents[1]/'cache_info.json').read_text(encoding='utf-8'))
             self.assertEqual(info['algorithm'],'0')
             self.assertEqual(info['page'],1)
             self.assertEqual(info['inputs'],[str(self.source)])
             self.assertEqual(info['algorithm_path'],'/plugin/0/main.py')
-            self.assertFalse(list((self.stage.visible.root/'0'/'processed').glob('page_*')))
+            self.assertFalse(list((self.stage.visible.root/'0'/'processed_img').glob('page_*')))
 
     def test_processed_source_descriptor_traces_video_and_algorithm(self):
         manager=self.manager(1)
@@ -248,8 +248,8 @@ class ProcessingStageTests(unittest.TestCase):
         manager._cache_input_mode='Image File List'
         manager.video_fps_list=[29.97];manager.video_num_list=[1200];manager.skip=2
         with self.prepare(manager):
-            folder=self.stage.visible.root/'0'/'processed'
-            info=json.loads((folder/'json'/'meeting.json').read_text(encoding='utf-8'))
+            folder=self.stage.visible.root/'0'/'processed_img'
+            info=json.loads((folder/'meeting'/'source.json').read_text(encoding='utf-8'))
             self.assertEqual(info['source'],1)
             self.assertEqual(info['media'],'video')
             self.assertEqual(info['path'],str(Path('meeting.mp4').absolute()))
@@ -260,8 +260,8 @@ class ProcessingStageTests(unittest.TestCase):
             self.assertEqual(info['algorithm'],'0')
             self.assertEqual(info['algorithm_path'],str(Path('/plugin/0/main.py').absolute()))
             self.assertEqual(info['raw_frames_path'],str(self.source.parent))
-            self.assertEqual(info['processed_frames_path'],str(folder/'frames'/'meeting'))
-            self.assertTrue(info['source_catalog'].endswith(str(Path('sources/json/video/meeting.json'))))
+            self.assertEqual(info['processed_frames_path'],str(folder/'meeting'))
+            self.assertTrue(info['source_catalog'].endswith(str(Path('sources/meeting/source.json'))))
             self.assertNotIn('outputs',info)  # Not a growing list of video frames.
 
     def test_source_descriptor_is_written_once_and_follows_shared_frame_cleanup(self):
@@ -269,11 +269,11 @@ class ProcessingStageTests(unittest.TestCase):
         import os
         replace=os.replace;writes=[]
         def record(source,target):
-            if Path(target).name==self.root.name+'.json':writes.append(Path(target))
+            if Path(target).name=='source.json':writes.append(Path(target))
             return replace(source,target)
         with patch('os.replace',side_effect=record):
             with self.prepare(manager,0):pass
-            manifest=self.stage.visible.root/'0'/'processed'/'json'/(self.root.name+'.json')
+            manifest=self.stage.visible.root/'0'/'processed_img'/self.root.name/'source.json'
             with self.prepare(manager,1):pass
             self.assertEqual(writes,[manifest])
             self.assertEqual(json.loads(manifest.read_text(encoding='utf-8'))['media'],'image')
@@ -286,7 +286,7 @@ class ProcessingStageTests(unittest.TestCase):
 
     def test_source_descriptor_updates_with_algorithm_cache_version(self):
         with self.prepare(self.manager(1)):pass
-        manifest=self.stage.visible.root/'0'/'processed'/'json'/(self.root.name+'.json')
+        manifest=self.stage.visible.root/'0'/'processed_img'/self.root.name/'source.json'
         self.assertEqual(json.loads(manifest.read_text(encoding='utf-8'))['cache_version'],'1')
         with self.prepare(self.manager(1,dict(cache_version='2'))):pass
         self.assertEqual(json.loads(manifest.read_text(encoding='utf-8'))['cache_version'],'2')
@@ -320,7 +320,7 @@ class ProcessingStageTests(unittest.TestCase):
         import os
         replace=os.replace;failures=[]
         def transient(source,target):
-            if Path(source).name.startswith('tmp_') and not failures:
+            if Path(source).name.startswith('task-') and not failures:
                 failures.append(1)
                 error=PermissionError('Temporary sharing violation');error.winerror=32
                 raise error
@@ -328,7 +328,7 @@ class ProcessingStageTests(unittest.TestCase):
         with patch('os.replace',side_effect=transient):
             with self.prepare(self.manager(1)) as result:self.assertTrue(Path(result[0][0]).is_file())
         self.assertEqual(failures,[1])
-        self.assertFalse(list(self.stage.directory.glob('tmp_*')))
+        self.assertEqual(len(list(self.stage.directory.glob('task-*'))),1)
 
     def test_inputs_and_algorithm_version_invalidate_results(self):
         manager=self.manager(1)
@@ -344,7 +344,7 @@ class ProcessingStageTests(unittest.TestCase):
         with self.prepare(manager,0) as result:first=result[0][0]
         with self.prepare(manager,1) as result:second=result[0][0]
         self.assertNotEqual(first,second)
-        path=self.stage.visible.root/'0'/'processed'/'frames'/self.root.name/'input.png'
+        path=self.stage.visible.root/'0'/'processed_img'/self.root.name/'input.png'
         self.assertTrue(path.is_file())
         self.stage.set_window('image','sources',(1,2),1);self.stage._prune()
         self.assertTrue(path.is_file())
@@ -362,7 +362,7 @@ class ProcessingStageTests(unittest.TestCase):
     def test_identity_references_original_without_loading_module_or_writing_png(self):
         manager=self.manager(1,dict(identity=True),source='raise RuntimeError("must not execute")')
         with self.prepare(manager) as result:self.assertEqual(result[0],(str(self.source),))
-        self.assertFalse(list(self.stage.directory.glob('result_*')))
+        self.assertFalse(list(self.stage.directory.glob('task-*')))
         self.assertFalse(manager._custom_algorithm_session.namespaces)
 
     def test_duplicate_requests_share_one_processing_task(self):
@@ -378,8 +378,7 @@ class ProcessingStageTests(unittest.TestCase):
         import errno
         with patch.object(Image.Image,'save',side_effect=OSError(errno.ENOSPC,'No space left on device')),self.assertRaises(OSError):
             with self.prepare(manager):pass
-        self.assertFalse(list(self.stage.directory.glob('tmp_*')))
-        self.assertFalse(list(self.stage.directory.glob('result_*')))
+        self.assertFalse(list(self.stage.directory.glob('task-*')))
         self.stage.configure(4,1)
         with patch('mulimgviewer.src.custom_pipeline.available_memory_bytes',return_value=0), self.assertRaises(MemoryError):
             with self.prepare(manager):pass
@@ -469,15 +468,30 @@ class ProcessingStageTests(unittest.TestCase):
         self.stage.cleanup_future.result(timeout=5)
         self.assertFalse(path.exists())
         self.assertFalse(self.stage.entries)
-        self.assertFalse(list(self.stage.directory.glob('result_*')))
+        self.assertFalse(list(self.stage.directory.glob('task-*')))
 
     def test_normal_close_removes_empty_dot_work_directory(self):
         self.stage.close();self.stage.cleanup_future.result(timeout=5)
-        self.stage=CustomPipeline(self.root/'.work'/'processed',public_root=self.root/'algorithms')
+        self.stage=CustomPipeline(self.root/'.work',public_root=self.root/'algorithms')
         self.stage.configure(2,512*1024**2)
         self.stage.set_window('image','sources',(0,2),0)
-        with self.prepare(self.manager(1)):pass
-        self.assertTrue((self.root/'.work').exists())
+        manager=self.manager(1)
+        with self.prepare(manager) as result:
+            leased=Path(result[0][0])
+            self.assertTrue(leased.is_file())
+        self.assertFalse((self.root/'.work').exists())
+        published=self.root/'algorithms'/'0'/'processed_img'/self.root.name/'input.png'
+        self.assertTrue(published.is_file())
+        with self.prepare(manager) as reused:
+            self.assertEqual(Path(reused[0][0]).read_bytes(),published.read_bytes())
+            self.assertEqual(self.stage.hits,1)
+        self.assertFalse((self.root/'.work').exists())
+        published.unlink()
+        published.write_bytes(b'replaced')
+        with self.prepare(manager) as regenerated:
+            self.assertNotEqual(Path(regenerated[0][0]).read_bytes(),b'replaced')
+            self.assertEqual(self.stage.misses,2)
+        self.assertFalse((self.root/'.work').exists())
         self.stage.close();self.stage.cleanup_future.result(timeout=5)
         self.assertFalse((self.root/'.work').exists())
 
@@ -518,6 +532,8 @@ class ProcessingStageTests(unittest.TestCase):
 
     def test_missing_parent_after_initialization_is_recreated(self):
         self.stage._initialize()
+        self.assertFalse(self.stage.directory.exists())
+        self.stage.directory.mkdir()
         self.stage.directory.rmdir()
         manager=self.manager(1)
         with self.prepare(manager) as results:
@@ -526,7 +542,7 @@ class ProcessingStageTests(unittest.TestCase):
 
     def test_delayed_cleanup_cannot_delete_new_result_for_same_key(self):
         manager=self.manager(1)
-        with self.prepare(manager) as results:old=Path(results[0][0]).parents[2]
+        with self.prepare(manager) as results:old=Path(results[0][0]).parents[1]
         entered=threading.Event();release=threading.Event()
         original=self.stage._remove
         def delayed(path):
@@ -542,7 +558,7 @@ class ProcessingStageTests(unittest.TestCase):
                 self.stage.set_window('image','sources',(0,2),0)
                 with self.prepare(manager) as results:
                     new=Path(results[0][0])
-                    self.assertNotEqual(new.parents[2],old)
+                    self.assertNotEqual(new.parents[1],old)
                     release.set();future.result(timeout=2)
                     self.assertTrue(new.is_file())
                     self.assertFalse(old.exists())

@@ -27,7 +27,7 @@ from .utils import rgb2hex
 from .custom_func.main import get_available_algorithms
 from .custom_func.runtime import render_context, state as processing_state
 from .custom_func.contract import specification, processing_indices, display_indices, display_grid, original_index
-from .cache_layout import page_name, source_names, write_source_catalog
+from .cache_layout import MediaLayout, page_name, source_names, write_source_catalog
 from .render_layout import MeasuredFont
 from .render_layout import load_title_font, pdf_font_embedding_allowed
 from .render_layout import gap_pair
@@ -1341,7 +1341,7 @@ class ImgManager(ImgData):
             if hasattr(self, 'flist') and len(self.flist) > 0:
                 current_img_index = getattr(self, '_current_processing_index', 0)
                 if current_img_index < len(self.flist):
-                    folder_name = Path(self.flist[current_img_index]).parent.name
+                    folder_name = self.display_source_parent(self.flist[current_img_index])
                     if title_rename_enabled and custom_title and custom_title != "N/A":
                         display_lines.append(f"Name: {custom_title}")
                     else:
@@ -2030,7 +2030,7 @@ class ImgManager(ImgData):
 
         return self.title_max_size
 
-    def img_preprocessing(self, img, rowcol=[1,1], *, for_paste=False):
+    def img_preprocessing(self, img, rowcol=(1, 1), *, for_paste=False):
         is_blank = hasattr(img, '_is_blank') and img._is_blank
         if self.custom_resolution:
             # custom image resolution
@@ -2245,17 +2245,17 @@ class ImgManager(ImgData):
                 if out_type == 2:
                     pass
                 elif out_type == 1:
-                    dir_name = ["stitched"]
+                    dir_name = [MediaLayout.STITCH_IMAGES]
                 elif out_type == 3:
-                    dir_name.append("stitched")
+                    dir_name.append(MediaLayout.STITCH_IMAGES)
                 elif out_type == 4:
                     dir_name = ["magnifier_images"]
                 elif out_type == 5:
-                    dir_name = ["stitched","magnifier_images"]
+                    dir_name = [MediaLayout.STITCH_IMAGES,"magnifier_images"]
                 elif out_type == 6:
                     dir_name.append("magnifier_images")
                 elif out_type == 7:
-                    dir_name.append("stitched")
+                    dir_name.append(MediaLayout.STITCH_IMAGES)
                     dir_name.append("magnifier_images")
 
                 show_all_func = len(self.layout_params) > 38 and self.layout_params[38]
@@ -2320,10 +2320,10 @@ class ImgManager(ImgData):
             index=max(0,self.layout_params[37])
             variants.append((available[index],list(self.img_list)))
         for algorithm,images in variants:
-            base=Path(self.out_path_str)/'algorithms'/algorithm
+            base=MediaLayout(self.out_path_str).algorithm(algorithm)
             for index,(source,relative) in enumerate(zip(paths,names)):
                 try:
-                    target=base/('selected' if images is None else 'processed')/relative
+                    target=base/(MediaLayout.SELECT_IMAGES if images is None else MediaLayout.PROCESSED_IMG)/relative
                     target.parent.mkdir(parents=True,exist_ok=True)
                     if images is not None:
                         self.ImgF.save_img_diff_format(target,images[index],save_format=self.layout_params[35],use_vector_titles=False)
@@ -2372,11 +2372,11 @@ class ImgManager(ImgData):
                     algorithm_name = self.algorithm_output_name(algorithm_type)
                 else:
                     algorithm_name = "Unknown"
-                stitch_dir = Path(self.out_path_str) / "algorithms" / algorithm_name / "stitched"
+                stitch_dir = MediaLayout(self.out_path_str).stitched(algorithm_name)
                 if not stitch_dir.exists():
                     os.makedirs(stitch_dir)
             else:
-                stitch_dir = Path(self.out_path_str) / "algorithms" / "original" / "stitched"
+                stitch_dir = MediaLayout(self.out_path_str).stitched("original")
                 if not stitch_dir.exists():
                     os.makedirs(stitch_dir)
 
@@ -2436,7 +2436,7 @@ class ImgManager(ImgData):
         name_f = self.get_stitch_name()
         if self.type == 3: # read file list from a list file
             name_f = name_f
-        base_dir = Path(self.out_path_str)/ "composed"
+        base_dir = MediaLayout(self.out_path_str).composed
         if not base_dir.exists():
             os.makedirs(base_dir)
         if preview_img is not None:
@@ -2686,7 +2686,7 @@ class ImgManager(ImgData):
                     pass
             if out_type in [1, 3, 5, 7, 8]:
                 try:
-                    self.save_stitch("stitched")
+                    self.save_stitch(MediaLayout.STITCH_IMAGES)
                 except:
                     pass
             if out_type in [4, 5, 6, 7, 8]:
@@ -2729,7 +2729,7 @@ class ImgManager(ImgData):
 
     def save_select_for_algorithm(self, algorithm_name):
         self.get_img_list(show_custom_func=True,flist=self.flist)
-        base=Path(self.out_path_str)/'algorithms'/algorithm_name/'processed'
+        base=MediaLayout(self.out_path_str).processed(algorithm_name)
         for name,image in zip(source_names(self,self.flist,readable=True),self.img_list):
             target=base/name;target.parent.mkdir(parents=True,exist_ok=True)
             self.ImgF.save_img_diff_format(target,image,save_format=self.layout_params[35],use_vector_titles=False)

@@ -55,21 +55,24 @@ _large_render = RenderLane()
 class PackedCanvas(Image.Image):
     """Single writable raster for mosaic assembly and subsequent read-only consumers."""
 
+    _storage = None
+
     @classmethod
     def create(cls, size, color):
         width, height = size
         rows = np.empty((height, width * 4), dtype=np.uint8)
         image = Image.frombuffer('RGBA', size, rows, 'raw', 'RGBA', 0, 1)
         image.__class__ = cls
-        image._storage = image.im, rows
+        # The Pillow image has just been reclassified as PackedCanvas.
+        image._storage = image.im, rows  # skipcq: PYL-W0212
         image.readonly = 0
         image.paste(color, (0, 0, width, height))
         return image
 
-    def _packed_rows(self):
+    def packed_rows(self):
         # A Pillow operation may have replaced the core or changed its mode.
-        storage = getattr(self, '_storage', None)
-        if storage is None:
+        storage = self._storage
+        if not isinstance(storage, tuple):
             return None
         core, rows = storage
         if self.im is core and self.mode == 'RGBA' and self.size == (rows.shape[1] // 4, len(rows)):
@@ -93,7 +96,7 @@ class MosaicWriter:
         self.pending_alpha = False
 
     def blit(self, tile, x, y):
-        rows = self.image._packed_rows() if self.fast else None
+        rows = self.image.packed_rows() if self.fast else None
         if (rows is None or tile.mode != 'RGB' or 'transparency' in tile.info
                 or not 0 < tile.width * tile.height * 4 <= STRIP_BYTES or x < 0 or y < 0
                 or x + tile.width > self.image.width or y + tile.height > self.image.height):
@@ -123,7 +126,7 @@ class MosaicWriter:
         # The background and all preceding RGB tiles are opaque. Resolve the
         # alpha plane once before the first general paste or page publication.
         if self.pending_alpha:
-            self.image._packed_rows()[:, 3::4] = 255
+            self.image.packed_rows()[:, 3::4] = 255
             self.pending_alpha = False
         self.fast = False
 
@@ -356,7 +359,7 @@ def rgba_display(source):
         if disk_backed(source.size):return rgba_copy(source),None
         return (source.copy() if source.mode=='RGBA' else source.convert('RGBA')),None
     if isinstance(source, PackedCanvas):
-        rows = source._packed_rows()
+        rows = source.packed_rows()
         if rows is not None:
             # The display outlives its cache entry. Take one contiguous snapshot
             # so even an outstanding writable PixelAccess cannot change it.

@@ -46,7 +46,7 @@ class PreviewPngTests(unittest.TestCase):
                 source = Image.fromarray(pixels)
                 stream = io.BytesIO()
                 checks = []
-                save_cache_image(source, stream, 'png', checkpoint=lambda: checks.append(True))
+                save_cache_image(source, stream, 'png', checkpoint=lambda append=checks.append: append(True))
                 with Image.open(stream) as image:
                     self.assertEqual(image.mode, source.mode)
                     self.assertEqual(image.tobytes(), pixels.tobytes())
@@ -105,9 +105,9 @@ class PreviewPngTests(unittest.TestCase):
         class PaddedPlane(bytearray):
             line_size = 64
         rgb = SimpleNamespace(width=19, height=11, planes=[PaddedPlane(plane)])
-        with patch.object(cache_png, 'isal_zlib', cache_png.isal_zlib or zlib):
-            with Image.open(io.BytesIO(cache_png.encode_rgb_plane(rgb))) as image:
-                self.assertEqual(image.tobytes(), plane[:, :57].tobytes())
+        with patch.object(cache_png, 'isal_zlib', cache_png.isal_zlib or zlib), \
+                Image.open(io.BytesIO(cache_png.encode_rgb_plane(rgb))) as image:
+            self.assertEqual(image.tobytes(), plane[:, :57].tobytes())
 
 
 class CacheQualityTests(unittest.TestCase):

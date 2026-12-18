@@ -40,7 +40,7 @@ class CacheLayoutTests(unittest.TestCase):
         import weakref
         from mulimgviewer.src.canvas import MosaicWriter, new_canvas
         image = new_canvas('RGBA', (324, 180), 'white', packed=True)
-        raster = weakref.ref(image._packed_rows())
+        raster = weakref.ref(image.packed_rows())
         writer = MosaicWriter(image)
         writer.blit(Image.new('RGB', (160, 90), 'red'), 11, 14)
         image.close()
@@ -118,15 +118,15 @@ class CacheLayoutTests(unittest.TestCase):
                 expected.paste(tile.convert('RGBA'), box)
             self.assertEqual(image.tobytes(), expected.tobytes())
 
-    def test_page_json_separation_and_format_change_cleanup_preserve_replacement(self):
+    def test_page_json_sibling_and_format_change_cleanup_preserve_replacement(self):
         from mulimgviewer.src.cache_layout import write_page_catalog, page_catalog_path, remove_page_catalog
         with tempfile.TemporaryDirectory() as directory:
-            frames=Path(directory)/'composed/frames';frames.mkdir(parents=True)
+            frames=Path(directory)/'composed';frames.mkdir(parents=True)
             png=frames/'page_000001.png';jpg=png.with_suffix('.jpeg')
             Image.new('RGB',(10,6)).save(png)
             write_page_catalog(png,0,'image',['source.png'])
             target=page_catalog_path(png)
-            self.assertEqual(target,frames.parent/'json'/'page_000001.json')
+            self.assertEqual(target,frames/'page_000001.json')
             self.assertEqual(json.loads(target.read_text())['size'],[10,6])
             Image.new('RGB',(10,6)).save(jpg)
             write_page_catalog(jpg,0,'video',['source.mp4'],(10,6))
@@ -146,13 +146,13 @@ class CacheLayoutTests(unittest.TestCase):
         from mulimgviewer.src.cache_layout import write_source_catalog
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            manager=SimpleNamespace(video_mode=True,path_list=['cache/sources/frames/video/01'],
+            manager=SimpleNamespace(video_mode=True,path_list=['cache/sources/01/frames'],
                 _cache_original_paths=['original/01.mp4'],video_fps_list=[30],video_num_list=[100],skip=0)
-            write_source_catalog(manager,root,split_media=True)
-            target=root/'sources/json/video/01.json'
+            write_source_catalog(manager,root,prune=True)
+            target=root/'sources/01/source.json'
             self.assertTrue(target.is_file())
             self.assertEqual(json.loads(target.read_text(encoding='utf-8'))['path'],str(Path('original/01.mp4').absolute()))
-            self.assertFalse((root/'sources/video').exists())
+            self.assertFalse((root/'sources/01/frames').exists())
 
     def test_image_view_copy_fallback_and_shared_page_pruning_preserve_original(self):
         with tempfile.TemporaryDirectory() as directory:

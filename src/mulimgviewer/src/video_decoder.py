@@ -503,22 +503,6 @@ def _display_colors(frame, stream):
     return (matrix if matrix in (1, 4, 5, 7, 9) else 2), levels
 
 
-def _display_rgb(session, frame, pixel_format):
-    colors = _display_colors(frame, getattr(session, 'stream', None))
-    # sws_getCachedContext can keep the preceding frame's non-default
-    # coefficients on a transition to unspecified or standard BT.601.
-    if session._rgb_converter is None or getattr(session, '_rgb_colors', None) != colors:
-        session._rgb_converter = av.video.reformatter.VideoReformatter()
-        session._rgb_colors = colors
-    if colors is None:
-        return session._rgb_converter.reformat(frame, format=pixel_format)
-    # With identical source/destination labels PyAV can skip setting the
-    # coefficients altogether. Explicitly request full-range RGB output.
-    return session._rgb_converter.reformat(
-        frame, format=pixel_format, src_colorspace=colors[0], src_color_range=colors[1],
-        dst_colorspace=0, dst_color_range=2)
-
-
 class NativePngEncoder:
     """Encode an already converted RGB plane without rereading Pillow pixels."""
 
@@ -572,6 +556,7 @@ class DecoderSession:
         self.packet_index = None
         self.packet_index_failed = False
         self._rgb_converter = self._png_encoder = None
+        self._rgb_colors = None
         self._native_frames = native_frames
         self._owner = object()
         self._source = None
@@ -604,6 +589,7 @@ class DecoderSession:
             self.container.close()
         self.container = self.stream = None
         self._rgb_converter = self._png_encoder = None
+        self._rgb_colors = None
         self.next_index = 0
 
     def _open(self):
@@ -704,12 +690,27 @@ class DecoderSession:
         yield frame
         yield from iterator
 
+    def _display_rgb(self, frame, pixel_format):
+        colors = _display_colors(frame, getattr(self, 'stream', None))
+        # sws_getCachedContext can keep the preceding frame's non-default
+        # coefficients on a transition to unspecified or standard BT.601.
+        if self._rgb_converter is None or getattr(self, '_rgb_colors', None) != colors:
+            self._rgb_converter = av.video.reformatter.VideoReformatter()
+            self._rgb_colors = colors
+        if colors is None:
+            return self._rgb_converter.reformat(frame, format=pixel_format)
+        # With identical source/destination labels PyAV can skip setting the
+        # coefficients altogether. Explicitly request full-range RGB output.
+        return self._rgb_converter.reformat(
+            frame, format=pixel_format, src_colorspace=colors[0], src_color_range=colors[1],
+            dst_colorspace=0, dst_color_range=2)
+
     def _buffered_image(self, frame, png_encoder=None, *, writer_png=False):
         # Let Pillow's native raw decoder read the strided RGB plane directly.
         # This removes PyAV.to_image's Python row loop, bytearray and bytes
         # copies. The resulting RGB image OWNS its pixels; it never aliases a
         # codec buffer or depends on decoder/container lifetime.
-        rgb = _display_rgb(self, frame, 'rgb24')
+        rgb = self._display_rgb(frame, 'rgb24')
         try:
             plane = rgb.planes[0]
             if plane.line_size < rgb.width * 3 or plane.buffer_size < plane.line_size * rgb.height:
@@ -727,7 +728,7 @@ class DecoderSession:
         elif writer_png and (isal_zlib is not None or writer_png == 'native'):
             # One private frame per outstanding writer. The writer can use
             # its strided rows without cropping and repacking Pillow pixels.
-            image._video_cache_rgb = rgb
+            image._video_cache_rgb = rgb  # skipcq: PYL-W0212
         return image
 
     @staticmethod
@@ -750,7 +751,7 @@ class DecoderSession:
                 native = self.native_frame(first)
                 if native is None:
                     break
-                yield first, native._frame
+                yield first, native.frame
                 if cancelled():return
             first += step
         if first > last:
@@ -803,7 +804,7 @@ class DecoderSession:
                 or target[0] * target[1] * 4 > frame.width * frame.height):
             return None
         try:
-            return NativePreview(_display_rgb(self, frame, 'rgb0'))
+            return NativePreview(self._display_rgb(frame, 'rgb0'))
         except (AttributeError, TypeError, ValueError, NotImplementedError, BufferError, av.FFmpegError):
             return None
 
@@ -836,7 +837,7 @@ class DecoderSession:
                     self._png_encoder = NativePngEncoder(encode_png)
                 encoder = self._png_encoder
             image = (self._buffered_image(frame, encoder, writer_png=writer_png if transform is None else False)
-                     if buffer_images else _display_rgb(self, frame, 'rgb24').to_image())
+                     if buffer_images else self._display_rgb(frame, 'rgb24').to_image())
             if transform is not None:
                 image = image.transpose(transform)
             yield index, image

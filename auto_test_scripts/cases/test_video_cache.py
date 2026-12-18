@@ -39,9 +39,10 @@ source = Path(__file__).resolve().parents[2] / 'src/mulimgviewer/src/video_manag
 sys.path.insert(0, str(source.parent))
 from pipeline_executor import prepared, gather, run_inline
 from mulimgviewer.src.data import SharedConfig
-from mulimgviewer.src.viewer_backend import PageEncoding, PublishedPage
-from mulimgviewer.src.cache_layout import CachedCanvas
-from mulimgviewer.src.video_writer import CacheWriter, FileLocks
+# The dynamically loaded production classes use these imports via globals().
+from mulimgviewer.src.viewer_backend import PageEncoding, PublishedPage  # skipcq: PY-W2000
+from mulimgviewer.src.cache_layout import MediaLayout, CachedCanvas  # skipcq: PY-W2000
+from mulimgviewer.src.video_writer import CacheWriter, FileLocks  # skipcq: PY-W2000
 from video_source import VIDEO_EXTENSIONS, folder_videos, page_count, page_segments, raw_dependencies, stream_metadata
 from image_encoding import jpeg_quality, ffmpeg_jpeg_args, ffmpeg_jpeg_options
 from video_source import frame_filename, video_source_names
@@ -50,16 +51,18 @@ from mulimgviewer.src.cache_layout import open_rendered_canvas, page_name, save_
 from playback_policy import (AdaptiveThreadAllocator, optimize_thread_allocation,
                               available_memory_bytes, stitch_memory_limit, buffer_levels, buffer_priority, ThreadAllocation)
 from resources import run_video_process
-from playback_policy import allocate_stages, decode_allocation, prefetch_groups
+from playback_policy import allocate_stages, decode_allocation, prefetch_groups  # skipcq: PY-W2000
 from pipeline_executor import PipelineWorkers
 from playback_policy import AdaptiveAdmissionBudget
-from video_decoder import DecoderBank, DecoderSession, NativePreview, NativePngEncoder
-from canvas import DiskCanvas, PixelCache, source_resolution, rgba_display, video_preview_gap
+from video_decoder import DecoderBank, DecoderSession, NativePreview, NativePngEncoder  # skipcq: PY-W2000
+from canvas import DiskCanvas, PixelCache, source_resolution, rgba_display, video_preview_gap  # skipcq: PY-W2000
 from playback_policy import PlaybackPacer, ProductionJob, completion_estimates, refill_guard
 tree = ast.parse(source.read_text(encoding='utf-8'))
 classes = [node for node in tree.body if isinstance(node, ast.ClassDef)
            and node.name in ('PerformanceMonitor', 'VideoManager', 'VideoPageCache')]
 exec(compile(ast.Module(body=classes, type_ignores=[]), str(source), 'exec'), globals())
+VideoPageCache = globals()['VideoPageCache']
+VideoManager = globals()['VideoManager']
 
 
 class VideoMetadataTests(unittest.TestCase):
@@ -462,13 +465,14 @@ class VideoCacheTests(unittest.TestCase):
         self.vm.init_video_frame_cache()
         a,b=map(Path,self.cfg.video_path)
         self.assertNotEqual(a,b)
-        self.assertEqual(a,Path('cache_frames/sources/frames/video/clip'))
-        self.assertEqual(b,Path('cache_frames/sources/frames/video/clip_002'))
+        self.assertEqual(a,Path('cache_frames/sources/clip/frames'))
+        self.assertEqual(b,Path('cache_frames/sources/clip_002/frames'))
 
     def test_reusing_source_folder_retries_locked_frames_and_skips_busy_temporaries(self):
         self.cfg.real_video_path = ['first/clip.mp4']
         self.vm.init_video_frame_cache()
         directory = Path(self.cfg.video_path[0])
+        directory.mkdir(parents=True, exist_ok=True)
         temporary = directory / '__tmp_old.png'
         frames = [directory / self.vm._filename_converter(index, 0) for index in range(2)]
         for path in [temporary, *frames]:
@@ -495,12 +499,13 @@ class VideoCacheTests(unittest.TestCase):
     def test_reusing_source_folder_rejects_a_persistently_locked_frame(self):
         self.cfg.real_video_path = ['first/clip.mp4']
         self.vm.init_video_frame_cache()
+        Path(self.cfg.video_path[0]).mkdir(parents=True, exist_ok=True)
         frame = Path(self.cfg.video_path[0]) / self.vm._filename_converter(0, 0)
         frame.write_bytes(b'old')
         self.cfg.real_video_path = ['second/clip.mp4']
-        with patch.object(Path, 'unlink', side_effect=PermissionError('frame still in use')):
-            with self.assertRaisesRegex(PermissionError, 'frame still in use'):
-                self.vm.init_video_frame_cache()
+        with patch.object(Path, 'unlink', side_effect=PermissionError('frame still in use')), \
+                self.assertRaisesRegex(PermissionError, 'frame still in use'):
+            self.vm.init_video_frame_cache()
         self.assertIsNone(self.vm._window_token)
         self.assertEqual(frame.read_bytes(), b'old')
         self.vm.init_video_frame_cache()
@@ -702,7 +707,7 @@ class VideoCacheTests(unittest.TestCase):
         image = Image.new('RGBA', (80, 48), (0, 0, 0, 0))
         image.paste((240, 120, 60, 255), (12, 8, 68, 40))
         image.save('prepared.png')
-        original, prepared, rgba = self.vm._prepare_video_image('prepared.png', (0, 0, 0, 0))
+        original, prepared, rgba = self.vm.prepare_video_image('prepared.png', (0, 0, 0, 0))
         self.assertEqual(original.size, (80, 48))
         self.assertEqual(prepared.size, (80, 48))
         self.assertEqual(prepared.tobytes(), image.tobytes())
@@ -1280,9 +1285,8 @@ class VideoCacheTests(unittest.TestCase):
         container.close.assert_called_once_with()
         self.assertIsNone(session.container)
         self.assertEqual(bank.idle_bytes, 0)
-        with self.assertRaises(RuntimeError):
-            with bank.lease(path, 10., False, 80 * 48):
-                self.fail('A disabled decoder was leased again')
+        with self.assertRaises(RuntimeError), bank.lease(path, 10., False, 80 * 48):
+            self.fail('A disabled decoder was leased again')
 
     def test_foreground_frame_then_prefetch_keeps_same_native_decoder(self):
         if not self.vm._decoder_bank.available:self.skipTest('PyAV required')

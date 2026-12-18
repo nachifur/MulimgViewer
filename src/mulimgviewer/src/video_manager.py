@@ -24,7 +24,7 @@ from .cache_png import isal_zlib
 from .video_writer import CacheWriter, FileLocks
 from .canvas import DiskCanvas, PixelCache, source_resolution, rgba_display, video_preview_gap
 from .custom_pipeline import current_only
-from .cache_layout import CachedCanvas, open_rendered_canvas, page_name, write_source_catalog, save_cache_image, write_page_catalog, remove_page_catalog
+from .cache_layout import MediaLayout, CachedCanvas, open_rendered_canvas, page_name, write_source_catalog, save_cache_image, write_page_catalog, remove_page_catalog
 from .custom_func.contract import active_cache_names
 from .playback_policy import PlaybackPacer, ProductionJob, completion_estimates, refill_guard
 from .playback_policy import (AdaptiveAdmissionBudget, AdaptiveThreadAllocator, allocate_stages, decode_allocation,
@@ -277,6 +277,8 @@ class VideoPageCache:
     seek. Only resident pages allocate storage. The manager's cache guard
     protects publication and eviction of each path and its render state.
     """
+    __hash__ = None
+
     def __init__(self, states):
         self._paths = {}
         self._states = states
@@ -328,18 +330,18 @@ class VideoManager:
         self.cache_dir = Path(cache_dir)
         self.page_event = page_event
         # 新增：磁盘缓存目录
-        self.disk_cache_dir = self.cache_dir / "composed" / "frames"
-        self.disk_cache_dir.mkdir(parents=True, exist_ok=True)
+        self.layout = MediaLayout(self.cache_dir)
+        self.disk_cache_dir = self.layout.composed
         # 新增：图像模式磁盘缓存目录
         self.image_disk_cache_dir = self.disk_cache_dir
-        self.custom_disk_cache_dir = self.cache_dir / 'algorithms'
-        self.image_disk_cache_dir.mkdir(parents=True, exist_ok=True)
+        self.custom_disk_cache_dir = self.layout.algorithms
         self.perf_monitor = PerformanceMonitor()
         self._playback_pacer = PlaybackPacer()
         self._admission_optimizer = AdaptiveAdmissionBudget()
         self._produced_pages = self._committed_pages = 0
         self._pending_pages = {}
         self._pending_raw = {}
+        self._original_requests = {}
         self._raw_readers = {}
         self._write_errors = {}
         self._failed_page = None
@@ -420,6 +422,7 @@ class VideoManager:
             return None
         try:
             cache_path = self._get_disk_cache_path(batch_idx)
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
             save_cache_image(pil_img,str(cache_path),cache_extension(self.shared_config),jpeg_quality=jpeg_quality(self.shared_config),
                              png_level=cache_png_level(self.shared_config))  # 快速压缩
             write_page_catalog(cache_path,batch_idx,'video',(),pil_img.size)
@@ -1702,8 +1705,7 @@ class VideoManager:
             return self._init_video_frame_cache_locked()
 
     def video_frame_directories(self, paths):
-        root = self.cache_dir / "sources" / "frames" / "video"
-        return [str(root / name) for name in video_source_names(paths)]
+        return [str(MediaLayout(self.cache_dir).frames(name)) for name in video_source_names(paths)]
 
     def _init_video_frame_cache_locked(self):
         """Initialize source directories and discard frames from the previous selection."""
@@ -1713,7 +1715,7 @@ class VideoManager:
         retries = 3
         for directory in output_list:
             out_dir = Path(directory)
-            out_dir.mkdir(parents=True, exist_ok=True)
+            if not out_dir.is_dir():continue
             for path in out_dir.iterdir():
                 temporary = path.name.startswith("__tmp_")
                 if not temporary and path.suffix.lower() not in (".jpeg", ".png"):
@@ -2023,7 +2025,7 @@ class VideoManager:
             tuple(getattr(snapshot[0],'_cache_original_paths',())) if snapshot else ())
         if snapshot is not None and catalog_key!=getattr(self,'_source_catalog_key',None):
             self._source_catalog_key=catalog_key
-            write_source_catalog(snapshot[0],self.cache_dir,split_media=True)
+            write_source_catalog(snapshot[0],self.cache_dir,prune=True)
         if window_changed:
             allowed_pixels = {str(self._get_disk_cache_path(batch)) for batch in range(lo, hi+1)}
             for vid, (first, last) in self._raw_windows.items():
@@ -2151,6 +2153,7 @@ class VideoManager:
                     and paths == tuple(self.shared_config.video_path))
         self._decoder_bank.trim(set(str(p) for p in config.real_video_path))
         for path in self.disk_cache_dir.glob("page_*.*"):
+            if path.suffix=='.json':continue
             try:
                 idx = int(path.stem.split('_')[1])-1
                 with self._cache_io_lock.entry(idx):
@@ -2175,6 +2178,7 @@ class VideoManager:
                 if not current():
                     return
             bounds = None
+            if not Path(directory).is_dir():continue
             for path in Path(directory).iterdir():
                 if path.suffix.lower() not in ('.jpeg', '.png') or path.name.startswith('__tmp_'):
                     continue
@@ -2241,12 +2245,12 @@ class VideoManager:
         if current():self._cleanup_source_folders(config.video_path,current)
 
     def _cleanup_source_folders(self, paths, valid=lambda:True):
-        source_root=self.cache_dir/'sources'/'frames'/'video'
+        source_root=MediaLayout(self.cache_dir).sources
         active={os.path.normcase(os.path.abspath(p)) for p in paths}
         if not source_root.exists():return
-        for directory in source_root.iterdir():
+        for directory in source_root.glob('*/frames'):
             if os.path.normcase(os.path.abspath(directory)) in active:continue
-            if directory.is_dir() and directory.resolve().parent==source_root.resolve():
+            if directory.is_dir() and directory.resolve().parent==directory.parent.absolute() and directory.resolve().parent.parent==source_root.resolve():
                 retired=self.cache_dir/f'__discard_source_{os.getpid()}_{time.time_ns()}'
                 if retired.resolve().parent!=self.cache_dir.resolve():continue
                 with self._cache_io_lock:
@@ -2254,6 +2258,8 @@ class VideoManager:
                     try:directory.rename(retired)
                     except OSError:continue
                 shutil.rmtree(str(retired),ignore_errors=True)
+                try:directory.parent.rmdir()
+                except OSError:pass
 
     def _schedule_video_cleanup(self):
         with self._cache_guard:
@@ -2522,7 +2528,8 @@ class VideoManager:
                 # The planner may prune the pixel cache between mosaic completion
                 # and final publication. Keep this in-flight raster with its
                 # destination page for exactly as long as the window allows.
-                template._video_pixel_owner = str(self._get_disk_cache_path(batch, config))
+                # Pipeline snapshots carry private per-page publication metadata.
+                template._video_pixel_owner = str(self._get_disk_cache_path(batch, config))  # skipcq: PYL-W0212
                 if self._memory_delivery() and not (params[32] or params[38]):
                     def publish(pixels, state, persist, started, preparation):
                         # This is the only mosaic. Its raw pixel leases need
@@ -2532,7 +2539,7 @@ class VideoManager:
                         return self._publish_stitched_page(
                             batch, sources, token, plan, config, display_sources, pixels,
                             dict(state), 0, started, preparation, persist=persist)
-                    template._publish_video_mosaic = publish
+                    template._publish_video_mosaic = publish  # skipcq: PYL-W0212
                 processing_started=time.perf_counter()
                 with ExitStack() as stack:
                     mosaic_plan, results = yield from ViewerBackend.prepare_page(
@@ -2715,6 +2722,7 @@ class VideoManager:
         """Replace only the live version. Publish the path after its catalog."""
         batch = page.batch
         destination = self._get_disk_cache_path(batch, config)
+        destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = destination.with_name(f'__tmp_batch_{batch}_{threading.get_ident()}_{time.time_ns()}{destination.suffix}')
         try:
             if page.encoding is not None and canvas is page.pixels:
@@ -2909,7 +2917,7 @@ class VideoManager:
             dependency.add_done_callback(ready)
         ready()
 
-    def _prepare_video_image(self, path, gap_color, expected_size=None):
+    def prepare_video_image(self, path, gap_color, expected_size=None):
         """Decode the complete layout and create RGBA bytes off the GUI thread."""
         cached = path if isinstance(path, Image.Image) else self._pixel_cache.get(str(path))
         if cached is None:
@@ -2920,6 +2928,12 @@ class VideoManager:
         # Background-colored slots belong to the configured layout. Cropping
         # them loses blank algorithm panes and invalidates hit-test coordinates.
         return original, original, rgba
+
+    def worker_pools(self):
+        """Return workers owned by this manager for coordinated cache cleanup."""
+        return (self._cache_executor, self.executor, self.stitch_executor,
+                self._maintenance_executor, self._display_executor,
+                self._page_writer, self._raw_writer)
 
     def shutdown(self, wait=False):
         """Invalidate callbacks and stop accepting work without waiting on the GUI."""
@@ -2945,8 +2959,7 @@ class VideoManager:
         kwargs = {'wait': wait}
         if sys.version_info >= (3, 9):
             kwargs['cancel_futures'] = True
-        for pool in (self._cache_executor, self.executor, self.stitch_executor, self._maintenance_executor, self._display_executor,
-                     self._page_writer, self._raw_writer):
+        for pool in self.worker_pools():
             if pool is not None:
                 if pool is self._maintenance_executor:
                     pool.shutdown(wait=wait)
@@ -3225,7 +3238,7 @@ class VideoManager:
             return 'EXIF'
         if params[17][12]:
             return 'Rename'
-        if params[18] or not params[16]:
+        if not params[16]:
             return 'Magnifier'
         if params[20] or manager.img_stitch_mode == 1:
             return 'crop'
@@ -3258,18 +3271,35 @@ class VideoManager:
                 return
         require_source_version(source, expected)
 
-    def request_original(self, path, source_frame=None):
+    def export_frame_current(self, config, token, video, index):
+        """Only share frames belonging to this export's live playback window."""
+        with self._cache_guard:
+            live = self.shared_config
+            first, stop = self._raw_windows.get(video, (0, 0))
+            return (token is not None and token == self._window_token and not self._closed
+                    and first <= index < stop and live.skip_frames == config.skip_frames
+                    and video < len(live.video_path) and video < len(live.real_video_path)
+                    and live.video_path[video] == config.video_path[video]
+                    and live.real_video_path[video] == config.real_video_path[video]
+                    and cache_extension(live) == cache_extension(config)
+                    and (cache_extension(live) == 'png' or jpeg_quality(live) == jpeg_quality(config)))
+
+    def request_original(self, path, source_frame=None, *, export=None):
         """Schedule full-frame materialization under the regular decoder budget."""
         with self._cache_guard:
+            if export is not None and not self.export_frame_current(*export, *source_frame):
+                return
             pending = self._pending_raw.get(os.path.normpath(path))
             if pending is not None:
                 return pending[1]
-        if self._deferred is None:
+        if self._deferred is None and export is None:
             return
-        frame = self._deferred.get(path)
+        frame = self._deferred.get(path) if self._deferred is not None else None
         if frame is None and (source_frame is None or os.path.isfile(path)):
             return
         with self._cache_guard:
+            if export is not None and not self.export_frame_current(*export, *source_frame):
+                return
             config = copy.copy(self.shared_config)
             video, index = (frame.video, frame.index) if frame is not None else source_frame
             token = frame.token if frame is not None else self._window_token
@@ -3289,12 +3319,25 @@ class VideoManager:
                 with self._cache_guard:
                     if token != self._window_token or not os.path.isfile(path):
                         raise ValueError('Video frame is no longer available on the selected page')
-                    self._deferred.discard(path)
+                    if self._deferred is not None:
+                        self._deferred.discard(path)
             finally:
                 del self._worker_context.token
 
-        return self.executor.submit(materialize, resource_key=str(source), cpu_cost=1,
-                                    page_span=(config.batch_idx, config.batch_idx))
+        key = (token, os.path.normpath(path))
+        with self._cache_guard:
+            future = self._original_requests.get(key)
+            if future is None:
+                future = self.executor.submit(materialize, resource_key=str(source), cpu_cost=1,
+                                              page_span=(config.batch_idx, config.batch_idx))
+                self._original_requests[key] = future
+
+                def release(done):
+                    with self._cache_guard:
+                        self._original_requests.pop(key, None)
+
+                future.add_done_callback(release)
+            return future
 
     def _store_decoded_frame(self, index, image, vid, config, token, first, last):
         """Hand immutable originals to the writer, independently of their previews."""
@@ -3415,6 +3458,7 @@ class VideoManager:
                     destination, target, preview, packet, current=None):
         extension = cache_extension(config)
         quality = jpeg_quality(config)
+        Path(config.video_path[vid]).mkdir(parents=True, exist_ok=True)
         temporary = os.path.join(config.video_path[vid], ('__tmp_native_%s_%s.' + extension) %
                                  (threading.get_ident(), time.time_ns()))
         try:
@@ -3613,6 +3657,7 @@ class VideoManager:
         step = config.skip_frames + 1
         start_time = time.perf_counter()
         cache_dir = config.video_path[video_idx]
+        Path(cache_dir).mkdir(parents=True, exist_ok=True)
         filename_for = lambda idx: self._filename_converter(idx, video_idx, config)
         last_error = None
         owned_tmp_prefixes = []
@@ -3798,7 +3843,7 @@ class VideoManager:
                                              requested_batches, video_idx,
                                              plan=getattr(self._worker_context, 'plan', None))
 
-    def _validate_video_inputs(self, paths, *, translate=str):
+    def validate_video_inputs(self, paths, *, translate=str):
         # Selection filters are only hints; manual paths may be image folders.
         if not paths:
             raise ValueError('No video files selected; choose video files or turn off Video mode for images')

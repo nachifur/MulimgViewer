@@ -3,7 +3,7 @@ import os
 import threading
 import time
 from collections import deque
-from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 
 
@@ -13,7 +13,8 @@ class PipelineWorkers:
         self.lock = threading.RLock()
         # Coordinators wait for child futures without consuming CPU permits.
         # Keep a lane beyond the admitted budget, including on 2-core runners.
-        self.pool = ThreadPoolExecutor(max_workers=max(2, (os.cpu_count() or 2)+1, extract+stitch+1), thread_name_prefix='video-work')
+        self._pool_workers = max(2, (os.cpu_count() or 2) + 1, extract + stitch + 1)
+        self.pool = ThreadPoolExecutor(max_workers=self._pool_workers, thread_name_prefix='video-work')
         self._prepare_pool = self._new_prepare_pool()
         self.limits = [extract, stitch]
         self.total_budget = extract + stitch
@@ -38,7 +39,7 @@ class PipelineWorkers:
     def _new_prepare_pool(self):
         # The parent already holds CPU and memory permits for these children.
         # A separate executor lets it drain them even if every decoder is busy.
-        return ThreadPoolExecutor(max_workers=self.pool._max_workers - 1, thread_name_prefix='frame-prepare')
+        return ThreadPoolExecutor(max_workers=self._pool_workers - 1, thread_name_prefix='frame-prepare')
 
     @contextmanager
     def frame_preparation(self, slots):
@@ -261,7 +262,7 @@ class PipelineWorkers:
                         coordinator=len(job)>6 and job[6]
                         if coordinator:
                             cap=self.total_budget if coordinator=='ready' else self.limits[1]
-                            if self.coordinators>=max(1,min(cap,self.pool._max_workers-1)):continue
+                            if self.coordinators>=max(1,min(cap,self._pool_workers-1)):continue
                             cpu=0
                         charge = self.costs[stage]*cpu
                         charge = min(charge, budget) if budget is not None else charge
@@ -352,7 +353,7 @@ class PipelineWorkers:
             if any(self.active) or self.coordinators or self.downstream_active or any(self.queues) or any(self.closed):
                 return False
             old, old_prepare = self.pool, self._prepare_pool
-            self.pool = ThreadPoolExecutor(max_workers=old._max_workers, thread_name_prefix='video-work')
+            self.pool = ThreadPoolExecutor(max_workers=self._pool_workers, thread_name_prefix='video-work')
             self._prepare_pool = self._new_prepare_pool()
         old.shutdown(wait=True)
         old_prepare.shutdown(wait=True)

@@ -1,20 +1,22 @@
 """Image and video exports, from render snapshots to background save jobs."""
 import copy
+import os
 import math
 import hashlib
 import shutil
 import subprocess
 import threading
+import uuid
 from PIL import Image
 from collections import Counter
 from concurrent.futures import CancelledError, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
-from tempfile import TemporaryDirectory, TemporaryFile
+from tempfile import TemporaryFile
 from typing import Optional
 
-from .cache_layout import open_rendered_canvas, page_name, save_cache_image, source_names, write_source_catalog
+from .cache_layout import MediaLayout, create_task, task_directory, open_rendered_canvas, page_name, save_cache_image, source_names, write_source_catalog
 from .custom_func.contract import display_grid, display_indices, original_index, processing_indices
 from .custom_pipeline import CustomPipeline, WorkBudget, current_only
 from .image_encoding import (
@@ -82,7 +84,14 @@ def _write_export_file(work,source,target,formats):
             # Once admitted this file is the current task. Finish and release
             # permits before the next checkpoint; pausing must not pin CPU lanes.
             if cancelled():raise CancelledError()
-            work.ImgF.save_img_diff_format(target,image,formats,use_vector_titles=False)
+            # Keep the previous pick intact until the encoder has closed the
+            # replacement. The encoder uses the suffix to choose its filename.
+            temporary = target.with_name(f'.export-{uuid.uuid4().hex}{target.suffix}')
+            try:
+                work.ImgF.save_img_diff_format(temporary,image,formats,use_vector_titles=False)
+                temporary.replace(target)
+            finally:
+                temporary.unlink(missing_ok=True)
     return target
 
 
@@ -98,7 +107,7 @@ def _write_export_files(work,jobs,formats):
 
 
 def _save_selected(work,processed,paths,names,slots,base,raw,formats,moves):
-    targets=_write_export_files(work,[(processed[index],base/'select_images'/names[index]) for index in slots],formats)
+    targets=_write_export_files(work,[(processed[index],base/MediaLayout.SELECT_IMAGES/names[index]) for index in slots],formats)
     if raw and work.layout_params[11] and not getattr(work,'video_mode',False):
         moves.extend((paths[index],target) for index,target in zip(slots,targets))
 
@@ -162,7 +171,8 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
     moves=[]
     visible=display_indices(registry,params)
     direct_composite=len(visible)==1 and tuple(display_grid(registry,params))==(1,1)
-    with TemporaryDirectory(prefix='mulimg-export-') as directory:
+    layout=MediaLayout(root)
+    with task_directory(getattr(manager, '_export_temp_root', None)) as directory:
         stage=processing if processing is not None else CustomPipeline(Path(directory)/'processing',
             workers=workers,pool=getattr(manager,'_export_image_pool',None))
         if processing is None:
@@ -193,13 +203,13 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
                     work.draw_points=copy.deepcopy(manager.draw_points)
                     if reference is not None:work.layout_params[6]=list(reference)
                     algorithm='original' if index is None else work.algorithm_output_name(index)
-                    base=root/'algorithms'/algorithm
+                    base=layout.algorithm(algorithm)
                     processed=results.get(index,paths)
                     raw=index==original or index is None
                     if bits&2:
                         _save_selected(work,processed,paths,names,slots,base,raw,formats,moves)
                         if not raw:
-                            _write_export_files(work,[(source,base/'processed_img'/relative)
+                            _write_export_files(work,[(source,layout.processed(algorithm)/relative)
                                 for source,relative in zip(processed,names)],formats)
                     estimate=work.video_stitch_snapshot()
                     estimate.layout_params[4]=list(estimate.layout_params[5])
@@ -227,12 +237,13 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
                             work.stitch_img_init(1,copy.deepcopy(work.draw_points),flist=paths)
                         if reference is None:reference=work.img_resolution_origin
                         if bits&1:
-                            target=base/'stitch_images'/page_name(manager.action_count)
+                            target=layout.stitched(algorithm)/page_name(manager.action_count)
                             target.parent.mkdir(parents=True,exist_ok=True)
                             if cached_mosaic is not None and formats==PNG and Path(cached_mosaic[0]).suffix.lower()=='.png' and getattr(work,'png_compression_level',6)==1:shutil.copyfile(cached_mosaic[0],target)
                             else:work.ImgF.save_img_diff_format(target,work.img,formats)
                             private=target.with_suffix('.png' if formats==PNG else '.jpg' if formats==JPG else '.pdf')
                             if index in visible and not direct_composite:
+                                create_task(directory)
                                 private=Path(directory)/f'mosaic_{len(mosaics)}.png'
                                 work.img.save(private,format='PNG',compress_level=1)
                             mosaics[index]=(private,work.img.size)
@@ -273,7 +284,7 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
                 with stage.budget.acquire(charge,cancelled,priority=2):
                     if bits&1 and direct_composite:
                         source=mosaics[visible[0]][0]
-                        target=(root/'composed'/page_name(manager.action_count)).with_suffix(source.suffix)
+                        target=(layout.composed/page_name(manager.action_count)).with_suffix(source.suffix)
                         target.parent.mkdir(parents=True,exist_ok=True)
                         shutil.copyfile(source,target)
                     elif bits&1:
@@ -287,7 +298,7 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
                             for title in states[index]:
                                 title=copy.deepcopy(title);title['x']+=x;title['y']+=y;titles.append(title)
                         manager.pdf_title_layers=titles
-                        target=root/'composed'/page_name(manager.action_count)
+                        target=layout.composed/page_name(manager.action_count)
                         target.parent.mkdir(parents=True,exist_ok=True)
                         manager.ImgF.save_img_diff_format(target,canvas,formats)
                         canvas.close()
@@ -371,6 +382,7 @@ def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, b
     moves=list(resume.get('moves',())) if resume is not None and not job_config.video_mode else []
     with ExitStack() as resources:
         source=manager;manager=source.video_stitch_snapshot()
+        temp_root = getattr(manager, '_export_temp_root', None)
         manager.video_mode=bool(job_config.video_mode)
         if manager.video_mode:
             manager.layout_params[11]=False
@@ -400,7 +412,7 @@ def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, b
         decoders=resources.enter_context(ThreadPoolExecutor(max(1,int(job_config.thread)),thread_name_prefix='export-decode'))
         processing=None
         if page_workers==1:
-            directory=resources.enter_context(TemporaryDirectory(prefix='mulimg-export-processing-'))
+            directory=resources.enter_context(task_directory(temp_root))
             processing=CustomPipeline(Path(directory)/'processing',pool=manager._export_image_pool)
             processing.budget=budget
             resources.callback(_close_export_processing,processing)
@@ -422,6 +434,10 @@ def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, b
 
         def decode(path,first,last,vid,config):
             checkpoint()
+            # Do not hold export permits while waiting for a playback worker.
+            prepare = getattr(decoder, 'prepare_cache', None)
+            if prepare is not None:
+                prepare(vid, first, last)
             # Codec reference frames and one decoded output, in addition to the
             # separately reserved resident decoder cache. Never queue pixels.
             charge=getattr(decoder,'working_bytes',lambda path:64*1024**2)(path)
@@ -453,10 +469,11 @@ def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, b
                     work._export_reused_results={i:value for i,value in cached.items() if i!='_mosaics'}
                     work._export_reused_mosaics=cached.get('_mosaics',{})
                     if job_config.video_mode and (isolate_video or not all(Path(p).is_file() for p in work.flist)):
-                        raw=leases.enter_context(TemporaryDirectory(prefix='mulimg-export-frames-'))
+                        raw=leases.enter_context(task_directory(temp_root))
+                        create_task(raw)
                         config=copy.copy(job_config)
                         config.video_path=[str(Path(raw)/f'source_{i+1:03d}') for i in range(len(config.real_video_path))]
-                        for vid,_,_ in spans:Path(config.video_path[vid]).mkdir(exist_ok=True)
+                        for vid,_,_ in spans:Path(config.video_path[vid]).mkdir(parents=True,exist_ok=True)
                         jobs=[decoders.submit(decode,config.real_video_path[vid],first,stop-1,vid,config)
                               for vid,first,stop in spans]
                         try:
@@ -547,6 +564,7 @@ class ExportDecoder:
         self.bank=DecoderBank(decoder_budget)
         self.dimensions={}
         self.source_versions = {}
+        self.prepare_cache = None
 
     def working_bytes(self,path):
         key=str(path)
@@ -704,6 +722,7 @@ class ExportRequest:
 def prepare_export(session, settings, boxes, control, presentation=None):
     """Freeze source identity, encoding and resource limits before queuing an export."""
     manager=session.manager.video_stitch_snapshot()
+    manager._export_temp_root = session.image_pipeline.cache_root
     # Rendering snapshots deliberately drop pixel and painted source state.
     # Export must retain the displayed cell -> original source mapping.
     manager._export_checkpoint=control.checkpoint
@@ -738,7 +757,13 @@ def prepare_export(session, settings, boxes, control, presentation=None):
         setattr(config,name,list(getattr(config,name)))
     manager.video_mode=bool(config.video_mode)
     if config.video_mode:manager.layout_params[11]=False
-    config.cache_save_format = manager.resolved_cache_format = manager_cache_format(manager, viewer_format)
+    # Auto playback may already have chosen lossless PNG. Keep that raw
+    # format for JPG picks instead of decoding a second set of JPEGs and
+    # then recompressing them. The final encoder still uses viewer_format.
+    if not (config.video_mode and params[41] == 2 and viewer_format == JPG
+            and config.cache_save_format == PNG):
+        config.cache_save_format = manager_cache_format(manager, viewer_format)
+    manager.resolved_cache_format = config.cache_save_format
     config.save_quality=quality
     # Reserve a bounded quarter for independent codecs; rendering gets the rest.
     decoder_budget=max(0,int(config.memory_budget or 0)//4) if config.video_mode and av is not None else 0
@@ -749,19 +774,47 @@ def prepare_export(session, settings, boxes, control, presentation=None):
     token=vm._window_token if vm else None
     if config.video_mode and getattr(vm, '_deferred', None) is not None:
         manager._export_deferred_page = lambda paths: vm._deferred.page(paths, token, vm._pixel_cache.get)
+    def original(index, video):
+        return Path(config.video_path[video]) / frame_filename(
+            index, config.video_fps_list[video], config.skip_frames + 1, cache_extension(config))
+
+    def prepare_cache(video, first, last):
+        # A cache miss outside the active window belongs to the private export
+        # decoder. Never grow the playback window for a bulk export.
+        for index in range(first, last + 1):
+            control.checkpoint()
+            try:
+                future = vm.request_original(original(index, video), (video, index), export=(config, token))
+                if future is not None:
+                    while not future.done():
+                        control.checkpoint()
+                        wait([future], timeout=.1)
+                    future.result()
+            except (CancelledError, OSError, RuntimeError, ValueError):
+                # A seek, shutdown or failed cache write need not abort export.
+                # The independent decoder checks the captured source version.
+                control.checkpoint()
+
     def cached(index,video,target):
         if control.cancel.is_set():raise CancelledError()
-        if vm is None or token!=vm._window_token or jpeg_quality(config)!=jpeg_quality(session.cfg):return False
+        if vm is None or not vm.export_frame_current(config, token, video, index):return False
         try:
-            with vm._raw_io_lock(video,config):
-                if token!=vm._window_token or jpeg_quality(config)!=jpeg_quality(session.cfg):return False
-                source=Path(config.video_path[video])/frame_filename(index,config.video_fps_list[video],config.skip_frames+1,cache_extension(config))
+            physical = index * (config.skip_frames + 1)
+            with vm._raw_io_lock(video, config).entry(physical):
+                if not vm.export_frame_current(config, token, video, index):return False
+                source=original(index, video)
                 if lossless_export(manager,viewer_format) :
                     from PIL import Image
                     with Image.open(source) as image:
                         if image.format!='PNG':return False
-                shutil.copyfile(source,target)
-                if token==vm._window_token:return True
+                # A private read-only link survives atomic playback eviction.
+                # Custom code receives its own copy in case it edits the input.
+                if manager.layout_params[32] or manager.layout_params[38]:
+                    shutil.copyfile(source,target)
+                else:
+                    try:os.link(source,target)
+                    except OSError:shutil.copyfile(source,target)
+                if vm.export_frame_current(config, token, video, index):return True
                 target.unlink(missing_ok=True)
         except OSError:pass
         return False
@@ -772,6 +825,8 @@ def prepare_export(session, settings, boxes, control, presentation=None):
         manager._export_reservation=processing.budget.reservation
     manager.cache_save_format = config.cache_save_format
     decoder = ExportDecoder(control.cancel.is_set, cached, decoder_budget, control.checkpoint, control.working)
+    if config.video_mode and vm is not None:
+        decoder.prepare_cache = prepare_cache
     if getattr(vm, '_deferred', None) is not None:
         with vm._cache_guard:
             decoder.source_versions = dict(vm._deferred_versions)

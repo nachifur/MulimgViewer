@@ -142,7 +142,7 @@ class VisualCatalogMixin:
                 if len(items)>=self.capacity:break
                 folder,local,path=self._image(offset)
                 items.append(dict(source=path,path=path,label=f'Folder {folder+1}',item=f'Image {local+1}',offset=offset))
-        from .cache_layout import processed_names, component
+        from .cache_layout import processed_names, MediaLayout
         from .custom_func.contract import specification
         names=processed_names(self.naming_manager,[item['path'] for item in items]) if self.cell_algorithms else ()
         visible=[]
@@ -153,7 +153,7 @@ class VisualCatalogMixin:
             if algorithm:
                 index=self.cell_algorithm_indices[(y,x,slot)]
                 spec=specification(self.algorithm_registry,index) if index is not None else {'identity':True}
-                path=item['path'] if spec['identity'] else str(self.algorithm_root/component(algorithm)/'processed'/names[slot])
+                path=item['path'] if spec['identity'] else str(MediaLayout(self.algorithm_root.parent).processed(algorithm)/names[slot])
                 item=dict(item,algorithm=algorithm,algorithm_path=self.algorithm_registry[index][1] if index is not None else '',
                     raw_path=item['path'],path=path,processed=not spec['identity'],item=item['item']+' | '+algorithm)
             visible.append((y,x,item))

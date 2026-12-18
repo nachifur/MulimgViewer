@@ -460,6 +460,23 @@ class ExportModesTests(unittest.TestCase):
                         self.assertEqual((m.action_count,list(m.flist),m.layout_params),previous)
                         self.assertEqual(progress,sorted(progress))
 
+    def test_failed_pick_preserves_existing_output(self):
+        from unittest.mock import patch
+        from mulimgviewer.src.export_controller import _write_export_file
+        manager = self.manager(1, False, False, 'original')
+        target = self.root / 'pick.jpg'
+        target.write_bytes(b'previous pick')
+
+        def interrupted(path, *args, **kwargs):
+            Path(path).write_bytes(b'partial')
+            raise OSError('encoder interrupted')
+
+        with patch.object(manager.ImgF, 'save_img_diff_format', side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, 'encoder interrupted'):
+                _write_export_file(manager, self.root / 'a/0.png', target, 0)
+        self.assertEqual(target.read_bytes(), b'previous pick')
+        self.assertFalse(list(self.root.glob('.export-*')))
+
     def test_independent_file_encoders_run_in_parallel_with_bounded_memory(self):
         import threading
         from unittest.mock import patch

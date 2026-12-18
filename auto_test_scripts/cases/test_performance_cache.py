@@ -107,9 +107,9 @@ class ImageInputTests(unittest.TestCase):
         inputs = _ImageInputs(4096, 1)
         inputs.encoded['example.jpg'] = b'encoded'
         plan = object.__new__(MosaicPlan)
-        with patch.object(plan, '_render', side_effect=OSError('cancelled render')):
-            with self.assertRaisesRegex(OSError, 'cancelled render'):
-                plan._build(None, (), [], {}, 'original', inputs)
+        with patch.object(plan, '_render', side_effect=OSError('cancelled render')), \
+                self.assertRaisesRegex(OSError, 'cancelled render'):
+            plan._build(None, (), [], {}, 'original', inputs)
         self.assertFalse(inputs.encoded)
 
 
@@ -133,9 +133,9 @@ class SharedPageTests(unittest.TestCase):
                 self.assertNotEqual(first_bytes, second_bytes)
                 target = session.root / f'page-{revision+1}.png'
 
-                with patch.object(Image, 'open', side_effect=OSError('header unavailable')):
-                    with self.assertRaisesRegex(OSError, 'header unavailable'):
-                        session._publish_file_page(first)
+                with patch.object(Image, 'open', side_effect=OSError('header unavailable')), \
+                        self.assertRaisesRegex(OSError, 'header unavailable'):
+                    session._publish_file_page(first)
                 self.assertEqual((session.frame, session.revision), (displayed, revision))
                 self.assertEqual(displayed.read_bytes(), second_bytes)
                 self.assertFalse(target.exists())
@@ -147,9 +147,9 @@ class SharedPageTests(unittest.TestCase):
                     Path(destination).write_bytes(b'incomplete')
                     raise OSError('copy interrupted')
 
-                with patch('shutil.copyfile', side_effect=partial_copy):
-                    with self.assertRaisesRegex(OSError, 'copy interrupted'):
-                        session._publish_file_page(second)
+                with patch('shutil.copyfile', side_effect=partial_copy), \
+                        self.assertRaisesRegex(OSError, 'copy interrupted'):
+                    session._publish_file_page(second)
                 self.assertEqual(target.read_bytes(), first_bytes)
                 self.assertEqual(displayed.read_bytes(), second_bytes)
                 session._publish_file_page(second)
@@ -172,12 +172,11 @@ class SharedPageTests(unittest.TestCase):
         assets = Path(__file__).resolve().parents[1] / 'assets'
         entered, resume = threading.Event(), threading.Event()
         session = ViewerSession(asynchronous=True)
-        processing = session.processing
         try:
             def pending_segments(*args):
                 # A video continuation uses the shared metadata scheduler and
                 # can still be in flight after the video worker pools close.
-                if threading.current_thread() is processing.scheduler.dispatcher.thread:
+                if threading.current_thread() is session.processing.scheduler.dispatcher.thread:
                     entered.set()
                     if not resume.wait(30):
                         raise TimeoutError('test did not release video continuation')
@@ -189,6 +188,7 @@ class SharedPageTests(unittest.TestCase):
                                     dict(options, video_mode=True)).result(timeout=10)
                 self.assertTrue(entered.wait(5))
                 video = session.video_pipeline
+                processing = session.processing
                 self.assertIs(processing.pixel_cache, video._pixel_cache)
                 self.assertIsNotNone(processing.budget.reservation)
                 with video._cache_guard:
@@ -199,15 +199,17 @@ class SharedPageTests(unittest.TestCase):
                 session.submit_load([str(assets / 'images' / 'source_001')],
                                     dict(options, video_mode=False)).result(timeout=10)
                 session.image_pipeline.coordinator.submit(lambda: None).result(timeout=5)
-                self.assertIn('image', processing.windows)
+                image_processing = session.processing
+                self.assertIsNot(image_processing, processing)
+                self.assertIn('image', image_processing.windows)
                 resume.set()
                 try:
                     pending.result(timeout=5)
                 except CancelledError:
                     pass
-            self.assertIn('image', processing.windows)
-            self.assertIsNone(processing.budget.reservation)
-            self.assertIsNone(getattr(processing, 'pixel_cache', None))
+            self.assertIn('image', image_processing.windows)
+            self.assertIsNone(image_processing.budget.reservation)
+            self.assertIsNone(getattr(image_processing, 'pixel_cache', None))
             self.assertFalse(video._pixel_cache.put('late', frame))
             self.assertEqual(video._pixel_cache.bytes, 0)
             self.assertTrue(session.image_notice.wait(5))
@@ -475,7 +477,7 @@ class ImageCacheTests(unittest.TestCase):
                 # Hold the first completion until after the round trip, or
                 # deliver it now to leave this page visible during the jump.
                 with patch.object(self.pipeline, 'dispatch', callbacks.put):
-                    self.assertTrue(self.pipeline.prepare_display(batch, lambda *args: delivered.append('old')))
+                    self.assertTrue(self.pipeline.prepare_display(batch, lambda *args, append=delivered.append: append('old')))
                     complete = callbacks.get(timeout=3)
                 if not pending:
                     complete()
@@ -486,7 +488,7 @@ class ImageCacheTests(unittest.TestCase):
                 self.settle(48, 52)
                 self.request(batch, multiplier=1)  # Page 50 was never painted.
                 self.settle(batch - 2, batch + 2)
-                self.assertTrue(self.pipeline.prepare_display(batch, lambda *args: delivered.append('new')))
+                self.assertTrue(self.pipeline.prepare_display(batch, lambda *args, append=delivered.append: append('new')))
                 if pending:
                     complete()
                 self.pump(lambda: self.pipeline.display_future is None)

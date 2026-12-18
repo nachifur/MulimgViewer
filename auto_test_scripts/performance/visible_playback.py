@@ -39,14 +39,15 @@ def video_inputs(args, count):
 
 def decoder_snapshot(video):
     """Record independent work by source path, even when every tile looks alike."""
-    bank = video._decoder_bank
+    # Diagnostics deliberately observe the actual decoder bank and cache lock.
+    bank = video._decoder_bank  # skipcq: PYL-W0212
     with bank.lock:
         decoders = [dict(path=str(d.path), opens=d.opens, seeks=d.seeks,
                          decoded=d.decoded, threads=d.threads, resident=d.container is not None)
                     for d in bank.sessions.values()]
         fallback = sorted(bank.disabled)
     # Never acquire the cache lock while a native decoder lock is held.
-    with video._cache_guard:
+    with video._cache_guard:  # skipcq: PYL-W0212
         return dict(decoders=decoders, fallback_paths=fallback,
                     source_paths=list(map(str, video.shared_config.real_video_path)),
                     frame_directories=list(map(str, video.shared_config.video_path)))

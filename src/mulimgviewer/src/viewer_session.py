@@ -24,6 +24,7 @@ from threading import Condition, RLock, Event
 from time import monotonic, perf_counter as presentation_clock
 from .custom_func.main import get_available_algorithms
 from .custom_func.runtime import AlgorithmSession, capture_algorithms
+from .cache_layout import MediaLayout
 from .image_pipeline import ImagePipeline
 from .playback_policy import AdaptiveThreadAllocator, available_memory_bytes
 from .resources import MemoryReclaimer, ResourceMonitor, resource_budget, positive_cache_integer
@@ -136,7 +137,9 @@ class ViewerSession:
         self.displayed_video_key = None
         self._display_error = None
         self.image_pipeline = ImagePipeline(
-            self.root / 'composed' / 'frames', self._image_ready, self._dispatch)
+            MediaLayout(self.root).composed, self._image_ready, self._dispatch)
+        self._batch_number = 0
+        self._batch_cleanups = []
         self.image_context = None
         self.video_context = None
         self.processing = self.image_pipeline.processing
@@ -305,12 +308,9 @@ class ViewerSession:
         if video is not None:
             if self.directory is None and Path(video.cache_dir).absolute() != images.cache_root.absolute():
                 raise ValueError('Image and video cache roots differ; refusing recursive cleanup')
-            pools.extend((video._cache_executor, video.executor, video.stitch_executor,
-                          video._maintenance_executor, video._display_executor,
-                          video._page_writer, video._raw_writer))
+            pools.extend(video.worker_pools())
         from .cache_layout import schedule_cache_removal
-
-        cleanup = schedule_cache_removal(images.cache_root, pools, (self.processing.cleanup_future,),
+        cleanup = schedule_cache_removal(images.cache_root, pools, (self.processing.cleanup_future, *self._batch_cleanups),
                                          temporary=self.directory)
         # A caller may remove the parent directory as soon as a blocking
         # close returns, including when it supplied the cache root itself.
@@ -699,15 +699,13 @@ class ViewerSession:
                 self.playing = False
             if previous_pipeline is not None:
                 previous_pipeline.shutdown(wait=True)
-                previous_root = Path(previous_pipeline.cache_dir)
-                if self.directory is not None and previous_root.parent == self.root and previous_root.name.isdecimal():
-                    shutil.rmtree(previous_root, ignore_errors=True)
             if pipeline is not None and backend.config.video_mode:
                 pipeline.init_video_frame_cache()
                 if self.directory is None:
                     # Only a fixed root reuses image page and catalog names.
                     # Bind the lock before the new video can schedule a page.
-                    pipeline._cache_io_lock = self.image_pipeline.page_io_lock
+                    # Both pipelines must share the same publication lock.
+                    pipeline._cache_io_lock = self.image_pipeline.page_io_lock  # skipcq: PYL-W0212
         except Exception:
             if pipeline is not None:
                 pipeline.shutdown(wait=True)
@@ -825,7 +823,22 @@ class ViewerSession:
         previous_page = self.manager.action_count if preserve and self.manager else 0
         resume = refresh and self.playing
         direction = self.direction
-        self.image_pipeline.invalidate()
+        if self.directory is None:
+            self.image_pipeline.invalidate()
+        else:
+            previous = self.image_pipeline
+            previous.close()
+            if previous.cache_root != self.root:
+                pools = [previous.coordinator, previous.pool, previous.display, *previous.retired_pools]
+                self._batch_cleanups = [job for job in self._batch_cleanups if not job.done()]
+                from .cache_layout import schedule_cache_removal
+                self._batch_cleanups.append(schedule_cache_removal(
+                    previous.cache_root, pools, (previous.processing.cleanup_future,), session=self.directory,
+                    reader=self.save_future))
+            self._batch_number += 1
+            root = pipeline.cache_dir if pipeline is not None else self._batch_root(False, self._batch_number)
+            self.image_pipeline = ImagePipeline(MediaLayout(root).composed, self._image_ready, self._dispatch)
+            self.processing = self.image_pipeline.processing
 
         # Keep the session's configuration reference stable for attached controls.
         vars(self.cfg).update(vars(backend.config))
@@ -911,7 +924,7 @@ class ViewerSession:
                 budget = resource_budget(options['power_mode'], True)
                 cfg.power_mode = options['power_mode']
                 cfg.thread, cfg.memory_budget = budget.workers, budget.memory
-                cache_dir = self.root / str(self.serial + 1) if self.directory is not None else self.root
+                cache_dir = self._batch_root(True, self._batch_number + 1)
                 pipeline = self._new_video_pipeline(cfg, manager, cache_dir=cache_dir, page_event=self.video_notice)
                 backend.prepare_video_sources(pipeline, videos, translate=self._translate())
             else:
@@ -920,7 +933,7 @@ class ViewerSession:
                 if kind == 3:
                     manager._list_signature = self._image_list_signature(manager.input_path)
                 if self.frame_output == 'pixels':
-                    pipeline = self._new_video_pipeline(cfg, manager, cache_dir=self.root)
+                    pipeline = self._new_video_pipeline(cfg, manager, cache_dir=self._batch_root(False, self._batch_number + 1))
             boxes, colours = (self.boxes, self.box_colours) if preserve else ((), ())
             params = backend.apply_parameters(ViewerParameters.capture(
                 options, boxes, colours, self.fonts, bool(boxes)), self.root, pipeline)
@@ -1539,6 +1552,11 @@ class ViewerSession:
 
     def request_image(self, template, boxes, context, page):
         self.backend.request_image(self.image_pipeline, template, boxes, context, page)
+
+    def _batch_root(self, video, number):
+        if self.directory is None:
+            return self.root
+        return self.root / ('{}-{:03d}'.format('video' if video else 'image', number))
 
     def _new_video_pipeline(self, config, manager, **kwargs):
         from .video_manager import VideoManager
@@ -2296,7 +2314,7 @@ class ViewerSession:
         def prepare():
             start = presentation_clock()
             source = page.pixels if page.pixels is not None else path
-            pixels = vm._prepare_video_image(source, gap_color, page.state.get('_rendered_canvas_size'))
+            pixels = vm.prepare_video_image(source, gap_color, page.state.get('_rendered_canvas_size'))
             return pixels, presentation_clock() - start
 
         def deliver(completed):

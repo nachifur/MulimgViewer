@@ -172,7 +172,8 @@ class ConfigurationTests(unittest.TestCase):
         attempts = []
 
         def edit(dialog):
-            notebook = next(child for child in dialog.GetChildren() if isinstance(child, wx.Notebook))
+            notebook = next((child for child in dialog.GetChildren() if isinstance(child, wx.Notebook)), None)
+            self.assertIsNotNone(notebook)
             fields = {child.GetValue(): child for child in notebook.GetPage(0).GetChildren()
                       if isinstance(child, wx.TextCtrl)}
             if not attempts:
@@ -540,7 +541,8 @@ class ConfigurationTests(unittest.TestCase):
         name = next(iter(original))
 
         def select_exif(dialog):
-            notebook = next(child for child in dialog.GetChildren() if isinstance(child, wx.Notebook))
+            notebook = next((child for child in dialog.GetChildren() if isinstance(child, wx.Notebook)), None)
+            self.assertIsNotNone(notebook)
             page = notebook.GetPage(1)
             checkboxes = {child.GetLabel(): child for child in page.GetChildren() if isinstance(child, wx.CheckBox)}
             self.assertEqual(set(checkboxes), {tr(field) for field in original})

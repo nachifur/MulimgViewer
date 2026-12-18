@@ -7,7 +7,6 @@ from .image_encoding import cache_png_level, cache_quality
 import copy
 import hashlib
 import json
-import re
 import os
 import shutil
 import threading
@@ -22,15 +21,11 @@ from pathlib import Path
 from PIL import Image
 from .custom_func.contract import specification, processing_indices, display_grid, display_indices
 from .custom_func.runtime import state, execution_lock
-from .cache_layout import VisibleCache, processed_names, component, source_record, cache_image_extension, save_cache_image
+from .cache_layout import MediaLayout, create_task, remove_empty_work, VisibleCache, processed_names, component, source_record, cache_image_extension, save_cache_image
 from .pipeline_executor import ImageWorkers
 from .playback_policy import allocate_stages, available_memory_bytes
 from .pipeline_executor import DependencyScheduler, gather, prepared, run_inline
 from .canvas import mosaic_working_bytes
-
-
-def readable_name(value, limit):
-    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_',str(value)).strip(' .')[:limit] or 'unnamed'
 
 
 def current_only(manager):
@@ -189,7 +184,7 @@ class CustomPipeline:
         self._initialized=False
         self._init_lock=threading.Lock()
         self._delete_lock=threading.RLock()
-        self.visible=VisibleCache(public_root or self.directory/'catalog',self._reserve_visible,self._release_visible)
+        self.visible=VisibleCache(public_root or MediaLayout(self.directory).algorithms,self._reserve_visible,self._release_visible)
         self.mosaic_stage=None
 
     def _reserve_visible(self,entry,size):
@@ -243,9 +238,8 @@ class CustomPipeline:
         with self._init_lock:
             if self.closed:raise CancelledError()
             if self._initialized:return
-            self.directory.mkdir(parents=True,exist_ok=True)
             # This directory belongs exclusively to this pipeline instance.
-            for path in self.directory.iterdir():
+            for path in self.directory.glob('*'):
                 if path.is_dir() and path.name.startswith(('result_','tmp_')):
                     self._remove(path)
             self.visible.clear_owned()
@@ -312,8 +306,60 @@ class CustomPipeline:
                             return
             self._prune_future=self.cleanup_pool.submit(drain)
 
+    def _park(self, entry):
+        """Keep only published files while there are no pinned readers."""
+        if self.directory.name != '.work' or entry.get('_parked') or not entry.get('_public_files'):
+            return
+        with self.visible.lock:
+            key = entry.get('_visible_key')
+            if (key in self.visible._changing or self.visible.owners.get(key) is not entry
+                    or entry.get('_visible_incomplete')):
+                return
+            try:
+                # Detach in one rename so a new reader can recreate its lease
+                # immediately, while slow recursive cleanup runs outside locks.
+                retired = self.directory / ('task-' + uuid.uuid4().hex)
+                entry['directory'].rename(retired)
+            except OSError:
+                return
+            entry['_parked'] = True
+            return retired
+
+    def restore(self, entry):
+        """Called under the pipeline lock before pinning an idle entry."""
+        if not entry.get('_parked'):
+            return True
+        with self.visible.lock:
+            key = entry['_visible_key']
+            if (key in self.visible._changing or self.visible.owners.get(key) is not entry
+                    or entry.get('_visible_incomplete')):
+                return False
+            staging = self.directory / ('task-' + uuid.uuid4().hex)
+            try:
+                create_task(staging)
+                for name in entry['_public_files']:
+                    source = entry['_public_target'] / name
+                    path = staging / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    version = entry['_published_versions'].get(name)
+                    try:
+                        os.link(source, path)
+                        check = path
+                    except OSError:
+                        shutil.copy2(source, path)
+                        check = source
+                    if version and self.visible.file_version(check) != version:
+                        raise OSError('Published frame was replaced')
+                staging.rename(entry['directory'])
+            except OSError:
+                self._pending_deletions.add(staging)
+                return False
+            entry.pop('_parked')
+            return True
+
     def _prune(self):
-        # Workers/coordinators only; no GUI or cache-state lock spans I/O.
+        # Only detach idle tasks under the lock. Delete their contents afterwards.
+        detached=[]
         remove=[]
         with self.lock:
             remove,self._retired_entries=self._retired_entries,[]
@@ -324,6 +370,9 @@ class CustomPipeline:
                         or entry['future'].cancelled() or entry['future'].exception() is not None
                         or (getattr(self,'active_names',None) is not None and entry.get('algorithm') not in self.active_names)):
                     self.entries.pop(key,None);remove.append((entry['directory'],entry))
+                elif not entry['pins'] and entry['future'].done():
+                    path=self._park(entry)
+                    if path:detached.append(path)
             retry=self._pending_deletions-{entry['directory'] for entry in self.entries.values()}
         for path,entry in remove:
             try:self.visible.remove(entry)
@@ -331,7 +380,8 @@ class CustomPipeline:
                 with self.lock:self._retired_entries.append((path,entry))
                 continue
             self._remove(path)
-        for path in retry:self._remove(path)
+        for path in (*retry,*detached):self._remove(path)
+        remove_empty_work(self.directory)
 
     def _input_signature(self,paths):
         signature=[];pixels=0
@@ -375,6 +425,7 @@ class CustomPipeline:
                     if self.closed or entry is None:continue
                     future=entry['future']
                     if not future.done() or future.cancelled() or future.exception() is not None:continue
+                    if not self.restore(entry):continue
                     entry['pins']+=1;entries.append(entry)
                     results[index]=future.result()
             # A preview mosaic is an export mosaic only when BOTH scales
@@ -397,6 +448,7 @@ class CustomPipeline:
                         if self.closed or entry is None or not entry.get('cacheable',True):continue
                         future=entry['future']
                         if not future.done() or future.cancelled() or future.exception() is not None:continue
+                        if not self.restore(entry):continue
                         entry['pins']+=1;entries.append(entry)
                         mosaics[index]=future.result()
                 results['_mosaics']=mosaics
@@ -494,11 +546,13 @@ class CustomPipeline:
                     if entry is not None and entry['future'].done():
                         try:
                             entry['future'].result()
+                            if not self.restore(entry):
+                                self._retired_entries.append((entry['directory'],entry))
+                                entry=None
                         except Exception:entry=None
                         if entry is None:self.entries.pop(key,None)
                     if entry is None:
-                        name=readable_name(registry[index][0],32)
-                        entry=dict(directory=self.directory/f'result_{name}__page_{batch+1:06d}__{uuid.uuid4().hex[:12]}',users=set(),pins=0,
+                        entry=dict(directory=self.directory/f'task-{uuid.uuid4().hex}',users=set(),pins=0,
                                    used=time.monotonic(),bytes=0,input_paths=paths,page=batch,cacheable=spec['cacheable'],algorithm=algorithm,jpeg_quality=cache_quality(manager),png_level=cache_png_level(manager))
                         self.entries[key]=entry;self.misses+=1
                         try:entry['future']=self._submit_process(manager,paths,index,spec,size,entry,owner,epoch,batch,cancelled)
@@ -561,7 +615,7 @@ class CustomPipeline:
             state.registry=manager._custom_algorithm_registry
             state.session=manager._custom_algorithm_session;state.preview=True
             state.sequence_context=(owner,epoch,batch)
-        temporary=self.directory/f'tmp_{uuid.uuid4().hex}'
+        temporary=self.directory/f'task-{uuid.uuid4().hex}'
         images=[];outputs=[]
         try:
             with ExitStack() as resources:
@@ -569,7 +623,7 @@ class CustomPipeline:
                 if spec.get('api_version') == 2 and spec['processing_mode'] == 'image':
                     # No parent compute permit: each full-resolution image owns
                     # its admission, decode, kernel, cache write and pixel lifetime.
-                    temporary.mkdir(parents=True)
+                    create_task(temporary)
                     names=processed_names(manager,paths)
                     sizes=[]
                     for path in paths:
@@ -605,7 +659,7 @@ class CustomPipeline:
                         raise ValueError('Custom main must return one Pillow image per input, in input order')
                     if stale():raise CancelledError()
                     self.request_prune()
-                    temporary.mkdir(parents=True)
+                    create_task(temporary)
                     names=processed_names(manager,paths)
                     preview_size=self._preview_size(manager,[image.size for image in images])
                     for name,image,source_path in zip(names,outputs,paths):
@@ -644,26 +698,26 @@ class CustomPipeline:
                 if not transient or attempt==6:raise
                 time.sleep(.01*2**attempt)
         algorithm=component(manager._custom_algorithm_registry[index][0])
-        visible=self.visible.root/algorithm/'processed'
+        visible=MediaLayout(self.visible.root.parent).processed(algorithm)
         entry['_public_target']=visible
         entry['_public_files']={name:entry['directory']/name for name in names}
         catalogs={}
         from .cache_layout import source_directory_names, source_names
         original_names=source_directory_names(manager)
         for name,source,relative in zip(names,paths,source_names(manager,paths)):
-            folder=Path(name).parts[1]
-            manifest=(Path('json')/(folder+'.json')).as_posix()
+            folder=Path(name).parts[0]
+            manifest=(Path(folder)/'source.json').as_posix()
             if manifest in catalogs:continue
             number=int(Path(relative).parts[0].removeprefix('source_'))-1
             value=source_record(manager,number,Path(source).parent)
             catalog_name=original_names.get(number,Path(value['path']).stem if value['media']=='video' else Path(value['path']).name)
-            source_catalog=self.visible.root.parent/'sources'/'json'/value['media']/(catalog_name+'.json')
+            source_catalog=MediaLayout(self.visible.root.parent).source(catalog_name)/'source.json'
             value.update(algorithm=manager._custom_algorithm_registry[index][0],
                 algorithm_path=str(Path(manager._custom_algorithm_registry[index][1]).absolute()),
                 cache_version=spec['cache_version'],
                 processed_encoding=cache_image_extension(manager),
                 raw_frames_path=str(Path(source).parent.absolute()),
-                processed_frames_path=str(visible/'frames'/folder),
+                processed_frames_path=str(visible/folder),
                 source_catalog=str(source_catalog))
             catalogs[manifest]=value
         entry['_public_metadata']=catalogs
@@ -787,8 +841,4 @@ class CustomPipeline:
             if not pending:break
             time.sleep(.05*(attempt+1))
             self._prune()
-        if self.directory.parent.name=='.work':
-            try:self.directory.rmdir()
-            except OSError:pass
-            try:self.directory.parent.rmdir()
-            except OSError:pass
+        remove_empty_work(self.directory)

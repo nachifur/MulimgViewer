@@ -3,6 +3,7 @@ import os
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
+from enum import Enum
 
 from PIL import Image
 
@@ -22,6 +23,13 @@ def frame_side_data(frame):
         except (TypeError, AttributeError):
             pass
     return frame.side_data
+
+
+def iter_frame_side_data(frame):
+    """Iterate payloads on PyAV versions returning either data or type keys."""
+    container = frame_side_data(frame)
+    for item in container:
+        yield container[item] if isinstance(item, Enum) else item
 
 
 @dataclass(frozen=True)
@@ -58,17 +66,17 @@ class NativeFrame:
     """Own the AVFrame, including its original planes, PTS and side data."""
     source: NativeSource
     index: int
-    _frame: object
+    frame: object
     size_bytes: int
 
     @property
     def planes(self):
-        return tuple(memoryview(p).toreadonly() for p in self._frame.planes)
+        return tuple(memoryview(p).toreadonly() for p in self.frame.planes)
 
     @property
     def metadata(self):
         # Extract on demand. Stream defaults stay separate from frame tags.
-        f = self._frame
+        f = self.frame
         return dict(
             format=f.format.name, size=(f.width, f.height), pts=f.pts, dts=f.dts,
             time_base=f.time_base, rotation=getattr(f, 'rotation', None),
@@ -78,7 +86,7 @@ class NativeFrame:
             strides=tuple(p.line_size for p in f.planes),
             colors={name: getattr(f, name, None) for name in _COLOR_FIELDS},
             stream_colors=dict(zip(_COLOR_FIELDS, self.source.colors)),
-            side_data=tuple((item.type.name, bytes(item)) for item in frame_side_data(f)))
+            side_data=tuple((item.type.name, bytes(item)) for item in iter_frame_side_data(f)))
 
 
 class NativeFrames:
@@ -114,7 +122,7 @@ class NativeFrames:
         weight = sum(p.buffer_size for p in frame.planes)
         if not weight:
             return
-        weight += 1024 + sum(item.buffer_size for item in frame_side_data(frame))
+        weight += 1024 + sum(item.buffer_size for item in iter_frame_side_data(frame))
         with self._lock:
             if weight > self.limit:
                 return

@@ -15,9 +15,9 @@ from io import BytesIO
 from pathlib import Path
 
 from .cache_layout import (
+    MediaLayout, create_task,
     CachedCanvas,
     cache_image_extension,
-    component,
     open_rendered_canvas,
     page_name,
     remove_page_catalog,
@@ -183,10 +183,12 @@ class MosaicPlan:
             entry=self.cache.entries.get(key)
             if entry is not None and entry['future'].done():
                 try:
-                    if not Path(entry['future'].result()[0]).is_file():entry=None
+                    if not self.cache.restore(entry) or not Path(entry['future'].result()[0]).is_file():
+                        self.cache._retired_entries.append((entry['directory'],entry))
+                        entry=None
                 except Exception:entry=None
             if entry is None:
-                entry=dict(directory=self.cache.directory/f'result_mosaic_{uuid.uuid4().hex}',
+                entry=dict(directory=self.cache.directory/f'task-{uuid.uuid4().hex}',
                     users=set(),pins=0,used=time.monotonic(),bytes=0,page=self.batch,
                     cacheable=index is None or specification(self.manager._custom_algorithm_registry,index)['cacheable'],algorithm=algorithm)
                 self.cache.entries[key]=entry
@@ -221,7 +223,8 @@ class MosaicPlan:
         prepare_started = time.perf_counter()
         manager=self.manager.video_stitch_snapshot()
         if image_inputs is not None:
-            manager._image_inputs = image_inputs
+            # This snapshot owns its private decoded input set.
+            manager._image_inputs = image_inputs  # skipcq: PYL-W0212
         manager.layout_params=params
         if index != self.reference:
             params[6] = list(self.reference_geometry.result())
@@ -280,7 +283,7 @@ class MosaicPlan:
                 try:
                     checkpoint()
                     self.cache.request_prune()
-                    entry['directory'].mkdir(parents=True, exist_ok=True)
+                    create_task(entry['directory'])
                     path=entry['directory']/page_name(self.batch,cache_image_extension(self.manager))
                     with open(path, 'wb') as stream:
                         if encoding is None:
@@ -297,8 +300,8 @@ class MosaicPlan:
                         entry['bytes']=amount
                         entry['reserved']=0
                     if stale():raise CancelledError()
-                    target=self.cache.visible.root/component(algorithm)/'stitched'
-                    entry['_public_target']=target;entry['_public_files']={'frames/'+path.name:path,'json/'+info.name:info}
+                    target=MediaLayout(self.cache.visible.root.parent).stitched(algorithm)
+                    entry['_public_target']=target;entry['_public_files']={path.name:path,info.name:info}
                     self.cache.publish_entry(entry,lambda:not self.cancelled())
                     with self.cache.lock:
                         entry['bytes']=amount+entry.get('_visible_copied',0);entry['reserved']=0
@@ -311,7 +314,8 @@ class MosaicPlan:
                     return str(path), state
                 except BaseException:
                     self.cache.visible.remove(entry)
-                    self.cache._remove(entry['directory'])
+                    # Retire this failed task through the cache-owned cleanup path.
+                    self.cache._remove(entry['directory'])  # skipcq: PYL-W0212
                     raise
                 finally:
                     with self.cache.lock:
@@ -433,8 +437,7 @@ class ImagePipeline:
 
     def __init__(self, directory, notify, dispatch):
         self.directory = Path(directory)
-        self.cache_root=(self.directory.parent.parent if self.directory.name=='frames' and self.directory.parent.name=='composed'
-                         else self.directory.parent)
+        self.cache_root = self.directory.parent
         self.notify, self.dispatch = notify, dispatch
         self.lock = threading.RLock()
         self.page_io_lock = FileLocks()
@@ -465,7 +468,8 @@ class ImagePipeline:
         self._legacy_cleaned = False
         self._published_files = {}
         self._jumped = False
-        self.processing = CustomPipeline(self.cache_root/'.work'/'processed',public_root=self.cache_root/'algorithms')
+        layout = MediaLayout(self.cache_root)
+        self.processing = CustomPipeline(layout.work, public_root=layout.algorithms)
         self.processing.mosaic_stage=MosaicStage(self.processing)
 
     def _schedule(self):
@@ -550,7 +554,7 @@ class ImagePipeline:
         try:
             if window is not None:
                 if catalog_pending:
-                    write_source_catalog(template, self.cache_root, split_media=True)
+                    write_source_catalog(template, self.cache_root, prune=True)
                     with self.lock:
                         if self.closed or generation != self.generation:
                             return
@@ -666,7 +670,6 @@ class ImagePipeline:
             # Holding a state lock over directory scanning would block requests.
             self.lock.release()
             try:
-                self.directory.mkdir(parents=True, exist_ok=True)
                 if not self._legacy_cleaned:
                     self._legacy_cleaned = True
                     root=self.cache_root.resolve()

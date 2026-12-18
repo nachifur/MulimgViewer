@@ -6,6 +6,7 @@ import os
 from bisect import bisect_right
 from itertools import accumulate
 from pathlib import Path
+from typing import Sequence
 
 from .image_encoding import manager_cache_format
 from .status_bar import ImageSourceIndex
@@ -101,6 +102,9 @@ class ImgData():
     """Multi-image database.
     Multi-image browsing, path management, loading multi-image data, automatic layout layout, etc. """
 
+    path_list: Sequence[str]
+    name_list: Sequence
+
     def init(self, input_path, type=2, parallel_to_sequential=False, action_count=None, img_count=None,video_mode=False,video_fps_list=[],video_num_list=[],skip=0):
         self.input_path = input_path
         self.type = type
@@ -147,7 +151,7 @@ class ImgData():
         elif self.type == 1:
             # one_dir_mul_dir_manual
             self.path_list = [path
-                            for path in self.input_path if Path(path).is_dir()]
+                            for path in self.input_path if self.video_mode or Path(path).is_dir()]
             if len(self.path_list) != 0:
                 self.name_list = self.get_name_list()
             else:
@@ -237,7 +241,7 @@ class ImgData():
         output = []
         self.dataset_mode = False
         for path in self.path_list:
-            names = flat_names
+            names = [] if self.video_mode else flat_names
             if names is None:
                 _, names = self._scan_folder(path)
             large_dataset = len(names) > 100

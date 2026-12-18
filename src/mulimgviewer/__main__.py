@@ -19,6 +19,28 @@ def __getattr__(name):
     raise AttributeError(name)
 
 
+def _desktop_fault_log():
+    """Keep native crash traces available after a windowed process exits."""
+    import faulthandler
+    import os
+    from pathlib import Path
+
+    if faulthandler.is_enabled():
+        return None
+    try:
+        directory = Path(os.environ.get('MULIMGVIEWER_PROFILE_DIR') or Path.home() / '.mulimgviewer')
+        directory.mkdir(parents=True, exist_ok=True)
+        stream = (directory / 'desktop-fault.log').open('ab')
+        try:
+            faulthandler.enable(file=stream)
+        except Exception:
+            stream.close()
+            raise
+        return stream
+    except (OSError, RuntimeError):
+        return None
+
+
 def main():
     from .release_version import __version__
     parser = argparse.ArgumentParser(description='Compare images and videos in the desktop or browser interface.')
@@ -61,7 +83,14 @@ def main():
         except AttributeError:
             ctypes.windll.user32.SetProcessDPIAware()
     from .desktop.app import MainAPP
-    MainAPP(file_name).MainLoop()
+    log = _desktop_fault_log() if sys.platform == 'win32' else None
+    try:
+        MainAPP(file_name).MainLoop()
+    finally:
+        if log is not None:
+            import faulthandler
+            faulthandler.disable()
+            log.close()
 
 
 def main_web():

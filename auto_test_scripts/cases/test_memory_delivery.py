@@ -35,12 +35,12 @@ class PageEncodingTests(unittest.TestCase):
             with self.subTest(extension=extension), BytesIO() as expected:
                 save_cache_image(image, expected, extension, jpeg_quality=74, png_level=6)
                 source = PageEncoding(image, extension, 74, 6)
-                with patch('mulimgviewer.src.cache_layout.save_cache_image', side_effect=OSError('interrupted')):
-                    with self.assertRaisesRegex(OSError, 'interrupted'):
-                        source.get_bytes()
+                with patch('mulimgviewer.src.cache_layout.save_cache_image', side_effect=OSError('interrupted')), \
+                        self.assertRaisesRegex(OSError, 'interrupted'):
+                    source.get_bytes()
                 with patch('mulimgviewer.src.cache_layout.save_cache_image', wraps=save_cache_image) as encode, \
                         ThreadPoolExecutor(4) as readers:
-                    payloads = list(readers.map(lambda _: source.get_bytes(), range(12)))
+                    payloads = list(readers.map(lambda _, source=source: source.get_bytes(), range(12)))
                 self.assertEqual(encode.call_count, 1)
                 self.assertEqual(payloads[0], expected.getvalue())
                 self.assertTrue(all(data is payloads[0] for data in payloads))

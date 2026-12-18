@@ -69,7 +69,9 @@ class ConversionTests(unittest.TestCase):
 
         def convert(target):
             with patch.object(decoder, '_read_frames', return_value=[(0, frame)]):
-                return next(decoder.frames(0, 0, 1, lambda: False, True, shared_preview=target))[1]
+                result = next(decoder.frames(0, 0, 1, lambda: False, True, shared_preview=target), None)
+                self.assertIsNotNone(result)
+                return result[1]
 
         self.assertEqual(decoder.bytes_hint, 24 * area)
         self.assertIsInstance(convert((80, 45)), NativePreview)
@@ -202,9 +204,9 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(preview.mode, 'RGB')
             self.assertIsNone(DecoderSession.take_png(preview))
             self.assertEqual(preview.to_image().tobytes(), reference.tobytes())
-            del frame
+            frame = None
             self.decoder.close()
-            def resize(args):
+            def resize(args, preview=preview, reference=reference):
                 size, method, gap = args
                 actual = preview.resize(size, method, reducing_gap=gap)
                 expected = reference.resize(size, method, reducing_gap=gap)
@@ -229,7 +231,6 @@ class ConversionTests(unittest.TestCase):
             self.assertIsNone(self.decoder._shared_preview(frame, (17, 9)))
 
     def test_padding_is_not_alpha_and_stride_is_validated(self):
-        from types import SimpleNamespace
         plane = bytearray((200, 10, 90, 0, 7, 8, 9, 234, 1, 2, 3, 4) * 3)
         class Plane(bytearray):
             line_size = 12

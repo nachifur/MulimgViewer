@@ -653,6 +653,16 @@ class PlaybackPacer:
     times of a burst. One recency-weighted active-time/page window smooths the result.
     Deadline protection is applied after smoothing so warnings are not delayed.
     """
+
+    context: object
+    active_since: Optional[float]
+    checkpoint: Optional[float]
+    produced: int
+    first_ready: bool
+    last_activity: Optional[float]
+    recovering: bool
+    resumed_at: Optional[float]
+
     def __init__(self):
         self.lock = threading.RLock()
         self.reset()

@@ -83,9 +83,18 @@ def save_cache_image(image,path,extension,checkpoint=None,jpeg_quality=100,png_l
     if checkpoint is not None and hasattr(path,'write') and not short_jpeg:
         original=path
         class Writer:
-            def write(self,data):checkpoint();return original.write(data)
-            def flush(self):return original.flush()
-            def fileno(self):raise io.UnsupportedOperation('Use cancellable write chunks')
+            @staticmethod
+            def write(data):
+                checkpoint()
+                return original.write(data)
+
+            @staticmethod
+            def flush():
+                return original.flush()
+
+            @staticmethod
+            def fileno():
+                raise io.UnsupportedOperation('Use cancellable write chunks')
         path=Writer()
     # The encoder reads the same mapping. Paging of temporary canvas pixels
     # is managed by the OS and needs no synchronous writeback before encoding.
@@ -142,6 +151,72 @@ def component(name):
     return value
 
 
+class MediaLayout:
+    """Shared cache/export paths. Resolving a path never creates a directory."""
+
+    STITCH_IMAGES = 'stitch_images'
+    PROCESSED_IMG = 'processed_img'
+    SELECT_IMAGES = 'select_images'
+
+    def __init__(self, root):
+        self.root = Path(root)
+        self.sources = self.root / 'sources'
+        self.algorithms = self.root / 'algorithms'
+        self.composed = self.root / 'composed'
+        self.work = self.root / '.work'
+
+    def source(self, name):
+        return self.sources / component(name)
+
+    def frames(self, name):
+        return self.source(name) / 'frames'
+
+    def algorithm(self, name):
+        return self.algorithms / component(name)
+
+    def processed(self, name):
+        return self.algorithm(name) / self.PROCESSED_IMG
+
+    def stitched(self, name):
+        return self.algorithm(name) / self.STITCH_IMAGES
+
+
+# A concurrent last-reader cleanup must not remove .work between mkdir
+# of the parent and creation of a new task. Never hold this during encoding.
+_work_lock = threading.Lock()
+
+
+def create_task(path):
+    with _work_lock:
+        Path(path).mkdir(parents=True, exist_ok=True)
+
+
+def remove_empty_work(work):
+    if work.name == '.work':
+        with _work_lock:
+            try:
+                work.rmdir()
+            except OSError:
+                pass
+
+
+@contextmanager
+def task_directory(root):
+    from tempfile import TemporaryDirectory
+    if root is None:
+        with TemporaryDirectory(prefix='mulimg-task-') as directory:
+            yield Path(directory)
+        return
+    work = MediaLayout(root).work
+    path = work / ('task-' + uuid.uuid4().hex)
+    try:
+        yield path
+    finally:
+        if path.exists():
+            shutil.rmtree(path)
+        remove_empty_work(work)
+
+
 def source_names(manager, paths, *, readable=False, deduplicate=True):
     from .status_bar import key
     index=getattr(manager,'_status_source_index',None)
@@ -163,22 +238,21 @@ def source_names(manager, paths, *, readable=False, deduplicate=True):
 
 
 def processed_names(manager, paths):
-    """Mirror source directory names beneath processed/frames, keeping stems."""
+    """Mirror source directory names beneath processed_img, keeping stems."""
     directories=source_directory_names(manager)
     result=[]
     for path,name in zip(paths,source_names(manager,paths)):
         relative=Path(name)
         number=int(relative.parts[0].removeprefix('source_'))-1
         directory=directories.get(number,Path(path).parent.name)
-        result.append((Path('frames')/directory/Path(*relative.parts[1:])).with_suffix(
+        result.append((Path(directory)/Path(*relative.parts[1:])).with_suffix(
             '.'+cache_image_extension(manager)).as_posix())
     return result
 
 
 def page_catalog_path(image_path):
     path=Path(image_path)
-    root=path.parent.parent if path.parent.name=='frames' else path.parent
-    return root/'json'/(path.stem+'.json')
+    return path.with_suffix('.json')
 
 
 def write_page_catalog(image_path,batch,media,inputs,size=None):
@@ -242,16 +316,16 @@ def source_directory_names(manager):
     return dict(zip((number for _,number in ordered),video_source_names(labels,directories=not video)))
 
 
-def write_source_catalog(manager, root, split_media=False):
-    root=Path(root)/'sources'
+def write_source_catalog(manager, root, prune=False):
+    layout=MediaLayout(root)
+    root=layout.sources
     video=bool(getattr(manager,'video_mode',False))
-    if split_media:root=root/'json'/('video' if video else 'image')
     names=source_directory_names(manager)
     folders=source_folders(manager)
     published=set()
     for path,number in folders.items():
         name=names.get(number,f'source_{number+1:03d}')
-        target=root/(name+'.json') if split_media else root/name/'source.json'
+        target=layout.source(name)/'source.json'
         target.parent.mkdir(parents=True,exist_ok=True)
         value=source_record(manager,number,path)
         serialized = json.dumps(value, ensure_ascii=False, indent=2)
@@ -262,20 +336,22 @@ def write_source_catalog(manager, root, split_media=False):
                 if stat.S_ISREG(target.lstat().st_mode):
                     with target.open(encoding='utf-8') as existing:
                         if existing.read(len(serialized) + 1) == serialized:
-                            published.add(target.name)
+                            published.add(target.parent.name)
                             continue
             except (OSError, UnicodeError):
                 pass
         temporary=target.with_name('__tmp_'+uuid.uuid4().hex)
         temporary.write_text(serialized, encoding='utf-8')
         os.replace(temporary,target)
-        published.add(target.name)
-    if split_media:
-        for target in root.glob('*.json'):
-            if target.name in published:continue
+        published.add(target.parent.name)
+    if prune:
+        for target in root.glob('*/source.json'):
+            if target.parent.name in published or target.parent.resolve().parent!=root.resolve():continue
             try:
                 value=json.loads(target.read_text(encoding='utf-8'))
-                if value.get('media')==('video' if video else 'image') and 'source' in value and 'path' in value:target.unlink()
+                if 'media' in value and 'source' in value and 'path' in value:
+                    target.unlink()
+                    target.parent.rmdir()
             except (OSError,ValueError,AttributeError):pass
 
 
@@ -373,7 +449,7 @@ class VisibleCache:
         with self.lock:
             for algorithm in self.root.iterdir():
                 if not algorithm.is_dir():continue
-                for kind in ('processed','stitched'):
+                for kind in (MediaLayout.PROCESSED_IMG, MediaLayout.STITCH_IMAGES):
                     target=self._inside(algorithm/kind)
                     if target.is_dir():shutil.rmtree(str(target))
                 try:algorithm.rmdir()
@@ -421,6 +497,7 @@ class VisibleCache:
             previous=self.owners.get(owner_key)
             old_names=set(previous.get('_visible_names',())) if previous is not None else set()
             copied=0
+            versions={}
             for name,source in files.items():
                 path=self._inside(target/name,checked,create=True)
                 try:
@@ -441,8 +518,13 @@ class VisibleCache:
                         os.replace(temporary, path)
                     finally:
                         temporary.unlink(missing_ok=True)
+                if owner.get('_public_metadata'):
+                    # Several pages can publish the same processed source name.
+                    # A later lease must never silently pick up a replacement.
+                    versions[name] = self.file_version(path)
                 names.append(name)
                 self._track(path,owner_key)
+            owner['_published_versions'] = versions
             for name,value in (metadata or {}).items():
                 path=Path(os.path.abspath(target/name))
                 # Source descriptors are shared by pages and are immutable until
@@ -472,6 +554,11 @@ class VisibleCache:
             if previous is not None and self.release is not None:
                 self.release(previous,previous.get('_visible_copied',0))
             owner['_visible_copied']=copied
+
+    @staticmethod
+    def file_version(path):
+        info = path.stat()
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
     def current(self,owner):
         target=owner.get('_visible_target')
@@ -568,8 +655,14 @@ def clear_cache_on_startup(root):
             time.sleep(.05*(attempt+1))
 
 
-def schedule_cache_removal(root,pools=(),futures=(), *, temporary=None):
-    if temporary is None:
+def schedule_cache_removal(root,pools=(),futures=(), *, temporary=None, session=None, reader=None):
+    if session is not None:
+        root = Path(root).absolute()
+        if (root.parent != Path(session.name).resolve() or root.resolve() != root
+                or root.name.partition('-')[0] not in ('video', 'image')
+                or not root.name.partition('-')[2].isdecimal()):
+            raise ValueError('Invalid session batch directory')
+    elif temporary is None:
         root = _cache_root(root)
     else:
         owned = Path(temporary.name).absolute()
@@ -581,6 +674,9 @@ def schedule_cache_removal(root,pools=(),futures=(), *, temporary=None):
     except FileNotFoundError:identity=None
 
     def finish():
+        if reader is not None:
+            from concurrent.futures import wait
+            wait([reader])
         for pool in pools:
             if pool is not None:pool.shutdown(wait=True)
         for future in futures:

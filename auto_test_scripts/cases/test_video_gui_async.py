@@ -142,6 +142,12 @@ class VideoGuiAsyncTests(unittest.TestCase):
         """Wait for the current page after asynchronous cache invalidation."""
         return self.frame.session.video_pipeline.is_display_current(self.frame.session.displayed_video_key)
 
+    def video_file_ready(self):
+        """Wait for disk publication when a test reads the actual cache file."""
+        session = self.frame.session
+        path = session.video_pipeline._cached_batch_path(session.cfg.batch_idx)  # skipcq: PYL-W0212
+        return self.video_page_ready() and path is not None
+
     def test_independent_browser_and_desktop_video_sessions_agree_after_index_jump(self):
         from mulimgviewer.browser.browser_controls import BrowserSession
 
@@ -766,7 +772,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.pump_until(lambda: (self.frame.session.displayed_video_key or (None,))[0] == 20)
         entered, release = threading.Event(), threading.Event()
         vm = self.frame.session.video_pipeline
-        original = vm._prepare_video_image
+        original = vm.prepare_video_image
         displayed = []
         paint = self.frame.display_bitmap
         def delayed(*args, **kwargs):
@@ -781,7 +787,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             return paint(*args, **kwargs)
         try:
             self.frame.session.displayed_video_key = None
-            with patch.object(vm, '_prepare_video_image', delayed), patch.object(self.frame, 'display_bitmap', record):
+            with patch.object(vm, 'prepare_video_image', delayed), patch.object(self.frame, 'display_bitmap', record):
                 self.frame.show_img()
                 self.assertTrue(entered.wait(3))
                 self.frame.session.cfg.batch_idx = 24
@@ -1636,10 +1642,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
             samples=[]
             if video:
                 commit = VideoManager._commit_page
-                def sample_commit(vm, page, config, canvas):
+                def sample_commit(vm, page, config, canvas, append=samples.append, commit=commit):
                     writer = vm._page_writer
                     with writer.condition:
-                        samples.append(0 < writer.bytes <= writer.limit and 0 < writer.pending <= writer.capacity)
+                        append(0 < writer.bytes <= writer.limit and 0 < writer.pending <= writer.capacity)
                     return commit(vm, page, config, canvas)
                 observer = patch.object(VideoManager, '_commit_page', sample_commit)
             else:
@@ -1647,7 +1653,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             with observer:
                 self.frame.refresh(None)
                 if video:
-                    self.pump_until(lambda: self.video_page_ready() and samples)
+                    self.pump_until(lambda sample_count=samples.__len__: self.video_page_ready() and sample_count())
                 else:self.pump_until(lambda:self.frame.session.image_pipeline.displayed_key is not None)
             self.assertTrue(samples)
             self.assertTrue(all(count>0 for count in samples))
@@ -1954,6 +1960,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertLess(height,4*1000,'Unused image-unit cells must not become full-height images')
         self.assertEqual(list(self.frame.session.manager.layout_params[4]),[1,1])
         self.assertGreater(width*height*16,self.frame.session.cfg.memory_budget)
+        self.pump_until(self.video_file_ready)
         self.assertTrue(Path(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]).is_file())
 
     def test_hiding_viewer_controls_moves_focus_to_the_canvas(self):
@@ -2404,7 +2411,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 self.assertEqual('Original' in names,show_original)
                 self.assertEqual(names,({'Original'} if show_original else set())|{registry[i][0] for i in selected})
                 cache=self.frame.session.image_pipeline.processing
-                self.assertTrue(list((cache.visible.root/'original'/'stitched'/'frames').glob('*.png')))
+                self.assertTrue(list((cache.visible.root/'original'/'stitch_images').glob('*.png')))
 
     def test_shrinking_algorithm_canvas_retires_hidden_processing_and_mosaic_caches(self):
         from mulimgviewer.src.custom_func import main as functions
@@ -2426,8 +2433,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
             names=[entry[0] for entry in registry if entry[0]!='Original']
             root=pipeline.processing.visible.root
             for name in names:
-                self.assertTrue(list((root/name/'processed').rglob('*.png')),name)
-                self.assertTrue(list((root/name/'stitched'/'frames').glob('*.png')),name)
+                self.assertTrue(list((root/name/'processed_img').rglob('*.png')),name)
+                self.assertTrue(list((root/name/'stitch_images').glob('*.png')),name)
             calls=[];original=functions.main
             def process(calls,original,*args,**kwargs):
                 calls.append(kwargs.get('algorithm_type'))
@@ -2535,6 +2542,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
             self.pump_until(self.video_page_ready)
             self.assertNotEqual(self.frame.session.video_pipeline._window_token,old_token)
             self.assertEqual(self.frame.session.cfg.cache_save_format,1)
+            self.pump_until(self.video_file_ready)
             with Image.open(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]) as image:
                 self.assertEqual(image.format,'PNG')
             self.frame.output_scale.ChangeValue('1,0.5')
@@ -2552,7 +2560,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 if not video:self._use_image_input()
                 self.frame.refresh(None)
                 if video:
-                    self.pump_until(self.video_page_ready)
+                    self.pump_until(self.video_file_ready)
                     composed=Path(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx])
                 else:
                     pipeline=self.frame.session.image_pipeline
@@ -2579,8 +2587,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.warm_current_window()
         self.frame.cache_save_format.SetSelection(1)
         self.frame.refresh(None)
-        self.pump_until(lambda:self.video_page_ready()
-            and self.frame.session.manager.flist and all(Path(p).suffix=='.png' for p in self.frame.session.manager.flist))
+        self.pump_until(lambda:self.video_file_ready()
+            and self.frame.session.manager.flist
+            and all(Path(p).suffix=='.png' and Path(p).is_file() for p in self.frame.session.manager.flist))
         self.assertEqual(self.frame.session.cfg.cache_save_format,1)
         with Image.open(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx]) as image:
             self.assertEqual(image.format,'PNG')
@@ -2596,7 +2605,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         pdfs=list(output.rglob('*.pdf'));self.assertTrue(pdfs)
         for p in pdfs:self.assertNotIn(b'/DCTDecode',p.read_bytes(),str(p))
         self.frame.cache_save_format.SetSelection(0);self.frame.refresh(None)
-        self.pump_until(lambda:self.video_page_ready()
+        self.pump_until(lambda:self.video_file_ready()
             and self.frame.session.manager.flist and all(Path(p).suffix=='.jpeg' for p in self.frame.session.manager.flist))
         composed=Path(self.frame.session.cfg.cache_img[self.frame.session.cfg.batch_idx])
         self.assertEqual(composed.suffix,'.jpeg')
@@ -3156,8 +3165,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
         pipeline=self.frame.session.image_pipeline
         self.pump_until(lambda:pipeline.displayed_key is not None and not pipeline.running)
         root=pipeline.processing.visible.root
-        self.assertTrue((root/'Gaussian Blur'/'stitched'/'frames'/'page_000021.png').is_file())
-        self.assertTrue((root/'original'/'stitched'/'frames'/'page_000021.png').is_file())
+        self.assertTrue((root/'Gaussian Blur'/'stitch_images'/'page_000021.png').is_file())
+        self.assertTrue((root/'original'/'stitch_images'/'page_000021.png').is_file())
         self.assertFalse((root/'Image Darkening').exists())
 
     def test_algorithm_canvas_retains_blank_row_without_background_cropping(self):
@@ -3252,7 +3261,7 @@ class VideoGuiAsyncTests(unittest.TestCase):
         pipeline=self.frame.session.image_pipeline;cache=pipeline.processing
         self.pump_until(lambda:pipeline.displayed_key is not None and len(pipeline.cache)==13 and not pipeline.running)
         for name in ('original','Gaussian Blur','Image Darkening','Image Enhancement'):
-            self.assertTrue((cache.visible.root/name/'stitched'/'frames'/'page_000021.png').is_file())
+            self.assertTrue((cache.visible.root/name/'stitch_images'/'page_000021.png').is_file())
         count=cache.mosaic_stage.completed;processed=cache.misses
         self.frame.func_layout_vertical.SetValue(not self.frame.func_layout_vertical.GetValue())
         self._apply_test_algorithm_settings()
@@ -3879,8 +3888,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
         vm=frame.session.video_pipeline
         cfg.real_video_path=[str(Path('sample.mp4').absolute())]*2
         vm.init_video_frame_cache()
-        self.assertEqual([Path(path).name for path in cfg.video_path],['sample','sample_002'])
-        self.assertTrue(all(Path(path).parent==Path('cache_frames/sources/frames/video') for path in cfg.video_path))
+        self.assertEqual([Path(path).parent.name for path in cfg.video_path],['sample','sample_002'])
+        self.assertTrue(all(Path(path).parent.parent==Path('cache_frames/sources') for path in cfg.video_path))
 
     def test_native_video_refresh_probes_off_gui_and_preserves_page_on_failure(self):
         frame, session = self.frame, self.frame.session
@@ -3939,11 +3948,11 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertTrue(frame._open_input(paths, 2, video=True))
         frame.refresh(None)
         self.pump_until(self.video_page_ready)
-        root=Path('cache_frames/sources/json/video')
-        self.pump_until(lambda:{p.name for p in root.glob('*.json')}=={'01.json','02.json'})
+        root=Path('cache_frames/sources')
+        self.pump_until(lambda:{p.parent.name for p in root.glob('*/source.json')}=={'01','02'})
         for original,path in zip(cfg.real_video_path,cfg.video_path):
-            self.assertEqual(Path(path).name,Path(original).stem)
-            record=json.loads((root/(Path(original).stem+'.json')).read_text(encoding='utf-8'))
+            self.assertEqual(Path(path).parent.name,Path(original).stem)
+            record=json.loads((root/Path(original).stem/'source.json').read_text(encoding='utf-8'))
             self.assertEqual(record['path'],original)
         self.assertFalse((Path(cfg.video_path[0])/'source.json').exists())
 
@@ -3958,18 +3967,18 @@ class VideoGuiAsyncTests(unittest.TestCase):
         cached=Path(pipeline.cache[frame.session.cfg.batch_idx][0])
         self.assertTrue(original.is_file())
         self.assertEqual(original.parent.resolve(),Path('images/a').resolve())
-        self.assertFalse((root/'frames/image').exists())
+        self.assertFalse((root/'a'/'frames').exists())
         for folder in ('a','b'):
-            record=json.loads((root/'json/image'/(folder+'.json')).read_text(encoding='utf-8'))
+            record=json.loads((root/folder/'source.json').read_text(encoding='utf-8'))
             self.assertEqual(record['path'],str(Path('images',folder).absolute()))
         frame._seek_display_page(59)
         self.pump_until(lambda:pipeline.displayed_key is not None and pipeline.displayed_key[1]==58)
         self.pump_until(lambda:not cached.exists())
         self.assertTrue(original.is_file(),'Cache pruning must never remove the input image')
         self.assertEqual(Path(frame.session.manager.flist[0]).resolve(),Path('images/a/058.png').resolve())
-        self.assertFalse((root/'frames/image').exists())
+        self.assertFalse((root/'a'/'frames').exists())
 
-    def test_algorithm_and_composed_cache_separate_frames_json_and_prune_together(self):
+    def test_algorithm_and_composed_cache_pair_frames_json_and_prune_together(self):
         from mulimgviewer.src.cache_layout import source_directory_names
         frame=self.frame
         for video in (True,False):
@@ -3983,37 +3992,35 @@ class VideoGuiAsyncTests(unittest.TestCase):
             batch=frame.session.cfg.batch_idx
             filename=f'page_{batch+1:06d}.png'
             root=Path('cache_frames')
-            composed=root/'composed/frames'/filename
-            composed_json=root/'composed/json'/Path(filename).with_suffix('.json')
+            composed=root/'composed'/filename
+            composed_json=root/'composed'/Path(filename).with_suffix('.json')
             self.assertTrue(composed.is_file())
             self.assertTrue(composed_json.is_file())
             self.assertEqual(json.loads(composed_json.read_text(encoding='utf-8'))['size'],list(frame.img_size))
             for name in ('original','Image Darkening'):
-                base=root/'algorithms'/name/'stitched'
-                self.assertTrue((base/'frames'/filename).is_file())
-                self.assertTrue((base/'json'/Path(filename).with_suffix('.json')).is_file())
-                self.assertEqual({p.name for p in base.iterdir()},{'frames','json'})
-            processed=root/'algorithms/Image Darkening/processed'
+                base=root/'algorithms'/name/'stitch_images'
+                self.assertTrue((base/filename).is_file())
+                self.assertTrue((base/Path(filename).with_suffix('.json')).is_file())
+                self.assertFalse(any(p.is_dir() for p in base.iterdir()))
+            processed=root/'algorithms/Image Darkening/processed_img'
             names=source_directory_names(frame.session.manager)
             for directory in names.values():
-                self.assertTrue((processed/'frames'/directory).is_dir())
-                metadata=processed/'json'/(directory+'.json')
+                self.assertTrue((processed/directory).is_dir())
+                metadata=processed/directory/'source.json'
                 self.assertTrue(metadata.is_file())
                 descriptor=json.loads(metadata.read_text(encoding='utf-8'))
                 self.assertTrue(Path(descriptor['source_catalog']).is_file())
-                self.assertEqual(Path(descriptor['processed_frames_path']).resolve(),(processed/'frames'/directory).resolve())
-            for directory in names.values():
-                self.assertFalse(list((processed/'frames'/directory).glob('*.json')))
-            self.assertFalse(list((root/'composed/frames').glob('*.json')))
+                self.assertEqual(Path(descriptor['processed_frames_path']).resolve(),(processed/directory).resolve())
+            self.assertEqual(composed_json,composed.with_suffix('.json'))
             target=60 if batch<40 else 21
             frame._seek_display_page(target)
             if video:self.pump_until(self.video_page_ready)
             else:self.pump_until(lambda:frame.session.image_pipeline.displayed_key is not None and frame.session.image_pipeline.displayed_key[1]==target-1)
             self.pump_until(lambda:not composed.exists() and not composed_json.exists())
             for name in ('original','Image Darkening'):
-                base=root/'algorithms'/name/'stitched'
-                self.pump_until(lambda base=base:not (base/'frames'/filename).exists() and
-                    not (base/'json'/Path(filename).with_suffix('.json')).exists())
+                base=root/'algorithms'/name/'stitch_images'
+                self.pump_until(lambda base=base, filename=filename:not (base/filename).exists() and
+                    not (base/Path(filename).with_suffix('.json')).exists())
 
     def test_original_image_paths_and_catalog_support_all_input_modes(self):
         self._use_image_input();frame=self.frame
@@ -4030,10 +4037,10 @@ class VideoGuiAsyncTests(unittest.TestCase):
                 frame.refresh(None)
                 pipeline=frame.session.image_pipeline
                 self.pump_until(lambda:pipeline.displayed_key is not None and pipeline.displayed_key[1]==0)
-                self.assertFalse((root/'frames/image').exists())
+                self.assertFalse((root/'a'/'frames').exists())
                 self.assertTrue(all(Path(path).is_file() for path in frame.session.manager.flist))
                 for folder in expected:
-                    self.assertTrue((root/'json/image'/(folder+'.json')).is_file())
+                    self.assertTrue((root/folder/'source.json').is_file())
                     self.assertTrue(any(Path(path).resolve()==Path('images',folder,'000.png').resolve()
                         for path in frame.session.manager.flist))
 
@@ -4067,8 +4074,8 @@ class VideoGuiAsyncTests(unittest.TestCase):
                         else:
                             self.assertTrue(Path(entry['algorithm_path']).is_file(),entry)
                         if entry.get('processed'):
-                            self.assertIn('processed',Path(entry['path']).parts)
-                            self.assertEqual(Path(entry['path']).parent.parent.name,'frames')
+                            self.assertIn('processed_img',Path(entry['path']).parts)
+                            self.assertEqual(Path(entry['path']).parent.parent.name,'processed_img')
                             self.assertFalse(any(part.startswith('page_') for part in Path(entry['path']).parts))
                         x,y=self.frame.session.manager.xy_grid[grid]
                         event=Mock();event.GetPosition.return_value=(int(x)+1,int(y)+1)

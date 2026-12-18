@@ -308,23 +308,25 @@ class VideoWriterTests(unittest.TestCase):
                 release.set()
 
     def test_retry_enospc_sharing_violation_and_directory_failure(self):
+        def make_commit(attempts, code, commit):
+            def fail_twice(manager, page, config, canvas):
+                if not page.batch:
+                    attempts.append(page)
+                    if len(attempts) < 3:
+                        raise OSError(code, 'injected cache fault')
+                return commit(manager, page, config, canvas)
+            return fail_twice
+
         for code in (errno.ENOSPC, errno.EACCES, errno.ENOTDIR):
             with self.subTest(code=code):
                 session = self.session()
                 attempts = []
                 commit = VideoManager._commit_page
 
-                def fail_twice(manager, page, config, canvas):
-                    if not page.batch:
-                        attempts.append(page)
-                        if len(attempts) < 3:
-                            raise OSError(code, 'injected cache fault')
-                    return commit(manager, page, config, canvas)
-
-                with patch.object(VideoManager, '_commit_page', fail_twice):
+                with patch.object(VideoManager, '_commit_page', make_commit(attempts, code, commit)):
                     session.load([str(SOURCE)], OPTIONS)
                     vm = session.video_pipeline
-                    path = Path(self.wait_for(session, lambda: vm._cached_batch_path(0)))
+                    path = Path(self.wait_for(session, lambda vm=vm: vm._cached_batch_path(0)))
                     self.assertEqual(len(attempts), 3)
                     self.assertIs(attempts[0], attempts[-1])
                     self.assertEqual(vm._produced_pages, 1)
@@ -484,10 +486,15 @@ class VideoWriterTests(unittest.TestCase):
                     release.set()
                 self.assertTrue(vm._page_writer.drain(5))
                 self.assertIsNone(vm._cached_batch_path(0))
+                # The second scenario needs a new write. Revisiting an old
+                # page can reuse its memory frame or a prefetched disk page.
+                session.close()
+                session = self.session()
                 entered.clear()
                 release.clear()
-                session.request_frame_async(0)
                 try:
+                    session.load([str(SOURCE)], OPTIONS)
+                    vm = session.video_pipeline
                     self.assertTrue(entered.wait(5))
                     # A new source may reuse the same cache paths. Simulate
                     # the operating system completing I/O during retirement.

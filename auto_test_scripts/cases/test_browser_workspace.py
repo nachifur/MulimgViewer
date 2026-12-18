@@ -101,9 +101,9 @@ class BrowserWorkspaceTests(unittest.TestCase):
         launch.assert_called_once_with('http://127.0.0.1:51234/')
 
         with patch.object(app, 'ViewerServer', return_value=blocked), \
-                patch.object(app.webbrowser, 'open') as launch:
-            with self.assertRaisesRegex(OSError, 'local port'):
-                app.start(self.session)
+                patch.object(app.webbrowser, 'open') as launch, \
+                self.assertRaisesRegex(OSError, 'local port'):
+            app.start(self.session)
         launch.assert_not_called()
 
     def test_standalone_start_opens_the_viewer_directly_and_handles_launch_failure(self):

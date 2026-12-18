@@ -65,7 +65,7 @@ class DeferredFramesTests(unittest.TestCase):
                     view, page, path = self.open_video(enabled, cache_save_format=fmt)
                     self.assertEqual(path.exists(), not enabled)
                     native = view.video_pipeline
-                    bitmap = native._prepare_video_image(page.path, (), page.state['_rendered_canvas_size'])[0]
+                    bitmap = native.prepare_video_image(page.path, (), page.state['_rendered_canvas_size'])[0]
                     before = pixels(view.frame), bitmap.tobytes()
                     with tempfile.TemporaryDirectory() as out:
                         view.handle(dict(action='save', directory=out, output=2,
@@ -74,14 +74,131 @@ class DeferredFramesTests(unittest.TestCase):
                         exports = [pixels(f) for f in sorted(Path(out).rglob('*.png'))]
                         self.assertTrue(exports, view.save_status)
                     if enabled:
-                        self.assertFalse(path.exists())
+                        self.assertTrue(path.is_file())
                         native._pixel_cache.clear()
-                        job = native.request_original(path, view.raw_files[path])
-                        job.result(timeout=15)
+                        self.assertIsNone(native.request_original(path, view.raw_files[path]))
                     results.append((before, exports, pixels(path)))
                     view.commit_canvas_image_edit('rotate', 0, revision=view.revision)
                     self.assertEqual(pixels(path)[0], results[-1][-1][0][::-1])
             self.assertEqual(results[0], results[1])
+
+    def save_selection(self, view, **settings):
+        with tempfile.TemporaryDirectory() as out:
+            view.handle(dict(action='save', directory=out, output=1,
+                             settings=dict(save_format=1, output_scale='1,1', **settings)))
+            view.save_future.result(timeout=30)
+            files = list(Path(out).rglob('select_images/**/*.png'))
+            self.assertEqual(len(files), 1, view.save_status)
+            self.assertFalse(list(view.root.glob('mulimg-export-*')))
+            return pixels(files[0])
+
+    def test_session_batches_and_lazy_frames_with_empty_magnifier(self):
+        view, _, path = self.open_video(cache_save_format=1, show_magnifer=True)
+        batch = view.root / 'video-001'
+        self.assertEqual(view.image_pipeline.cache_root, batch)
+        self.assertEqual(path.parent, batch / 'sources' / SOURCE.stem / 'frames')
+        self.assertTrue((path.parent.parent / 'source.json').is_file())
+        self.assertFalse(path.parent.exists())
+        self.save_selection(view)
+        self.assertTrue(path.is_file())
+        self.assertFalse(list(batch.glob('.work/task-*/source_*')))
+        with tempfile.TemporaryDirectory() as directory:
+            Image.new('RGB', (32, 24)).save(Path(directory) / 'a.png')
+            view.handle(dict(action='open', paths=[directory],
+                             settings=dict(video_mode=False, choice_input_mode=0)))
+            self.assertEqual(view.image_pipeline.cache_root, view.root / 'image-002')
+            for cleanup in view._batch_cleanups:
+                cleanup.result(timeout=10)
+            self.assertFalse(batch.exists())
+            self.assertFalse(list(view.root.glob('image-002/sources/*/frames')))
+
+    def test_repeat_pick_reuses_full_size_original_without_decoding(self):
+        view, _, path = self.open_video(cache_save_format=1)
+        self.assertFalse(path.exists())
+        with patch.object(ExportDecoder, '_decode_range', side_effect=AssertionError('private decode')):
+            first = self.save_selection(view)
+            self.assertEqual(first[0], (64, 48))
+            self.assertEqual(first, pixels(path))
+            with patch.object(view.video_pipeline, '_save_frame', side_effect=AssertionError('duplicate decode')):
+                self.assertEqual(first, self.save_selection(view))
+
+    def test_auto_cache_jpeg_save_reuses_png_original_for_combined_output(self):
+        view, _, path = self.open_video(cache_save_format=2, save_format=0)
+        self.assertEqual(path.suffix, '.png')
+        self.assertFalse(path.exists())
+        with tempfile.TemporaryDirectory() as out, patch.object(
+                ExportDecoder, '_decode_range', side_effect=AssertionError('unexpected private decode')):
+            for _ in range(2):
+                view.handle(dict(action='save', directory=out, output=6,
+                                 settings=dict(save_format=0, output_scale='1,1')))
+                view.save_future.result(timeout=30)
+                self.assertEqual(view.save_status, 'Save: success')
+                self.assertTrue(path.is_file())
+                selected = list(Path(out).rglob('select_images/**/*.jpg'))
+                self.assertEqual(len(selected), 1)
+                with Image.open(selected[0]) as image:
+                    self.assertEqual((image.format, image.size), ('JPEG', (64, 48)))
+                    image.load()
+                self.assertFalse(list(view.root.glob('mulimg-export-*')))
+
+    def test_lossless_pick_does_not_fill_a_jpeg_cache(self):
+        view, _, path = self.open_video(cache_save_format=0)
+        with patch.object(view.video_pipeline, '_save_frame', side_effect=AssertionError('wrong format')):
+            saved = self.save_selection(view, cache_save_format=1)
+        self.assertEqual(saved[0], (64, 48))
+        self.assertFalse(path.exists())
+        self.assertFalse(list(path.parent.glob('*.png')))
+
+    def test_pick_falls_back_when_original_cannot_be_written(self):
+        view, _, path = self.open_video(cache_save_format=1)
+        with patch.object(view.video_pipeline, '_save_frame', side_effect=OSError('cache unavailable')):
+            saved = self.save_selection(view)
+        self.assertEqual(saved[0], (64, 48))
+        self.assertFalse(path.exists())
+        self.assertEqual(saved, self.save_selection(view))
+        self.assertTrue(path.is_file())
+
+    def test_bulk_pick_does_not_extend_playback_window(self):
+        view, _, path = self.open_video(cache_save_format=1)
+        vm = view.video_pipeline
+        with tempfile.TemporaryDirectory() as out:
+            view.handle(dict(action='save', directory=out, output=1,
+                             settings=dict(save_format=1, output_scale='1,1', auto_save_all=True)))
+            view.save_future.result(timeout=30)
+            files = list(Path(out).rglob('select_images/**/*.png'))
+            self.assertEqual(len(files), view.cfg.video_num_list[0], view.save_status)
+        first, stop = vm._raw_windows[0]
+        self.assertLess(stop, len(files))
+        allowed = {vm._filename_converter(i, 0, view.cfg) for i in range(first, stop)}
+        self.assertTrue(path.is_file())
+        self.assertLessEqual({p.name for p in path.parent.glob('*.png')}, allowed)
+
+    def test_concurrent_original_requests_share_one_job(self):
+        view, _, path = self.open_video(cache_save_format=1)
+        vm = view.video_pipeline
+        entered, release = threading.Event(), threading.Event()
+        save = vm._save_frame
+
+        requests = []
+
+        def pending(*args, **kwargs):
+            # The playback scheduler can also prefetch the next preview.
+            if getattr(kwargs.get('config'), '_require_original', False):
+                requests.append(args[1:4])
+                entered.set()
+                release.wait(5)
+            return save(*args, **kwargs)
+
+        with patch.object(vm, '_save_frame', side_effect=pending):
+            try:
+                first = vm.request_original(path, view.raw_files[path])
+                self.assertTrue(entered.wait(2))
+                self.assertIs(first, vm.request_original(path, view.raw_files[path]))
+            finally:
+                release.set()
+            first.result(timeout=15)
+            self.assertEqual(requests, [(0, 0, 0)])
+        self.assertTrue(path.is_file())
 
     def test_automatic_size_and_filename_titles_match_immediate_cache_and_export(self):
         settings = dict(title_show=True, title_auto=False, title_show_parent=True, title_show_suffix=True,
@@ -103,8 +220,7 @@ class DeferredFramesTests(unittest.TestCase):
                 exports = [pixels(f) for f in sorted(Path(out).rglob('*.png'))]
                 self.assertTrue(exports, view.save_status)
             if enabled:
-                self.assertFalse(path.exists())
-                view.video_pipeline.request_original(path, view.raw_files[path]).result(timeout=15)
+                self.assertTrue(path.is_file())
                 self.assertIn('Deferred originals: 0/1', view.performance_tooltip(str))
             results.append((labels, pixels(view.frame), exports, pixels(path)))
         self.assertEqual(results[0], results[1])

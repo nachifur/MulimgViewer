@@ -215,7 +215,7 @@ class ViewerBackend:
 
     def prepare_video_sources(self, pipeline, paths, *, translate=str):
         """Probe on an unpublished pipeline without clearing active frame directories."""
-        pipeline._validate_video_inputs(paths, translate=translate)
+        pipeline.validate_video_inputs(paths, translate=translate)
         from .video_source import resolve_video_tools
         pipeline._video_tools, pipeline._video_tools_env = resolve_video_tools()
         cfg = self.config
@@ -224,8 +224,6 @@ class ViewerBackend:
         if not any(cfg.video_num_list):
             raise ValueError(cfg.video_last_message or 'Video meta invalid: no decodable frames')
         cfg.video_path = pipeline.video_frame_directories(paths)
-        for directory in cfg.video_path:
-            Path(directory).mkdir(parents=True, exist_ok=True)
         self.open_video_frames()
         self.loaded_video_index = self.video_index_key(paths, cfg.skip_frames)
 

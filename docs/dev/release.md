@@ -2,7 +2,7 @@
 
 ## v4 预览版
 
-`4.0.0b1` 表示第一个 Beta 测试版，显示名称为「v4 预览版 1」。本次只发布 GitHub 预发布，不上传 PyPI 或 AUR，也不替代最新稳定版。
+`4.0.0b2` 是第二个 Beta 测试版。它在 GitHub 作为预发布提供，最新稳定版保持独立。
 
 同一个包提供桌面和网页两个入口，共用后端与运行库。Windows 提供免安装 ZIP 和当前用户安装器；Linux 提供 tar.gz；macOS 提供包含 .app 的 tar.gz，区分 Intel 与 Apple Silicon。各平台分别构建。网页版使用已安装的浏览器。
 
@@ -11,8 +11,8 @@
 修改 `src/mulimgviewer/release_version.py` 中的版本号，在 `docs/misc/changelog.md` 的「未发布」下填写变化，再执行：
 
 ```sh
-python tools/release.py --prepare
-python tools/release.py --full
+python src/tools/release.py --prepare
+python src/tools/release.py --full
 ```
 
 完整检查包括版本、15 种语言的手册、回归测试、wheel 和源码包。Linux 无显示器时用 `xvfb-run -a`。可通过 `SPHINX_PYTHON` 指定独立的文档环境。报告中的跳过、失败和未执行项目必须先处理。
@@ -23,17 +23,17 @@ python tools/release.py --full
 
 **一次构建多个平台。** 在 GitHub 仓库进入 **Actions → Desktop packages → Run workflow**，选择分支并运行。矩阵分别在 Windows x64、Linux x64/ARM64、macOS Intel/Apple Silicon 上构建。每项通过解压自检后才上传自己的 artifact；在运行详情页下载，解开 GitHub 外层 ZIP 即可取得实际软件包。此操作只生成候选包，发布版本时再选择附件。
 
-**本机打包。** 在目标系统的 Git 工作副本根目录运行以下命令。Linux 需要图形桌面；无显示器时安装 Xvfb 和 xauth，并将最后一行换成 `xvfb-run -a python tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。
+**本机打包。** 在目标系统的 Git 工作副本根目录运行以下命令。Linux 需要图形桌面；无显示器时安装 Xvfb 和 xauth，并将最后一行换成 `xvfb-run -a python src/tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。
 
 ```sh
 conda create -y -n mulimg-builder -c conda-forge python=3.11
 conda activate mulimg-builder
-python tools/package_desktop.py --compact
+python src/tools/package_desktop.py --compact
 ```
 
 三个平台都在 `dist/desktop/` 生成带有系统和架构名称的 `.tar.xz`。省略 `--compact` 时，Windows 使用 ZIP，Linux 和 macOS 使用 tar.gz。解压后按[下载与安装](../resources/install.md)启动。macOS 产物未经签名和公证，Linux 需要兼容的系统库和图形会话。
 
-**构建与验收。** 脚本按照 `environment.yml` 创建临时 Conda 环境，禁用个人默认加装包，并在临时环境中安装 PyInstaller。PyInstaller 以目录模式收集依赖，脚本显式加入 FFmpeg、FFprobe、内置算法和资源，解压自检通过后才输出归档。
+**构建与验收。** 脚本按照 `src/tools/packaging/environment.yml` 创建临时 Conda 环境，禁用个人默认加装包，并在临时环境中安装 PyInstaller。PyInstaller 以目录模式收集依赖，脚本显式加入 FFmpeg、FFprobe、内置算法和资源，解压自检通过后才输出归档。
 
 新增内置算法时，请将源文件和资源加入 Git。动态导入的算法依赖需加入构建环境并确认 PyInstaller 已收集。发布前请在干净的目标机器上打开两段视频、运行实际算法、导出并重新打开结果。
 
@@ -49,7 +49,7 @@ python tools/package_desktop.py --compact
 conda activate mulimg-builder
 $env:ISCC = 'C:\Program Files\Inno Setup 7\ISCC.exe'
 if (!(Test-Path $env:ISCC)) { throw 'Set ISCC to your installed compiler path' }
-python tools/package_desktop.py --installer
+python src/tools/package_desktop.py --installer
 ```
 
 构建需要 Conda 和网络；Windows 安装器还需要 Inno Setup。产物位于 `dist/desktop/`。先解压自检桌面窗口、网页服务、视频解码和导出，再生成安装器。包内的 `build-info.json` 记录实际依赖，`licenses/` 保存第三方许可文本。安装器不删除个人配置和导出文件。
@@ -64,10 +64,10 @@ python tools/package_desktop.py --installer
 
 ```sh
 git rev-parse HEAD
-python tools/release.py --print-tag
+python src/tools/release.py --print-tag
 # After reviewing the release commit:
-git tag -a v4.0.0b1 -m "MulimgViewer v4 Preview 1"
-git push origin refs/tags/v4.0.0b1
+git tag -a v4.0.0b2 -m "MulimgViewer v4 Preview 2"
+git push origin refs/tags/v4.0.0b2
 ```
 
 标签触发各平台打包、严格回归和多语言手册构建，全部成功后创建 GitHub 预发布草稿，附上程序、Python 包、离线手册和 `SHA256SUMS.txt`。维护者检查附件后手动发布草稿。本预览版流程跳过 PyPI 和 AUR；正式版流程仍使用原有发布凭据。

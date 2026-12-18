@@ -128,7 +128,7 @@ class ReportingTests(unittest.TestCase):
                 samples(bad)
 
     def test_package_link_opens_native_archive_with_special_characters(self):
-        report_archive = runpy.run_path(str(HOME.parent / 'tools/package_desktop.py'))['report_archive']
+        report_archive = runpy.run_path(str(HOME.parent / 'src/tools/package_desktop.py'))['report_archive']
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / '发布 #1%.tar.xz'
             archive.write_bytes(b'archive')

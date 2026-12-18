@@ -26,9 +26,9 @@ sphinx-intl update -p docs/_build/gettext -d docs/locale -l ja
 
 ```sh
 python -m sphinx -E -W -b html -D language=ja docs docs/_build/html/ja
-python tools/build_translations.py --check-only
-python tools/build_translations.py --output docs/_build/multilingual
-python tools/release.py --prepare
+python src/tools/build_translations.py --check-only
+python src/tools/build_translations.py --output docs/_build/multilingual
+python src/tools/release.py --prepare
 ```
 
 打开 `docs/_build/html/ja/index.html`。从侧栏进入安装、播放、开发和更新记录，试用首页轮播，检查示例下载、目录跳转及代码块。阿拉伯语和乌尔都语正文应从右向左阅读，命令仍从左向右排列。

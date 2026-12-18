@@ -76,3 +76,9 @@ msgstr ""
 "**عمليات الويب والتعافي**. تتبع القوائم والتكوين والفهرسة والحفظ قواعد مشتركة. عند فقد الرد "
 "يُستعلم عن النتيجة الفعلية لتجنب تكرار الحفظ. يدعم التخزين المؤقت JPG وPNG والاختيار التلقائي "
 "بجودة وضغط مستقلين."
+
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `src/tools/packaging/`。"
+msgstr "تتوفر حزم سطح المكتب والويب دون اتصال لأنظمة Windows x64 وLinux x64/ARM64 وmacOS على Intel وApple Silicon. توجد ملفات التثبيت من المصدر في `src/tools/packaging/`."
+
+msgid "4.0.0b2"
+msgstr "4.0.0b2"

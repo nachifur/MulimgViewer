@@ -4,7 +4,7 @@ name: Documentation release checks
   push:
     paths:
       - 'docs/**'
-      - 'tools/build_translations.py'
+      - 'src/tools/build_translations.py'
       - 'src/mulimgviewer/release_version.py'
       - 'src/mulimgviewer/src/languages.py'
       - '.readthedocs.yaml'
@@ -12,7 +12,7 @@ name: Documentation release checks
   pull_request:
     paths:
       - 'docs/**'
-      - 'tools/build_translations.py'
+      - 'src/tools/build_translations.py'
       - 'src/mulimgviewer/release_version.py'
       - 'src/mulimgviewer/src/languages.py'
       - '.readthedocs.yaml'
@@ -39,7 +39,7 @@ jobs:
         run: |
           python -m sphinx -T -E -W -b html -d build/rtd-doctrees \
             -D language=zh_CN docs "$READTHEDOCS_OUTPUT/html"
-          python tools/build_translations.py
+          python src/tools/build_translations.py
       - uses: actions/upload-artifact@v7
         with:
           name: multilingual-manual

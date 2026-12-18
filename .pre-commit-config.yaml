@@ -6,13 +6,13 @@ repos:
     hooks:
       - id: release-readme
         name: Synchronize release files
-        entry: python tools/release.py --prepare
+        entry: python src/tools/release.py --prepare
         language: python
         pass_filenames: false
         files: >-
           (?x)^(src/mulimgviewer/(release_version|src/languages)\.py|
-          \.github/README\.md|tools/README\.template\.md|
-          tools/packaging/(environment\.yml|install\.yaml)|
+          \.github/README\.md|src/tools/README\.template\.md|
+          src/tools/packaging/(environment\.yml|requirements\.txt)|
           docs/(languages|misc/changelog)\.md)$
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -55,7 +55,7 @@ repos:
       - id: gitlint
         args:
           - --config
-          - tools/config/.gitlint
+          - src/tools/config/.gitlint
           - --msg-filename
   - repo: https://github.com/editorconfig-checker/editorconfig-checker.python
     rev: 3.11.1
@@ -69,7 +69,7 @@ repos:
     rev: v1.38.0
     hooks:
       - id: yamllint
-        args: [-c, tools/config/.yamllint.yaml]
+        args: [-c, src/tools/config/.yamllint.yaml]
 
 #   - repo: https://github.com/executablebooks/mdformat
 #     rev: 0.7.16

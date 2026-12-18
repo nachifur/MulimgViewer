@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from runpy import run_path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
 LAUNCHER = "MulimgViewer.cmd" if WINDOWS else "MulimgViewer.command"
@@ -63,7 +63,7 @@ def stage(prefix):
     shutil.copy2(ROOT / "MulimgViewer.py", app)
     # The public desktop archive and Windows installer use the full GPL text.
     shutil.copy2(ROOT / "LICENSES/GPL-3.0.txt", app / "LICENSE")
-    shutil.copy2(ROOT / "tools/packaging/self_check.py", app)
+    shutil.copy2(ROOT / "src/tools/packaging/self_check.py", app)
 
 
 
@@ -71,7 +71,7 @@ def pack_and_verify(prefix, work, output, compact=False):
     import conda_pack
 
     stage(prefix)
-    shutil.copy2(ROOT / "tools/packaging" / LAUNCHER, prefix)
+    shutil.copy2(ROOT / "src/tools/packaging" / LAUNCHER, prefix)
     (prefix / LAUNCHER).chmod(0o755)
     suffix = ".tar.xz" if compact else (".zip" if WINDOWS else ".tar.gz")
     archive = work / f"{package_name()}{suffix}"
@@ -131,10 +131,10 @@ def main():
         if WINDOWS:
             # Avoid sharing locked Python DLLs with the active builder environment.
             solve_env["CONDA_ALWAYS_COPY"] = "true"
-        spec = ROOT / "environment.yml"
+        spec = ROOT / "src/tools/packaging/environment.yml"
         if args.backend == "pyinstaller":
             spec = work / "environment.yml"
-            spec.write_text((ROOT / "environment.yml").read_text(encoding="utf-8").rstrip()
+            spec.write_text((ROOT / "src/tools/packaging/environment.yml").read_text(encoding="utf-8").rstrip()
                             + "\n  - pip\n  - pip:\n      - pyinstaller==6.22.3\n", encoding="utf-8")
             solve_env["PYTHONNOUSERSITE"] = "1"
             solve_env.pop("PYTHONPATH", None)
@@ -143,7 +143,7 @@ def main():
                         str(spec)], cwd=ROOT, env=solve_env, check=True)
         if args.backend == "pyinstaller":
             command = [conda, "run", "--no-capture-output", "-p", str(prefix), "python",
-                       str(ROOT / "tools/packaging/freeze_desktop.py"), "--output", str(output)]
+                       str(ROOT / "src/tools/packaging/freeze_desktop.py"), "--output", str(output)]
             if args.compact:
                 command.append("--compact")
             if args.installer:

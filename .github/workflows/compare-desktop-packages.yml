@@ -37,7 +37,7 @@ jobs:
         run: |
           prefix=()
           if [[ "$RUNNER_OS" == "Linux" ]]; then prefix=(xvfb-run -a); fi
-          "${prefix[@]}" python tools/package_desktop.py --compact \
+          "${prefix[@]}" python src/tools/package_desktop.py --compact \
             --backend "${{ matrix.backend }}"
       - name: Record verified download size
         run: |

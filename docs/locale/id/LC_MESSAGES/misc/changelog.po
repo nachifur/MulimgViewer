@@ -77,3 +77,9 @@ msgstr ""
 "**Operasi web dan pemulihan**. Menu, konfigurasi, indeks dan penyimpanan berbagi aturan. Balasan "
 "yang hilang dipulihkan dari hasil nyata agar tidak menyimpan dua kali. Cache menyediakan JPG, PNG"
 " dan otomatis dengan kualitas serta kompresi independen."
+
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `src/tools/packaging/`。"
+msgstr "Paket luring desktop dan web tersedia untuk Windows x64, Linux x64/ARM64, serta macOS Intel dan Apple Silicon. Berkas instalasi dari kode sumber ada di `src/tools/packaging/`."
+
+msgid "4.0.0b2"
+msgstr "4.0.0b2"

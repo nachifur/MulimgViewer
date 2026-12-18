@@ -103,10 +103,10 @@ msgstr ""
 
 #: ../../dev/dev.md:21
 msgid ""
-"运行 `python tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator \"可执行文件的完整路径\"`。用 "
+"运行 `python src/tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator \"可执行文件的完整路径\"`。用 "
 "`--check` 检查生成文件与定义是否匹配。"
 msgstr ""
-"Run `python tools/generate_gui.py` to regenerate the interface. If the generator is outside PATH,"
+"Run `python src/tools/generate_gui.py` to regenerate the interface. If the generator is outside PATH,"
 " append `--generator \"full path to executable\"`. Use `--check` to compare the generated files "
 "with the definitions."
 
@@ -137,13 +137,13 @@ msgstr ""
 msgid ""
 "输入和返回值均为 Pillow 图像，缓存与导出由框架负责。只有可安全并发调用的算法才声明 `THREAD_SAFE = True`。需要复用模型时，用 `setup()` "
 "返回上下文，处理函数从 `context` 取得模型；框架在算法会话内复用它。批处理实现 `process_batch(images, *, "
-"context)`，输出与输入数量、顺序一致。设备、批量和释放接口可参照仓库的 `examples/custom_func/GPU Sharpen/`。"
+"context)`，输出与输入数量、顺序一致。设备、批量和释放接口可参照仓库的 `src/examples/custom_func/GPU Sharpen/`。"
 msgstr ""
 "Accept and return Pillow images. The framework handles caching and export. Declare `THREAD_SAFE ="
 " True` only if calls can safely overlap. For a reusable model, return a context from `setup()` "
 "and access it through `context` during processing. The framework reuses it within the algorithm "
 "session. For batches, implement `process_batch(images, *, context)` and return the same number of"
-" outputs in input order. See `examples/custom_func/GPU Sharpen/` for device setup, batching, and "
+" outputs in input order. See `src/examples/custom_func/GPU Sharpen/` for device setup, batching, and "
 "cleanup."
 
 #: ../../dev/dev.md:40
@@ -457,11 +457,11 @@ msgstr ""
 #: ../../dev/dev.md:164
 msgid ""
 "**本机打包。** 在目标系统的 Git 工作副本根目录运行以下命令。Linux 需要图形桌面；无显示器时安装 Xvfb 和 xauth，并将最后一行换成 `xvfb-run -a python"
-" tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。"
+" src/tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。"
 msgstr ""
 "**Build locally.** Run the commands below from the root of a Git checkout on the target system. "
 "Linux requires a graphical session. On a headless host, install Xvfb and xauth, then replace the "
-"final command with `xvfb-run -a python tools/package_desktop.py --compact`. Allow network access for "
+"final command with `xvfb-run -a python src/tools/package_desktop.py --compact`. Allow network access for "
 "dependencies and enough disk space for the runtime, archive, and extracted copy."
 
 #: ../../dev/dev.md:172
@@ -515,8 +515,8 @@ msgstr "See [Build and publish a release](release.md) to prepare the release com
 msgid "新增界面语言时，在 `src/mulimgviewer/src/languages.py` 登记稳定的语言代码、菜单名称和手册路径，在 `src/mulimgviewer/src/locales/<code>.json` 添加 UTF-8 译表。参考已有译表，保留英文键、格式占位符、快捷键和技术参数。运行配置回归测试，核对语言切换、设置保存与重置。"
 msgstr "Register a stable code, native menu name and guide path in `src/mulimgviewer/src/languages.py`. Add a UTF-8 catalog at `src/mulimgviewer/src/locales/<code>.json`. Preserve English keys, format fields, shortcuts and technical parameters. Run the configuration regressions for switching, saving and resetting languages."
 
-msgid "在清单指定的位置编写快速指南，运行 `python tools/release.py --prepare` 同步多语言文档入口。用 `python -m sphinx -W -b html -D language=ja docs docs/_build/html/ja` 可单独检查日语，替换语言代码即可检查其他语言。README 链接到同一入口。"
-msgstr "Write the quick start at the registered path and run `python tools/release.py --prepare` to sync the documentation directory. Preview Japanese with `python -m sphinx -W -b html -D language=ja docs docs/_build/html/ja`, substituting another language code as needed. Both READMEs link to the same directory."
+msgid "在清单指定的位置编写快速指南，运行 `python src/tools/release.py --prepare` 同步多语言文档入口。用 `python -m sphinx -W -b html -D language=ja docs docs/_build/html/ja` 可单独检查日语，替换语言代码即可检查其他语言。README 链接到同一入口。"
+msgstr "Write the quick start at the registered path and run `python src/tools/release.py --prepare` to sync the documentation directory. Preview Japanese with `python -m sphinx -W -b html -D language=ja docs docs/_build/html/ja`, substituting another language code as needed. Both READMEs link to the same directory."
 
 msgid "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
 msgstr "`src/video_source.py`、`src/video_decoder.py`、`src/video_manager.py`"
@@ -552,8 +552,8 @@ msgid "[多语言维护教程](localization.md)包括界面译表、完整手册
 msgstr "The [translation guide](localization.md) covers desktop catalogs, complete manuals, regression checks and publication on Read the Docs."
 
 #: ../dev/dev.md:26
-msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
-msgstr "The browser reads the packaged `browser/form.json`. Run `python tools/generate_gui.py --browser-only` to update this form without wxFormBuilder. Add `--check` to verify that the form matches the FBP definitions."
+msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python src/tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
+msgstr "The browser reads the packaged `browser/form.json`. Run `python src/tools/generate_gui.py --browser-only` to update this form without wxFormBuilder. Add `--check` to verify that the form matches the FBP definitions."
 
 
 msgid "Web GUI"
@@ -685,11 +685,11 @@ msgstr ""
 "`src/mulimgviewer/desktop/ui/layouts/main_gui.fbp`, to edit controls and event bindings."
 
 msgid ""
-"网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python tools/generate_gui.py "
+"网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python src/tools/generate_gui.py "
 "--browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
 msgstr ""
 "The browser reads the bundled `browser/ui/layouts/main_gui.json`. To update just this form, run "
-"`python tools/generate_gui.py --browser-only`; wxFormBuilder is not required. Add `--check` to "
+"`python src/tools/generate_gui.py --browser-only`; wxFormBuilder is not required. Add `--check` to "
 "check synchronization with the FBP definition."
 
 msgid "网页端和桌面端一致性检查"

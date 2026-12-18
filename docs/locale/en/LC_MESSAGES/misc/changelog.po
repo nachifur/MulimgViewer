@@ -132,3 +132,9 @@ msgstr ""
 "**Browser operations and recovery**. Menus, configuration, indexing and saving share rules. Lost "
 "command replies are recovered from actual results to avoid duplicate saves. Cache formats include"
 " JPG, PNG and automatic selection, with independent quality and compression settings."
+
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `src/tools/packaging/`。"
+msgstr "Offline desktop and web bundles are available for Windows x64, Linux x64/ARM64, and macOS Intel/Apple Silicon. Source installation files are under `src/tools/packaging/`."
+
+msgid "4.0.0b2"
+msgstr "4.0.0b2"

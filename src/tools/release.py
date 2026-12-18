@@ -10,7 +10,7 @@ from runpy import run_path
 from zipfile import ZipFile
 import tarfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PRIVATE_CONFIGS = ('userdef_config.json', 'session_config.json', '.config_roles_migration.json')
 LICENSE_FILES = ("LICENSE.md", "LICENSES/GPL-3.0.txt")
 
@@ -97,7 +97,7 @@ def verify_distributions(dist, version):
             if name in source_archive.getnames():
                 raise ValueError(f'Personal configuration must not be bundled in a source archive: {private}')
         for name in (*LICENSE_FILES, '.github/README.md', 'pyproject.toml',
-                     'requirements.txt', 'src/mulimgviewer/release_version.py',
+                     'src/tools/packaging/requirements.txt', 'src/mulimgviewer/release_version.py',
                      'src/mulimgviewer/browser/command_receipts.py'):
             member = source_archive.extractfile(f'mulimgviewer-{version}/{name}')
             if member is None or member.read().splitlines() != (ROOT / name).read_bytes().splitlines():
@@ -116,15 +116,6 @@ def check_release(prepare=False, full=False, tag=None):
     if tag and tag != f"v{version}":
         raise ValueError(f"Tag {tag} does not match v{version}")
 
-    # Older install instructions still point to install.yaml.
-    environment = (ROOT / "environment.yml").read_bytes().replace(b"\r\n", b"\n")
-    legacy = ROOT / "install.yaml"
-    expected_environment = b"# Generated from environment.yml by tools/release.py --prepare.\n" + environment
-    if not legacy.is_file() or legacy.read_bytes().replace(b"\r\n", b"\n") != expected_environment:
-        if not prepare:
-            raise ValueError("install.yaml is stale. Run tools/release.py --prepare")
-        legacy.write_bytes(expected_environment)
-
     languages = run_path(str(ROOT / "src/mulimgviewer/src/languages.py"))["LANGUAGE_INFO"]
     links = []
     for name, target in languages.values():
@@ -135,15 +126,15 @@ def check_release(prepare=False, full=False, tag=None):
     expected = "# Documentation · 语言\n\n" + "\n\n".join(links) + "\n"
     if not directory.exists() or directory.read_text(encoding="utf-8") != expected:
         if not prepare:
-            raise ValueError("Documentation language links are stale. Run tools/release.py --prepare")
+            raise ValueError("Documentation language links are stale. Run src/tools/release.py --prepare")
         directory.write_text(expected, encoding="utf-8")
 
     readme = ROOT / ".github/README.md"
-    template_path = ROOT / "tools/README.template.md"
+    template_path = ROOT / "src/tools/README.template.md"
     template = template_path.read_text(encoding="utf-8")
     begin, end = "<!-- manual-links -->", "<!-- /manual-links -->"
     if template.count(begin) != 1 or template.count(end) != 1 or template.index(begin) >= template.index(end):
-        raise ValueError("tools/README.template.md needs one marked block for manual links")
+        raise ValueError("src/tools/README.template.md needs one marked block for manual links")
     before, block = template.split(begin)
     _, after = block.split(end)
     direct_links = [
@@ -153,7 +144,7 @@ def check_release(prepare=False, full=False, tag=None):
     updated = before + begin + "\n\n" + " · ".join(direct_links) + "\n\n" + end + after
     if template != updated:
         if not prepare:
-            raise ValueError("README language links are stale. Run tools/release.py --prepare")
+            raise ValueError("README language links are stale. Run src/tools/release.py --prepare")
         template_path.write_text(updated, encoding="utf-8")
         template = updated
     targets = re.findall(r"\]\(([^ )]+)\)", template)
@@ -175,7 +166,7 @@ def check_release(prepare=False, full=False, tag=None):
             expected = expected.replace(url, url.replace("/latest/", f"/v{version}/"))
         if readme.read_text(encoding="utf-8") != expected:
             if not prepare:
-                raise ValueError("README.md is stale. Run python tools/release.py --prepare")
+                raise ValueError("README.md is stale. Run python src/tools/release.py --prepare")
             readme.write_bytes(expected.encode("utf-8"))
             print("Updated .github/README.md. Include it in the release commit.")
 
@@ -199,7 +190,7 @@ def check_release(prepare=False, full=False, tag=None):
         if subprocess.check_output(["git", "tag", "--list", f"v{version}"], cwd=ROOT).strip():
             raise ValueError(f"v{version} already exists locally. Choose a new release version.")
         subprocess.run([os.environ.get("SPHINX_PYTHON", sys.executable),
-                        "tools/build_translations.py", "--check-only"], cwd=ROOT, check=True)
+                        "src/tools/build_translations.py", "--check-only"], cwd=ROOT, check=True)
         for language in languages:
             subprocess.run([os.environ.get("SPHINX_PYTHON", sys.executable), "-m",
                             "sphinx", "-E", "-W", "-b", "html", "-D",

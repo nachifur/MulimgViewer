@@ -1,10 +1,10 @@
 <p align="center"><img src="../src/mulimgviewer/mulimgviewer.png" width="96" height="96" alt="MulimgViewer"></p>
 
-# MulimgViewer · 4.0.0b1
+# MulimgViewer · 4.0.0b2
 
 <!-- manual-links -->
 
-[English](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/en/) · [简体中文](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/) · [हिन्दी](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/hi/) · [Español](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/es/) · [العربية](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/ar/) · [Français](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/fr/) · [বাংলা](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/bn/) · [Português](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/pt/) · [Bahasa Indonesia](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/id/) · [اردو](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/ur/) · [Русский](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/ru/) · [Deutsch](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/de/) · [日本語](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/ja/) · [Naijá](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/pcm/) · [مصرى](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b1/i18n/arz/)
+[English](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/en/) · [简体中文](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/) · [हिन्दी](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/hi/) · [Español](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/es/) · [العربية](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/ar/) · [Français](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/fr/) · [বাংলা](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/bn/) · [Português](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/pt/) · [Bahasa Indonesia](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/id/) · [اردو](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/ur/) · [Русский](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/ru/) · [Deutsch](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/de/) · [日本語](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/ja/) · [Naijá](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/pcm/) · [مصرى](https://mulimgviewer.readthedocs.io/zh-cn/v4.0.0b2/i18n/arz/)
 
 <!-- /manual-links -->
 
@@ -18,7 +18,7 @@ MulimgViewer is a viewer for multiple images and videos, supporting side-by-side
 
 ## v4 预览版下载
 
-在 [GitHub Releases](https://github.com/nachifur/MulimgViewer/releases/tag/v4.0.0b1) 下载 `4.0.0b1`。Windows 可选免安装 ZIP 或 Setup 安装器：`MulimgViewer.exe` 打开桌面版，`MulimgViewer-Web.exe` 打开网页版，均无需另装 Python。网页版优先使用已有的 Edge/Chrome 独立窗口。若发布页未提供你的平台的安装包，请按[源码安装步骤](../docs/resources/install.md)操作。预览版仅在 GitHub 发布。
+在 [GitHub Releases](https://github.com/nachifur/MulimgViewer/releases/tag/v4.0.0b2) 下载 `4.0.0b2`。Windows 可选免安装 ZIP 或 Setup 安装器：`MulimgViewer.exe` 打开桌面版，`MulimgViewer-Web.exe` 打开网页版，均无需另装 Python。网页版优先使用已有的 Edge/Chrome 独立窗口。若发布页未提供你的平台的安装包，请按[源码安装步骤](../docs/resources/install.md)操作。预览版仅在 GitHub 发布。
 
 ## 用两段视频开始
 

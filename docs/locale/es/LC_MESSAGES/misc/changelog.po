@@ -77,3 +77,9 @@ msgstr ""
 "**Operaciones web y recuperación**. Menús, configuración, índice y guardado comparten reglas. Si "
 "se pierde una respuesta, se consulta el resultado real para evitar guardados duplicados. La caché"
 " ofrece JPG, PNG y selección automática, con calidad y compresión independientes."
+
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `src/tools/packaging/`。"
+msgstr "Hay paquetes sin conexión para escritorio y web en Windows x64, Linux x64/ARM64 y macOS Intel/Apple Silicon. Los archivos de instalación desde el código fuente están en `src/tools/packaging/`."
+
+msgid "4.0.0b2"
+msgstr "4.0.0b2"

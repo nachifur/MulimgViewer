@@ -4,6 +4,7 @@ _metainfo.py
 .vscode/
 /.idea/
 /tools/ffmpeg/
+/src/tools/ffmpeg/
 test_output/mag*
 test_output/select*
 *.csv

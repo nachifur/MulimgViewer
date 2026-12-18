@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'auto_test_scripts'))
 from run_tests import report_root, revision
 from support.reporting import write_reports

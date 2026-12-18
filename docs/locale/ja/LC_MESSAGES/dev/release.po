@@ -30,8 +30,8 @@ msgstr "バージョン3.9.7はオリジナル READMEを保持しています �
 msgid "检查是否可以提交"
 msgstr "候補者がコミットする準備ができているか確認"
 
-msgid "在无显示器的 Linux 构建机上，安装 Xvfb 和 xauth 后运行 `xvfb-run -a python tools/release.py --full`。检查使用当前 Python 运行 GUI 回归测试。单独安装了 Sphinx 时，可用 `SPHINX_PYTHON` 指定文档环境的 Python 可执行文件。"
-msgstr "コンピュータの操作は,XvfbとXauthをインストールして実行します. `xvfb-run -a python tools/release.py --full`. 現在のPython解釈で実行されるGUIレグレーションテスト. 設定する `SPHINX_PYTHON` Python の実行可能である."
+msgid "在无显示器的 Linux 构建机上，安装 Xvfb 和 xauth 后运行 `xvfb-run -a python src/tools/release.py --full`。检查使用当前 Python 运行 GUI 回归测试。单独安装了 Sphinx 时，可用 `SPHINX_PYTHON` 指定文档环境的 Python 可执行文件。"
+msgstr "コンピュータの操作は,XvfbとXauthをインストールして実行します. `xvfb-run -a python src/tools/release.py --full`. 現在のPython解釈で実行されるGUIレグレーションテスト. 設定する `SPHINX_PYTHON` Python の実行可能である."
 
 msgid "依次检查本地标签是否已占用、清单中的各语言文档能否严格构建、全量回归是否通过，再生成 wheel 和源码包并核对版本。看到 `Local checks passed for v4.0.0` 后，打开以下结果核对。"
 msgstr "脚本は既存のローカルタグをチェックし,エラーとして扱われる警告で登録されたすべてのマニュアルを作成し,厳格なレグレッションテストを実行し,その後 Python ディストリビューションを構築して検証します. 後に `Local checks passed for v4.0.0`試聴する"
@@ -75,10 +75,8 @@ msgstr "公開するには、3 プラットフォームでの配布物の検査�
 msgid "v4 预览版"
 msgstr "v4 プレビュー版"
 
-msgid "`4.0.0b1` 表示第一个 Beta 测试版，显示名称为「v4 预览版 1」。本次只发布 GitHub 预发布，不上传 PyPI 或 AUR，也不替代最新稳定版。"
-msgstr ""
-"`4.0.0b1` は最初の Beta テスト版で、表示名は「v4 Preview 1」です。GitHub のプレリリースのみで公開し、PyPI/AUR "
-"には公開せず、最新の安定版も置き換えません。"
+msgid "`4.0.0b2` 是第二个 Beta 测试版。它在 GitHub 作为预发布提供，最新稳定版保持独立。"
+msgstr "`4.0.0b2` は第2ベータ版です。最新の安定版とは別に、GitHub でプレリリースとして公開します。"
 
 msgid ""
 "同一个包提供桌面和网页两个入口，共用后端与运行库。Windows 提供免安装 ZIP 和当前用户安装器；Linux 提供 tar.gz；macOS 提供包含 .app 的 tar.gz，区分 "
@@ -147,10 +145,10 @@ msgstr ""
 
 msgid ""
 "**本机打包。** 在目标系统的 Git 工作副本根目录运行以下命令。Linux 需要图形桌面；无显示器时安装 Xvfb 和 xauth，并将最后一行换成 `xvfb-run -a python"
-" tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。"
+" src/tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。"
 msgstr ""
 "**地元で作る** ターゲットシステム上の Git のチェックアウトのルーツから下記のコマンドを実行します. Linuxにはグラフィックセッションが必要です Xvfb と xauth "
-"をインストールして,最終コマンドを `xvfb-run -a python tools/package_desktop.py --compact`. "
+"をインストールして,最終コマンドを `xvfb-run -a python src/tools/package_desktop.py --compact`. "
 "依存関係へのネットワークアクセスと実行時間,アーカイブ,および抽出コピーのための十分なディスクスペースを許可します."
 
 msgid ""
@@ -162,10 +160,10 @@ msgstr ""
 "Linuxには互換性のあるシステムライブラリとグラフィックセッションが必要です"
 
 msgid ""
-"**构建与验收。** 脚本按照 `environment.yml` 创建临时 Conda 环境，禁用个人默认加装包，并在临时环境中安装 PyInstaller。PyInstaller "
+"**构建与验收。** 脚本按照 `src/tools/packaging/environment.yml` 创建临时 Conda 环境，禁用个人默认加装包，并在临时环境中安装 PyInstaller。PyInstaller "
 "以目录模式收集依赖，脚本显式加入 FFmpeg、FFprobe、内置算法和资源，解压自检通过后才输出归档。"
 msgstr ""
-"**製造と検証** 脚本は一時的なコンダ環境を作り出す `environment.yml`ユーザが設定したデフォルトパッケージをスキップして PyInstaller をインストールします "
+"**製造と検証** 脚本は一時的なコンダ環境を作り出す `src/tools/packaging/environment.yml`ユーザが設定したデフォルトパッケージをスキップして PyInstaller をインストールします "
 "PyInstallerはディレクトリモードで依存を収集します. "
 "組み立てはFFmpeg,FFprobe,バンドルアルゴリズム,リソースを明示的に含め,抽出されたコピーが自己チェックを通過した後アーカイブを公開します."
 

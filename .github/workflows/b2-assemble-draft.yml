@@ -47,6 +47,13 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: 50351382534
+          name: python-distributions
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50351382534
+          pattern: MulimgViewer-*
           path: dist
           merge-multiple: true
       - name: Validate artifacts and generate checksums

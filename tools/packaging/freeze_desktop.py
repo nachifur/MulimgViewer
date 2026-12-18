@@ -143,8 +143,10 @@ def main():
             with Image.open(ROOT / 'src/mulimgviewer/mulimgviewer.png') as image:
                 image.save(icon)
             command.extend(['--icon', str(icon)])
+        # On Unix, a top-level ffmpeg executable shadows the Python ffmpeg package.
+        video_destination = "." if os.name == "nt" else "video-tools"
         for path in video_binaries():
-            command.extend(["--add-binary", f"{path}{os.pathsep}."])
+            command.extend(["--add-binary", f"{path}{os.pathsep}{video_destination}"])
         import certifi
         command.extend(['--add-data', f'{certifi.where()}{os.pathsep}ssl'])
         for path in sorted((app / "src/mulimgviewer").rglob("*")):

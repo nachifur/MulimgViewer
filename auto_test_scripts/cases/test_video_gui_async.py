@@ -545,7 +545,15 @@ class VideoGuiAsyncTests(unittest.TestCase):
 
     def test_repeated_layout_refreshes_do_not_accumulate_mosaic_versions(self):
         def mosaic_tasks(cache):
-            return [task for task in cache.directory.glob('task-*') if any(task.glob('page_*.json'))]
+            tasks = []
+            for task in cache.directory.glob('task-*'):
+                try:
+                    if any(task.glob('page_*.json')):
+                        tasks.append(task)
+                except FileNotFoundError:
+                    # The asynchronous pruner already removed this task.
+                    continue
+            return tasks
 
         self.warm_current_window()
         vm=self.frame.session.video_pipeline

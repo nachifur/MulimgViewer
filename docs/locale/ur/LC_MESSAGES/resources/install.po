@@ -33,8 +33,8 @@ msgstr "ماخذ سے چلنا"
 msgid "以下命令适用于 Windows、Linux 和 macOS。先安装 Git 和 Conda，在终端（Windows 可用 Anaconda Prompt）执行："
 msgstr "ونڈوز، لینکس یا میک او ایس پر پہلے گیٹ اور کونڈا انسٹال کریں۔ ٹرمینل میں درج ذیل کمانڈز چلائیں (Anaconda Prompt ونڈوز پر بھی کام کرتا ہے) ۔"
 
-msgid "已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`tools/packaging/environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
-msgstr "اگر آپ کے پاس پہلے ہی ذخیرہ ہے تو، اس کی جڑ ڈائرکٹری میں تیسرے حکم سے شروع کریں. اگر آپ کے پاس پہلے سے ہی کام کرنے کا ماحول ہے تو، فعال ہونے سے شروع کریں. tools/packaging/environment.yml فائل میں Python 3.11 کی وضاحت کی گئی ہے اور conda-forge سے wxPython، FFmpeg، اور PyAV انسٹال کیا جاتا ہے۔ بعد میں لانچ کرنے پر، اسی ماحول کو چالو کریں اور ریپوزٹری جڑ سے آخری کمانڈ چلائیں."
+msgid "已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`src/tools/packaging/environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
+msgstr "اگر آپ کے پاس پہلے ہی ذخیرہ ہے تو، اس کی جڑ ڈائرکٹری میں تیسرے حکم سے شروع کریں. اگر آپ کے پاس پہلے سے ہی کام کرنے کا ماحول ہے تو، فعال ہونے سے شروع کریں. src/tools/packaging/environment.yml فائل میں Python 3.11 کی وضاحت کی گئی ہے اور conda-forge سے wxPython، FFmpeg، اور PyAV انسٹال کیا جاتا ہے۔ بعد میں لانچ کرنے پر، اسی ماحول کو چالو کریں اور ریپوزٹری جڑ سے آخری کمانڈ چلائیں."
 
 msgid "验证安装"
 msgstr "تنصیب کی تصدیق کریں"
@@ -60,8 +60,8 @@ msgstr "تصاویر ظاہر ہوتی ہیں اور آپ صفحہ بدل سکت
 msgid "视频工具"
 msgstr "ویڈیو ٹولز"
 
-msgid "运行 `python tools/check_video_tools.py`"
-msgstr "بھاگنا `python tools/check_video_tools.py`."
+msgid "运行 `python src/tools/check_video_tools.py`"
+msgstr "بھاگنا `python src/tools/check_video_tools.py`."
 
 msgid "列出当前解释器、FFmpeg 和 FFprobe 的路径，两个程序均可执行"
 msgstr "اسکرپٹ میں فعال مترجم اور FFmpeg اور FFprobe کے راستے درج ہیں۔ دونوں آلات چل سکتے ہیں."

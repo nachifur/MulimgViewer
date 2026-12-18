@@ -78,8 +78,8 @@ msgstr ""
 "जवाब खोने पर वास्तविक परिणाम पूछे जाते हैं, जिससे दोहरा सहेजना नहीं होता। कैश में JPG, PNG और "
 "स्वचालित चयन के साथ स्वतंत्र गुणवत्ता व संपीड़न हैं।"
 
-msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `tools/packaging/`。"
-msgstr "Windows x64, Linux x64/ARM64 और macOS Intel/Apple Silicon के लिए ऑफ़लाइन डेस्कटॉप और वेब पैकेज उपलब्ध हैं। स्रोत से इंस्टॉल करने की फ़ाइलें `tools/packaging/` में हैं।"
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `src/tools/packaging/`。"
+msgstr "Windows x64, Linux x64/ARM64 और macOS Intel/Apple Silicon के लिए ऑफ़लाइन डेस्कटॉप और वेब पैकेज उपलब्ध हैं। स्रोत से इंस्टॉल करने की फ़ाइलें `src/tools/packaging/` में हैं।"
 
 msgid "4.0.0b2"
 msgstr "4.0.0b2"

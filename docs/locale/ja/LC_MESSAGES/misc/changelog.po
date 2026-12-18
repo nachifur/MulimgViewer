@@ -76,8 +76,8 @@ msgstr ""
 "**Web 操作と復旧**。メニュー、構成、索引、保存は共通ルールを使います。応答が失われた場合は実際の結果を問い合わせ、二重保存を防ぎます。キャッシュは "
 "JPG、PNG、自動選択に対応し、品質と圧縮を独立設定できます。"
 
-msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `tools/packaging/`。"
-msgstr "Windows x64、Linux x64/ARM64、macOS Intel/Apple Silicon 向けにデスクトップ版と Web 版のオフラインパッケージを提供します。ソースからのインストール用ファイルは `tools/packaging/` にあります。"
+msgid "提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `src/tools/packaging/`。"
+msgstr "Windows x64、Linux x64/ARM64、macOS Intel/Apple Silicon 向けにデスクトップ版と Web 版のオフラインパッケージを提供します。ソースからのインストール用ファイルは `src/tools/packaging/` にあります。"
 
 msgid "4.0.0b2"
 msgstr "4.0.0b2"

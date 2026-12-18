@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / 'src/mulimgviewer'
 DESKTOP_LAYOUTS = PACKAGE / 'desktop/ui/layouts'
 FORM = PACKAGE / 'browser/ui/layouts/main_gui.json'
@@ -95,7 +95,7 @@ def browser_form():
 
 def write_browser_form(check):
     import sys
-    # The script also runs directly as python tools/generate_gui.py.
+    # The script also runs directly as python src/tools/generate_gui.py.
     sys.path.insert(0, str(ROOT))
     form, limits = browser_form()
     for path, data in ((FORM, form), (LIMITS, limits)):
@@ -103,7 +103,7 @@ def write_browser_form(check):
         if check:
             if not path.is_file() or path.read_text(encoding='utf-8') != expected:
                 relative = path.relative_to(PACKAGE).as_posix()
-                raise SystemExit(f'{relative} differs from FBP metadata. Run tools/generate_gui.py --browser-only.')
+                raise SystemExit(f'{relative} differs from FBP metadata. Run src/tools/generate_gui.py --browser-only.')
         else:
             with path.open('w', encoding='utf-8', newline='\n') as output:
                 output.write(expected)

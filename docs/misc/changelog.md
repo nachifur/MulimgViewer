@@ -6,7 +6,7 @@
 
 ## 4.0.0b2
 
-- 提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `tools/packaging/`。
+- 提供 Windows x64、Linux x64/ARM64 和 macOS Intel/Apple Silicon 的桌面与网页离线包。源码安装配置集中在 `src/tools/packaging/`。
 
 ## 4.0.0b1
 

@@ -33,8 +33,8 @@ msgstr "Se ejecuta desde la fuente"
 msgid "以下命令适用于 Windows、Linux 和 macOS。先安装 Git 和 Conda，在终端（Windows 可用 Anaconda Prompt）执行："
 msgstr "En Windows, Linux o macOS, instale primero Git y Conda. Ejecute los siguientes comandos en una terminal (Anaconda Prompt también funciona en Windows)."
 
-msgid "已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`tools/packaging/environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
-msgstr "Si ya tienes el repositorio, comienza con el tercer comando en su directorio raíz. Si ya tiene un entorno de trabajo, comience con la activación. El archivo tools/packaging/environment.yml especifica Python 3.11 e instala wxPython, FFmpeg y PyAV desde conda-forge. En lanzamientos posteriores, active el mismo entorno y ejecute el comando final desde la raíz del repositorio."
+msgid "已有仓库时，从项目根目录的第三条命令开始；已有可用环境时，从激活环境开始。`src/tools/packaging/environment.yml` 指定 Python 3.11，由 conda-forge 安装 wxPython、FFmpeg 和 PyAV。以后启动只需激活同一环境，在仓库根目录执行最后一条命令。"
+msgstr "Si ya tienes el repositorio, comienza con el tercer comando en su directorio raíz. Si ya tiene un entorno de trabajo, comience con la activación. El archivo src/tools/packaging/environment.yml especifica Python 3.11 e instala wxPython, FFmpeg y PyAV desde conda-forge. En lanzamientos posteriores, active el mismo entorno y ejecute el comando final desde la raíz del repositorio."
 
 msgid "验证安装"
 msgstr "Verificar la instalación"
@@ -60,8 +60,8 @@ msgstr "Las imágenes aparecen y puedes girar la página."
 msgid "视频工具"
 msgstr "Herramientas de vídeo"
 
-msgid "运行 `python tools/check_video_tools.py`"
-msgstr "Corra `python tools/check_video_tools.py`."
+msgid "运行 `python src/tools/check_video_tools.py`"
+msgstr "Corra `python src/tools/check_video_tools.py`."
 
 msgid "列出当前解释器、FFmpeg 和 FFprobe 的路径，两个程序均可执行"
 msgstr "El guión enumera el intérprete activo y las vías a FFmpeg y FFprobe. Ambas herramientas pueden funcionar."

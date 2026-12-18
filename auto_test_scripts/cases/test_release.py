@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class ReleaseTests(unittest.TestCase):
     def test_windows_bundle_keeps_vc_runtime_but_excludes_system_api_sets(self):
-        spec = importlib.util.spec_from_file_location('release_freeze', ROOT / 'tools/packaging/freeze_desktop.py')
+        spec = importlib.util.spec_from_file_location('release_freeze', ROOT / 'src/tools/packaging/freeze_desktop.py')
         package = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(package)
         with tempfile.TemporaryDirectory() as temp:
@@ -83,7 +83,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(profile.configuration_directory(seed), root / 'user')
 
     def test_staged_runtime_contains_new_command_receipts_and_both_clients(self):
-        spec = importlib.util.spec_from_file_location('release_package', ROOT / 'tools/package_desktop.py')
+        spec = importlib.util.spec_from_file_location('release_package', ROOT / 'src/tools/package_desktop.py')
         package = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(package)
         with tempfile.TemporaryDirectory() as temp:

@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: version
-        run: python tools/release.py --github-output
+        run: python src/tools/release.py --github-output
   # test:
   #   strategy:
   #     fail-fast: false
@@ -44,8 +44,8 @@ jobs:
   #         python-version: ${{ env.python-version }}
   #         cache: ${{ env.cache }}
   #         cache-dependency-path: |-
-  #           tools/packaging/requirements.txt
-  #           tools/requirements-dev.txt
+  #           src/tools/packaging/requirements.txt
+  #           src/tools/requirements-dev.txt
   #     - name: Install dependencies
   #       run: |
   #         pip install -e '.[dev]'
@@ -69,26 +69,27 @@ jobs:
           python-version: ${{ env.python-version }}
           cache: ${{ env.cache }}
           cache-dependency-path: |-
-            tools/packaging/requirements.txt
-            tools/requirements-dev.txt
+            src/tools/packaging/requirements.txt
+            src/tools/requirements-dev.txt
       - name: Verify release metadata
-        run: python tools/release.py
+        run: python src/tools/release.py
       - name: Verify tag and prepare release notes
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
-        run: python tools/release.py --tag "$GITHUB_REF_NAME"
+        run: python src/tools/release.py --tag "$GITHUB_REF_NAME"
       - name: Install dependencies
         run: |
           pip install build
       - name: Build
         run: |
           python -m build
-          python tools/release.py --dist dist
+          python src/tools/release.py --dist dist
       - name: Build the versioned multilingual manual before publishing
         if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
         run: |
           python -m pip install -r docs/requirements.txt
-          python tools/build_translations.py --output docs/_build/multilingual
+          python src/tools/build_translations.py \
+            --output docs/_build/multilingual
           python -m zipfile -c \
             dist/MulimgViewer-manual-${{ github.ref_name }}.zip \
             docs/_build/multilingual
@@ -122,9 +123,9 @@ jobs:
           pattern: MulimgViewer-*
           path: dist
           merge-multiple: true
-      - run: python tools/release.py --tag "$GITHUB_REF_NAME"
+      - run: python src/tools/release.py --tag "$GITHUB_REF_NAME"
       - name: Hash release downloads
-        run: python tools/packaging/checksums.py dist
+        run: python src/tools/packaging/checksums.py dist
       - name: Stage Python-only distributions for stable releases
         if: needs.channel.outputs.prerelease != 'true'
         run: |

@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth
-          xvfb-run -a python tools/package_desktop.py \
+          xvfb-run -a python src/tools/package_desktop.py \
             ${{ inputs.compact && '--compact' || '' }}
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -56,7 +56,7 @@ jobs:
           "ISCC=$($compiler.FullName)" >> $env:GITHUB_ENV
       - if: runner.os != 'Linux'
         run: >-
-          python tools/package_desktop.py
+          python src/tools/package_desktop.py
           ${{ inputs.compact && '--compact' || '' }}
           ${{ runner.os == 'Windows' && '--installer' || '' }}
       - name: Upload Windows installation log on failure

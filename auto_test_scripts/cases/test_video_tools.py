@@ -36,7 +36,7 @@ class VideoToolTests(unittest.TestCase):
         self.assertEqual(read_video_file_list(listing),[str(self.root/'01.mp4')])
 
     def checker(self):
-        return runpy.run_path(str(Path(__file__).resolve().parents[2]/'tools/check_video_tools.py'))['main']
+        return runpy.run_path(str(Path(__file__).resolve().parents[2]/'src/tools/check_video_tools.py'))['main']
 
     def test_check_script_launches_both_tools_with_child_environment(self):
         main=self.checker();commands={'ffmpeg':'encoder','ffprobe':'probe'};env={'PATH':'private libraries'}
@@ -99,7 +99,7 @@ class VideoToolTests(unittest.TestCase):
                 resolve_video_tools()
 
     def test_application_local_tools_work_without_path_or_conda_binaries(self):
-        directory=self.root/'application/tools/ffmpeg/bin'
+        directory=self.root/'application/src/tools/ffmpeg/bin'
         expected={name:self.command(directory,name) for name in ('ffmpeg','ffprobe')}
         with patch('sys.prefix',str(self.prefix)),self.environment(), \
                 patch('mulimgviewer.src.video_source.application_video_tools_dir',return_value=directory):

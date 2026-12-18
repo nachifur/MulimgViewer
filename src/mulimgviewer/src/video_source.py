@@ -161,7 +161,9 @@ def frame_filename(index, fps, step=1, extension="jpeg"):
 # Video inputs and FFmpeg discovery
 def application_video_tools_dir():
     """Optional local tools, independent of cwd, Conda and regression reports."""
-    return Path(__file__).resolve().parents[3]/'tools'/'ffmpeg'/'bin'
+    root = Path(__file__).resolve().parents[3]
+    local_tools = root / 'src' / 'tools' / 'ffmpeg' / 'bin'
+    return local_tools if local_tools.is_dir() else root / 'tools' / 'ffmpeg' / 'bin'
 
 
 def _prefix_directories(prefix):

@@ -59,7 +59,7 @@ class GuiContractTests(unittest.TestCase):
 
         root = ROOT
         result = subprocess.run(
-            [sys.executable, 'tools/generate_gui.py', '--browser-only', '--check'],
+            [sys.executable, 'src/tools/generate_gui.py', '--browser-only', '--check'],
             cwd=root, capture_output=True, text=True, timeout=20,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

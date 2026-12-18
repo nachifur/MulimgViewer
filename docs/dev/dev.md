@@ -27,12 +27,12 @@
 ### 修改 GUI
 
 1. 用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/ui/layouts/main_gui.fbp`，修改控件和事件绑定。
-2. 运行 `python tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator "可执行文件的完整路径"`。用 `--check` 检查生成文件与定义是否匹配。
+2. 运行 `python src/tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator "可执行文件的完整路径"`。用 `--check` 检查生成文件与定义是否匹配。
 3. 在实现层连接回调。布局参数沿用“修改多项后手动刷新”的交互；后台任务使用应用后的设置，保存使用点击时的参数。新增设置需检查加载、保存、重置和旧配置兼容。
 
 4. 打开主窗口实际操作一次，覆盖图像和视频两条入口，再执行对应测试。
 
-网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。
+网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python src/tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。
 
 新增界面语言时，在 `src/mulimgviewer/src/languages.py` 登记稳定的语言代码、菜单名称和手册路径，在 `src/mulimgviewer/src/locales/<code>.json` 添加 UTF-8 译表。参考已有译表，保留英文键、格式占位符、快捷键和技术参数。运行配置回归测试，核对语言切换、设置保存与重置。
 
@@ -49,7 +49,7 @@ def process_image(image, *, context):
     return image.filter(ImageFilter.GaussianBlur(radius=2))
 ```
 
-输入和返回值均为 Pillow 图像，缓存与导出由框架负责。只有可安全并发调用的算法才声明 `THREAD_SAFE = True`。需要复用模型时，用 `setup()` 返回上下文，处理函数从 `context` 取得模型；框架在算法会话内复用它。批处理实现 `process_batch(images, *, context)`，输出与输入数量、顺序一致。设备、批量和释放接口可参照仓库的 `examples/custom_func/GPU Sharpen/`。
+输入和返回值均为 Pillow 图像，缓存与导出由框架负责。只有可安全并发调用的算法才声明 `THREAD_SAFE = True`。需要复用模型时，用 `setup()` 返回上下文，处理函数从 `context` 取得模型；框架在算法会话内复用它。批处理实现 `process_batch(images, *, context)`，输出与输入数量、顺序一致。设备、批量和释放接口可参照仓库的 `src/examples/custom_func/GPU Sharpen/`。
 
 调试时先用 **Selected** 验证单算法，再用 **All algorithms** 对照。源帧就绪后，后台可处理各算法，生成各自的拼接，再合成最终页面。检查布局变化、快速跳页和关闭窗口时过期结果的处理；只测单个函数的耗时不能说明整页播放性能。
 

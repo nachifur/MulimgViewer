@@ -9,7 +9,7 @@ build:
       - |
         if [ "$READTHEDOCS_PROJECT" = "mulimgviewer-en" ]; then exit 183; fi
     post_build:
-      - python tools/build_translations.py
+      - python src/tools/build_translations.py
   tools:
     python: "3.11"
 

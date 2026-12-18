@@ -63,8 +63,8 @@ msgstr "জিইউ পরিবর্তন করুন"
 msgid "用 wxFormBuilder 打开对应的 `.fbp`，例如 `src/mulimgviewer/desktop/main_gui.fbp`，修改控件和事件绑定。"
 msgstr "প্রাসঙ্গিক খুলুন `.fbp` যেমনঃ `src/mulimgviewer/desktop/main_gui.fbp`, wxFormBuilder এ। সেখানে কন্ট্রোল এবং ইভেন্ট লিঙ্ক সম্পাদনা করুন।"
 
-msgid "运行 `python tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator \"可执行文件的完整路径\"`。用 `--check` 检查生成文件与定义是否匹配。"
-msgstr "দৌড়াও `python tools/generate_gui.py` ইন্টারফেস পুনরুদ্ধার করতে. যদি জেনারেটরটি PATH এর বাইরে থাকে, তবে সংযোজন করুন `--generator \"full path to executable\"`. ব্যবহার `--check` উত্পন্ন ফাইলগুলি সংজ্ঞাগুলির সাথে তুলনা করতে।"
+msgid "运行 `python src/tools/generate_gui.py` 重新生成界面。若生成器不在 PATH，在命令末尾加 `--generator \"可执行文件的完整路径\"`。用 `--check` 检查生成文件与定义是否匹配。"
+msgstr "দৌড়াও `python src/tools/generate_gui.py` ইন্টারফেস পুনরুদ্ধার করতে. যদি জেনারেটরটি PATH এর বাইরে থাকে, তবে সংযোজন করুন `--generator \"full path to executable\"`. ব্যবহার `--check` উত্পন্ন ফাইলগুলি সংজ্ঞাগুলির সাথে তুলনা করতে।"
 
 msgid "在实现层连接回调。布局参数沿用“修改多项后手动刷新”的交互；后台任务使用应用后的设置，保存使用点击时的参数。新增设置需检查加载、保存、重置和旧配置兼容。"
 msgstr "বাস্তবায়ন স্তরে কলব্যাক সংযোগ করুন। ম্যানুয়াল রিফ্রেশ পর্যন্ত লেআউট সম্পাদনাগুলি গ্রুপ করে রাখুন। ব্যাকগ্রাউন্ড কাজগুলি প্রয়োগ করা সেটিংস ব্যবহার করে এবং Save ক্লিক করার সময় এক্সপোর্ট ক্যাপচার সেটিংস। নতুন নিয়ন্ত্রণের জন্য, লোড, সংরক্ষণ, পুনরায় সেট এবং পুরানো কনফিগারেশনের সাথে সামঞ্জস্যতা পরীক্ষা করুন।"
@@ -81,8 +81,8 @@ msgstr "একটি চিত্র প্রক্রিয়াকরণ অ
 msgid "在 `src/mulimgviewer/src/custom_func/<算法名>/main.py` 中实现单图核函数。例如内置的 Gaussian Blur："
 msgstr "একক চিত্রের কার্নেল বাস্তবায়ন করুন `src/mulimgviewer/src/custom_func/<algorithm>/main.py`. গাউসিয়ান ব্লার ইন্টারফেসটি চিত্রিত করেঃ"
 
-msgid "输入和返回值均为 Pillow 图像，缓存与导出由框架负责。只有可安全并发调用的算法才声明 `THREAD_SAFE = True`。需要复用模型时，用 `setup()` 返回上下文，处理函数从 `context` 取得模型；框架在算法会话内复用它。批处理实现 `process_batch(images, *, context)`，输出与输入数量、顺序一致。设备、批量和释放接口可参照仓库的 `examples/custom_func/GPU Sharpen/`。"
-msgstr "ক্যাসলিনের ছবিগুলো গ্রহণ করুন এবং রিটার্ন করুন। এই কাঠামোটি ক্যাশে এবং এক্সপোর্ট পরিচালনা করে। ঘোষণা `THREAD_SAFE = True` শুধুমাত্র যদি কলগুলি নিরাপদে ওভারল্যাপ করতে পারে। পুনরায় ব্যবহারযোগ্য মডেলের জন্য, একটি প্রেক্ষাপট ফেরত `setup()` এবং এটি মাধ্যমে অ্যাক্সেস `context` প্রক্রিয়াকরণের সময়। ফ্রেমওয়ার্কটি এটিকে অ্যালগরিদম সেশনে পুনরায় ব্যবহার করে। ব্যাচের জন্য, প্রয়োগ `process_batch(images, *, context)` এবং একই সংখ্যক আউটপুট ইনপুট অর্ডারে ফেরত দিন। দেখুন `examples/custom_func/GPU Sharpen/` ডিভাইস সেটআপ, ব্যাচিং এবং পরিষ্কারের জন্য।"
+msgid "输入和返回值均为 Pillow 图像，缓存与导出由框架负责。只有可安全并发调用的算法才声明 `THREAD_SAFE = True`。需要复用模型时，用 `setup()` 返回上下文，处理函数从 `context` 取得模型；框架在算法会话内复用它。批处理实现 `process_batch(images, *, context)`，输出与输入数量、顺序一致。设备、批量和释放接口可参照仓库的 `src/examples/custom_func/GPU Sharpen/`。"
+msgstr "ক্যাসলিনের ছবিগুলো গ্রহণ করুন এবং রিটার্ন করুন। এই কাঠামোটি ক্যাশে এবং এক্সপোর্ট পরিচালনা করে। ঘোষণা `THREAD_SAFE = True` শুধুমাত্র যদি কলগুলি নিরাপদে ওভারল্যাপ করতে পারে। পুনরায় ব্যবহারযোগ্য মডেলের জন্য, একটি প্রেক্ষাপট ফেরত `setup()` এবং এটি মাধ্যমে অ্যাক্সেস `context` প্রক্রিয়াকরণের সময়। ফ্রেমওয়ার্কটি এটিকে অ্যালগরিদম সেশনে পুনরায় ব্যবহার করে। ব্যাচের জন্য, প্রয়োগ `process_batch(images, *, context)` এবং একই সংখ্যক আউটপুট ইনপুট অর্ডারে ফেরত দিন। দেখুন `src/examples/custom_func/GPU Sharpen/` ডিভাইস সেটআপ, ব্যাচিং এবং পরিষ্কারের জন্য।"
 
 msgid "调试时先用 **Selected** 验证单算法，再用 **All algorithms** 对照。源帧就绪后，后台可处理各算法，生成各自的拼接，再合成最终页面。检查布局变化、快速跳页和关闭窗口时过期结果的处理；只测单个函数的耗时不能说明整页播放性能。"
 msgstr "শুরু করুন **নির্বাচিত** একটি অ্যালগরিদম যাচাই করতে, তারপর তুলনা **সমস্ত অ্যালগরিদম**. সোর্স ফ্রেমগুলি প্রস্তুত হয়ে গেলে, কর্মীরা প্রতিটি অ্যালগরিদম প্রক্রিয়া করে, তার প্যানেলটি সেলাই করে এবং চূড়ান্ত পৃষ্ঠাটি রচনা করে। লেআউট পরিবর্তন, দ্রুত নেভিগেশন এবং উইন্ডো বন্ধ করার পরে পুরানো ফলাফলগুলি কীভাবে আচরণ করে তা পরীক্ষা করুন। পুরো পৃষ্ঠার প্লেব্যাক এবং পৃথক কার্নেল পরিমাপ করুন।"
@@ -231,8 +231,8 @@ msgstr "অফলাইন ডেস্কটপ প্যাকেজ তৈর
 msgid "**一次构建多个平台。** 在 GitHub 仓库进入 **Actions → Desktop packages → Run workflow**，选择分支并运行。矩阵分别在 Windows x64、Linux x64/ARM64、macOS Intel/Apple Silicon 上构建。每项通过解压自检后才上传自己的 artifact；在运行详情页下载，解开 GitHub 外层 ZIP 即可取得实际软件包。此操作只生成候选包，发布版本时再选择附件。"
 msgstr "**একসাথে একাধিক প্ল্যাটফর্মের জন্য তৈরি করুন।** GitHub সংগ্রহস্থলে, খোলা **কর্ম → ডেস্কটপ প্যাকেজ → ওয়ার্কফ্লো চালান**, একটি শাখা নির্বাচন করুন, এবং দৌড় শুরু. জবস উইন্ডোজ x64, লিনাক্স x64/ARM64 এবং ইন্টেল / অ্যাপল সিলিকন ম্যাকোসের জন্য নেটিভভাবে তৈরি করে। প্রতিটি প্রতীক তার আর্কাইভ আপলোড করে যখন উদ্ধারকৃত প্যাকেজটি চেক পাস করে। চালানো থেকে আর্টিফ্যাক্ট ডাউনলোড করুন এবং প্রকৃত আর্কাইভ খুঁজে পেতে GitHub এর বাইরের জিপ খুলুন। একটি মুক্তি প্রস্তুত করার সময় পছন্দসই আর্টিফ্যাক্ট সংযুক্ত করুন।"
 
-msgid "**本机打包。** 在目标系统的 Git 工作副本根目录运行以下命令。Linux 需要图形桌面；无显示器时安装 Xvfb 和 xauth，并将最后一行换成 `xvfb-run -a python tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。"
-msgstr "**স্থানীয়ভাবে নির্মাণ করুন।** লক্ষ্য সিস্টেমে Git চেকআউট এর মূল থেকে নিচের কমান্ডগুলি চালান। লিনাক্সের জন্য গ্রাফিকাল সেশন প্রয়োজন। একটি মাথাহীন হোস্টে, Xvfb এবং xauth ইনস্টল করুন, তারপর শেষ কমান্ড প্রতিস্থাপন `xvfb-run -a python tools/package_desktop.py --compact`. নির্ভরতা এবং রানটাইম, আর্কাইভ এবং এক্সট্র্যাক্ট কপি জন্য যথেষ্ট ডিস্ক স্পেস নেটওয়ার্ক অ্যাক্সেস অনুমতি দিন।"
+msgid "**本机打包。** 在目标系统的 Git 工作副本根目录运行以下命令。Linux 需要图形桌面；无显示器时安装 Xvfb 和 xauth，并将最后一行换成 `xvfb-run -a python src/tools/package_desktop.py --compact`。构建时需要联网获取依赖，并预留运行环境、压缩包和解压副本的空间。"
+msgstr "**স্থানীয়ভাবে নির্মাণ করুন।** লক্ষ্য সিস্টেমে Git চেকআউট এর মূল থেকে নিচের কমান্ডগুলি চালান। লিনাক্সের জন্য গ্রাফিকাল সেশন প্রয়োজন। একটি মাথাহীন হোস্টে, Xvfb এবং xauth ইনস্টল করুন, তারপর শেষ কমান্ড প্রতিস্থাপন `xvfb-run -a python src/tools/package_desktop.py --compact`. নির্ভরতা এবং রানটাইম, আর্কাইভ এবং এক্সট্র্যাক্ট কপি জন্য যথেষ্ট ডিস্ক স্পেস নেটওয়ার্ক অ্যাক্সেস অনুমতি দিন।"
 
 msgid "三个平台都在 `dist/desktop/` 生成带有系统和架构名称的 `.tar.xz`。省略 `--compact` 时，Windows 使用 ZIP，Linux 和 macOS 使用 tar.gz。解压后按[下载与安装](../resources/install.md)启动。macOS 产物未经签名和公证，Linux 需要兼容的系统库和图形会话。"
 msgstr "তিনটি প্ল্যাটফর্ম একটি লিখুন `.tar.xz` নামকরণ করা হয়েছে `dist/desktop/`. বাদ দেওয়া `--compact` উইন্ডোজের জিআইপি এবং লিনাক্স ও ম্যাকোজে tar.gz নির্বাচন করে। নিষ্কাশনের পরে, অনুসরণ করুন [ইনস্টলেশন ও যাচাইকরণ](../resources/install.md). ম্যাকোস বাইনারি অস্বাক্ষরিত এবং নোটারিযুক্ত। লিনাক্সের জন্য একটি সামঞ্জস্যপূর্ণ সিস্টেম লাইব্রেরি এবং গ্রাফিকাল সেশন প্রয়োজন।"
@@ -274,8 +274,8 @@ msgstr "ViewerSession"
 msgid "`src/viewer_session.py` · `src/viewer_backend.py`"
 msgstr "`src/viewer_session.py` · `src/viewer_backend.py`"
 
-msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
-msgstr "ব্রাউজার প্যাকেজের `browser/form.json` পড়ে। wxFormBuilder ছাড়াই এটি আপডেট করতে `python tools/generate_gui.py --browser-only` চালান। FBP-এর সঙ্গে মিল পরীক্ষা করতে `--check` যোগ করুন।"
+msgid "网页端读取随包分发的 `browser/form.json`。只更新这份表单时可运行 `python src/tools/generate_gui.py --browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
+msgstr "ব্রাউজার প্যাকেজের `browser/form.json` পড়ে। wxFormBuilder ছাড়াই এটি আপডেট করতে `python src/tools/generate_gui.py --browser-only` চালান। FBP-এর সঙ্গে মিল পরীক্ষা করতে `--check` যোগ করুন।"
 
 msgid "以下路径相对于 `src/mulimgviewer/`。网页与桌面共用 `src/` 下的后端。维护同一功能时，可以先在两端的 `ui/` 下找同名模块。"
 msgstr ""
@@ -394,11 +394,11 @@ msgstr ""
 "`src/mulimgviewer/desktop/ui/layouts/main_gui.fbp`, খুলুন।"
 
 msgid ""
-"网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python tools/generate_gui.py "
+"网页端读取随包分发的 `browser/ui/layouts/main_gui.json`。只更新这份表单时可运行 `python src/tools/generate_gui.py "
 "--browser-only`，无需安装 wxFormBuilder。加上 `--check` 可检查表单是否与 FBP 同步。"
 msgstr ""
 "ওয়েব প্যাকেজের `browser/ui/layouts/main_gui.json` পড়ে। শুধু এই ফর্ম আপডেট করতে `python "
-"tools/generate_gui.py --browser-only` চালান; wxFormBuilder লাগবে না। FBP-এর সঙ্গে মিল পরীক্ষা "
+"src/tools/generate_gui.py --browser-only` চালান; wxFormBuilder লাগবে না। FBP-এর সঙ্গে মিল পরীক্ষা "
 "করতে `--check` যোগ করুন।"
 
 msgid "网页端和桌面端一致性检查"

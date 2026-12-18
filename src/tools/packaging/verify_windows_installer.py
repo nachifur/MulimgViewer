@@ -19,7 +19,7 @@ def verify(installer, report=None):
         pass
     # TEMP can be exempt from endpoint protection. Verify on the actual build
     # volume too, rather than declaring a TEMP-only installation sufficient.
-    checks = Path(__file__).resolve().parents[2] / 'build/installer-checks'
+    checks = Path(__file__).resolve().parents[3] / 'build/installer-checks'
     checks.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='miv-install-test-', dir=checks) as temp:
         root = Path(temp)

@@ -3,23 +3,23 @@ name: Cross-platform video environment
 'on':
   pull_request:
     paths:
-      - tools/packaging/environment.yml
-      - tools/packaging/requirements.txt
+      - src/tools/packaging/environment.yml
+      - src/tools/packaging/requirements.txt
       - src/mulimgviewer/src/video_source.py
-      - tools/package_desktop.py
+      - src/tools/package_desktop.py
       - auto_test_scripts/cases/test_reporting.py
-      - tools/check_video_tools.py
+      - src/tools/check_video_tools.py
       - auto_test_scripts/cases/test_video_tools.py
       - .github/workflows/video-environment.yml
   push:
     branches: [master, main]
     paths:
-      - tools/packaging/environment.yml
-      - tools/packaging/requirements.txt
+      - src/tools/packaging/environment.yml
+      - src/tools/packaging/requirements.txt
       - src/mulimgviewer/src/video_source.py
-      - tools/package_desktop.py
+      - src/tools/package_desktop.py
       - auto_test_scripts/cases/test_reporting.py
-      - tools/check_video_tools.py
+      - src/tools/check_video_tools.py
       - auto_test_scripts/cases/test_video_tools.py
       - .github/workflows/video-environment.yml
   workflow_dispatch:
@@ -44,12 +44,12 @@ jobs:
       - uses: conda-incubator/setup-miniconda@v4
         with:
           miniforge-version: latest
-          environment-file: tools/packaging/environment.yml
+          environment-file: src/tools/packaging/environment.yml
           activate-environment: mulimgviewer
           auto-activate: false
           channel-priority: strict
       - name: Verify environment executables
-        run: python tools/check_video_tools.py
+        run: python src/tools/check_video_tools.py
       - name: Check native Python dependencies
         run: python -c "import av, wx, numpy, PIL, psutil, reportlab"
       - name: Test tool discovery without GUI

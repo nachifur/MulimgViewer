@@ -1,0 +1,85 @@
+---
+name: Assemble verified Beta 2 draft
+'on':
+  push:
+    branches: [ci/b2-apple-silicon-check]
+    paths: [.github/workflows/b2-assemble-draft.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v4.0.0b2
+      - name: Verify tagged build results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = \
+            ad124bcb777c485f325aef3c69833a783f526b09
+          gh api repos/nachifur/MulimgViewer/actions/runs/50351382534/jobs \
+            > "$RUNNER_TEMP/b2-release-jobs.json"
+          python - "$RUNNER_TEMP/b2-release-jobs.json" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          jobs = json.loads(Path(sys.argv[1]).read_text())['jobs']
+          passed = {job['name'] for job in jobs if job['conclusion'] == 'success'}
+          required = {
+              'build (ubuntu-latest)', 'build (windows-latest)',
+              'release-regression / windows-regression',
+              *('release-packages / package (' + runner + ')' for runner in (
+                  'windows-2022', 'ubuntu-22.04', 'ubuntu-22.04-arm',
+                  'macos-15-intel', 'macos-15',
+              )),
+          }
+          if required - passed:
+              raise SystemExit(f'Missing passing jobs: {sorted(required - passed)}')
+          PY
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50351382534
+          path: dist
+          merge-multiple: true
+      - name: Validate artifacts and generate checksums
+        run: |
+          python src/tools/release.py --dist dist
+          python src/tools/release.py --tag v4.0.0b2
+          python - <<'PY'
+          from pathlib import Path
+
+          prefix = 'MulimgViewer-4.0.0b2-'
+          expected = {prefix + name for name in (
+              'Windows-x86_64.zip', 'Windows-x86_64-Setup.exe',
+              'Linux-x86_64.tar.gz', 'Linux-arm64.tar.gz',
+              'macOS-x86_64.tar.gz', 'macOS-arm64.tar.gz',
+          )}
+          expected.update(('mulimgviewer-4.0.0b2.tar.gz',
+                           'mulimgviewer-4.0.0b2-py3-none-any.whl',
+                           'MulimgViewer-manual-v4.0.0b2.zip'))
+          actual = {p.name for p in Path('dist').iterdir() if p.is_file() and p.stat().st_size}
+          if actual != expected:
+              raise SystemExit(f'Release assets differ: {sorted(actual ^ expected)}')
+          PY
+          python src/tools/packaging/checksums.py dist
+          printf '\n[Online manual](%s)\n' \
+            'https://mulimgviewer.readthedocs.io/zh-cn/latest/' \
+            >> build/CHANGELOG.md
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v4.0.0b2
+          name: MulimgViewer v4.0.0b2
+          prerelease: true
+          draft: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          body_path: build/CHANGELOG.md
+          files: dist/*

@@ -184,7 +184,7 @@ class MosaicPlan:
             if entry is not None and entry['future'].done():
                 try:
                     if not self.cache.restore(entry) or not Path(entry['future'].result()[0]).is_file():
-                        self.cache._retired_entries.append((entry['directory'],entry))
+                        self.cache.retire_entry(entry)
                         entry=None
                 except Exception:entry=None
             if entry is None:

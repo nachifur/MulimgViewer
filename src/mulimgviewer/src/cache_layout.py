@@ -560,6 +560,13 @@ class VisibleCache:
         info = path.stat()
         return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
+    def publication_available(self, owner):
+        """Check the owner without waiting for an in-progress publication."""
+        with self.lock:
+            key = owner.get('_visible_key')
+            return (key is not None and key not in self._changing
+                    and self.owners.get(key) is owner and not owner.get('_visible_incomplete'))
+
     def current(self,owner):
         target=owner.get('_visible_target')
         if target is None:return False

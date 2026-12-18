@@ -306,14 +306,17 @@ class CustomPipeline:
                             return
             self._prune_future=self.cleanup_pool.submit(drain)
 
+    def retire_entry(self, entry):
+        """Queue an obsolete result for removal by the normal cache pruner."""
+        with self.lock:
+            self._retired_entries.append((entry['directory'], entry))
+
     def _park(self, entry):
         """Keep only published files while there are no pinned readers."""
         if self.directory.name != '.work' or entry.get('_parked') or not entry.get('_public_files'):
             return
         with self.visible.lock:
-            key = entry.get('_visible_key')
-            if (key in self.visible._changing or self.visible.owners.get(key) is not entry
-                    or entry.get('_visible_incomplete')):
+            if not self.visible.publication_available(entry):
                 return
             try:
                 # Detach in one rename so a new reader can recreate its lease
@@ -330,9 +333,7 @@ class CustomPipeline:
         if not entry.get('_parked'):
             return True
         with self.visible.lock:
-            key = entry['_visible_key']
-            if (key in self.visible._changing or self.visible.owners.get(key) is not entry
-                    or entry.get('_visible_incomplete')):
+            if not self.visible.publication_available(entry):
                 return False
             staging = self.directory / ('task-' + uuid.uuid4().hex)
             try:
@@ -547,7 +548,7 @@ class CustomPipeline:
                         try:
                             entry['future'].result()
                             if not self.restore(entry):
-                                self._retired_entries.append((entry['directory'],entry))
+                                self.retire_entry(entry)
                                 entry=None
                         except Exception:entry=None
                         if entry is None:self.entries.pop(key,None)

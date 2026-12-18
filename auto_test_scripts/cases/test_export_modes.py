@@ -471,9 +471,9 @@ class ExportModesTests(unittest.TestCase):
             Path(path).write_bytes(b'partial')
             raise OSError('encoder interrupted')
 
-        with patch.object(manager.ImgF, 'save_img_diff_format', side_effect=interrupted):
-            with self.assertRaisesRegex(OSError, 'encoder interrupted'):
-                _write_export_file(manager, self.root / 'a/0.png', target, 0)
+        with patch.object(manager.ImgF, 'save_img_diff_format', side_effect=interrupted), \
+                self.assertRaisesRegex(OSError, 'encoder interrupted'):
+            _write_export_file(manager, self.root / 'a/0.png', target, 0)
         self.assertEqual(target.read_bytes(), b'previous pick')
         self.assertFalse(list(self.root.glob('.export-*')))
 

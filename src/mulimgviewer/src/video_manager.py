@@ -347,7 +347,9 @@ class VideoManager:
         self._failed_page = None
         self.cache_write_error = ''
         writer_threads = min(4, max(1, (os.cpu_count() or 1) // 4))
-        self._page_writer = CacheWriter('video-page-cache', writer_threads, 8)
+        # A delayed or retired page must not block publication of the next
+        # page on low-core systems. Admission still bounds outstanding memory.
+        self._page_writer = CacheWriter('video-page-cache', max(2, writer_threads), 8)
         self._raw_writer = CacheWriter('video-frame-cache', writer_threads, 64)
         self._pacing_model_period = None
         self._pacing_notification_pending = False
@@ -3334,7 +3336,8 @@ class VideoManager:
 
                 def release(done):
                     with self._cache_guard:
-                        self._original_requests.pop(key, None)
+                        if self._original_requests.get(key) is done:
+                            self._original_requests.pop(key, None)
 
                 future.add_done_callback(release)
             return future

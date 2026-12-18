@@ -377,7 +377,8 @@ class VideoWriterTests(unittest.TestCase):
                     raise TimeoutError('Old version not released')
             return commit(manager, page, config, canvas)
 
-        with patch.object(VideoManager, '_commit_page', delayed):
+        with patch.object(VideoManager, '_commit_page', delayed), \
+                patch('mulimgviewer.src.video_manager.os.cpu_count', return_value=4):
             try:
                 session.load([str(SOURCE)], OPTIONS)
                 vm = session.video_pipeline
@@ -442,7 +443,8 @@ class VideoWriterTests(unittest.TestCase):
                     raise TimeoutError('First page not released')
             return commit(manager, page, config, canvas)
 
-        with patch.object(VideoManager, '_commit_page', delayed):
+        with patch.object(VideoManager, '_commit_page', delayed), \
+                patch('mulimgviewer.src.video_manager.os.cpu_count', return_value=4):
             try:
                 session.load([str(SOURCE)], OPTIONS)
                 self.assertTrue(entered.wait(5))
@@ -473,7 +475,8 @@ class VideoWriterTests(unittest.TestCase):
                         raise TimeoutError('First page was never released')
                 return commit(manager, page, config, canvas)
 
-            with patch.object(VideoManager, '_commit_page', delayed):
+            with patch.object(VideoManager, '_commit_page', delayed), \
+                    patch('mulimgviewer.src.video_manager.os.cpu_count', return_value=4):
                 try:
                     session.load([str(SOURCE)], OPTIONS)
                     self.assertTrue(entered.wait(5))

@@ -142,8 +142,9 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
     """Process once, export each algorithm at output scale, compose from disk."""
     checkpoint=getattr(manager,'_export_checkpoint',lambda:None)
     report=progress
-    def progress(value):
-        checkpoint();report(value)
+    def report_progress(value):
+        checkpoint()
+        report(value)
     checkpoint()
     params=copy.deepcopy(manager.layout_params)
     if getattr(manager,'video_mode',False):params[11]=False
@@ -155,7 +156,7 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
     formats=params[35];bits=output+1
     if not manager.draw_points:bits &= ~4
     if not bits:
-        progress(1.)
+        report_progress(1.)
         return []
     root=Path(root)/('video' if getattr(manager,'video_mode',False) else 'image')
     root.mkdir(parents=True,exist_ok=True)
@@ -188,7 +189,7 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
                 mosaics={};states={};reference=None
                 for algorithm_number,index in enumerate(indices):
                     if cancelled():raise CancelledError()
-                    progress(algorithm_number/max(1,len(indices)))
+                    report_progress(algorithm_number/max(1,len(indices)))
                     work=manager.video_stitch_snapshot()
                     work.layout_params=copy.deepcopy(params)
                     work.layout_params[38]=False
@@ -305,7 +306,7 @@ def export_page(manager,root,output,memory=None,workers=1,defer_moves=False,sele
                 if cancelled():raise CancelledError()
                 if not defer_moves:
                     _finish_moves(moves)
-                progress(1.)
+                report_progress(1.)
         finally:
             if processing is None:
                 _close_export_processing(stage)
@@ -418,7 +419,7 @@ def execute_export(manager, job_config, root, output, *, pages, bulk, clicked, b
             resources.callback(_close_export_processing,processing)
         pending=[]
         def commit():
-            number,page,future,leases=pending.pop(0)
+            number,_page,future,leases=pending.pop(0)
             try:
                 moves.extend(future.result())
                 if resume is not None:resume.update(completed=number+1,moves=list(moves))
@@ -607,14 +608,14 @@ class ExportDecoder:
             if self.cancelled():raise CancelledError()
             if count!=last-first+1:raise RuntimeError('Incomplete export frame range')
             return True
-        except CancelledError:raise
         except (OSError,ValueError,RuntimeError,IndexError,TypeError,AttributeError):
             # Unsupported streams/transforms retain the exact FFmpeg fallback.
             self.bank.disabled.add(str(path))
             self.bank.trim(set(self.bank.sessions)-{str(path)})
             return False
 
-    def _filename_converter(self,index,video,config):
+    @staticmethod
+    def _filename_converter(index,video,config):
         return frame_filename(index,config.video_fps_list[video],config.skip_frames+1,cache_extension(config))
 
     def _save_frame(self,path,first,last,video,config=None):
@@ -722,7 +723,8 @@ class ExportRequest:
 def prepare_export(session, settings, boxes, control, presentation=None):
     """Freeze source identity, encoding and resource limits before queuing an export."""
     manager=session.manager.video_stitch_snapshot()
-    manager._export_temp_root = session.image_pipeline.cache_root
+    # Private export metadata carries the batch directory into the snapshot.
+    manager._export_temp_root = session.image_pipeline.cache_root  # skipcq: PYL-W0212
     # Rendering snapshots deliberately drop pixel and painted source state.
     # Export must retain the displayed cell -> original source mapping.
     manager._export_checkpoint=control.checkpoint
@@ -800,11 +802,11 @@ def prepare_export(session, settings, boxes, control, presentation=None):
         if vm is None or not vm.export_frame_current(config, token, video, index):return False
         try:
             physical = index * (config.skip_frames + 1)
-            with vm._raw_io_lock(video, config).entry(physical):
+            # Use the producer file lock to protect the captured frame.
+            with vm._raw_io_lock(video, config).entry(physical):  # skipcq: PYL-W0212
                 if not vm.export_frame_current(config, token, video, index):return False
                 source=original(index, video)
-                if lossless_export(manager,viewer_format) :
-                    from PIL import Image
+                if lossless_export(manager,viewer_format):
                     with Image.open(source) as image:
                         if image.format!='PNG':return False
                 # A private read-only link survives atomic playback eviction.

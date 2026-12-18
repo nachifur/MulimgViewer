@@ -1556,7 +1556,8 @@ class ViewerSession:
     def _batch_root(self, video, number):
         if self.directory is None:
             return self.root
-        return self.root / ('{}-{:03d}'.format('video' if video else 'image', number))
+        media = 'video' if video else 'image'
+        return self.root / f'{media}-{number:03d}'
 
     def _new_video_pipeline(self, config, manager, **kwargs):
         from .video_manager import VideoManager

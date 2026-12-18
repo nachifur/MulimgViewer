@@ -39,8 +39,8 @@ msgstr "El script verifica una etiqueta local existente, construye cada manual r
 msgid "每种语言的手册位于 `docs/_build/release-<code>/index.html`。例如日语为 `docs/_build/release-ja/index.html`。"
 msgstr "Abriendo `docs/_build/release-<code>/index.html` para cada idioma, por ejemplo `docs/_build/release-ja/index.html` para los japoneses."
 
-msgid "`auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
-msgstr "`auto_test_scripts/reports/latest.json` señala el directorio de informes de regresión más reciente. Abre su `report.html` revisar los fallos, saltos y el entorno de ensayo."
+msgid "`tools/auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
+msgstr "`tools/auto_test_scripts/reports/latest.json` señala el directorio de informes de regresión más reciente. Abre su `report.html` revisar los fallos, saltos y el entorno de ensayo."
 
 msgid "`build/release-4.0.0/dist/` 包含供 Python 安装的 `.whl` 和源码 `.tar.gz`。需要双击启动的用户请使用下一步的桌面离线包。"
 msgstr "`build/release-4.0.0/dist/` contiene la rueda Python instalable y el archivo de origen. Para los usuarios que deseen un lanzador de escritorio, construya los paquetes fuera de línea en el siguiente paso."

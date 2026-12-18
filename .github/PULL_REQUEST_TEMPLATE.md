@@ -4,7 +4,7 @@ Describe the resulting behavior, including which existing features may be affect
 
 ## Contribution rights / 贡献授权
 
-Read the [signing instructions](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)
+Read the [signing instructions](https://github.com/nachifur/MulimgViewer/blob/master/.github/CONTRIBUTING.md)
 and [CLA v1.0](https://github.com/nachifur/MulimgViewer/blob/e59949bd5f8c7e1e35c20a0603850319d8fd0bb7/CLA.md).
 List co-authors, third-party sources, license terms and exclusions below.
 If you agree, copy either prefilled statement from the GitHub Actions comment,
@@ -17,7 +17,7 @@ You may request private or GPL-only review. Opening this PR does not sign a CLA.
 
 ## Regression verification
 
-- [ ] Ran `python auto_test_scripts/run_tests.py` against this PR's latest code.
+- [ ] Ran `python tools/auto_test_scripts/run_tests.py` against this PR's latest code.
 - [ ] Added regression cases for the changed behavior; preserved existing assertions.
 - [ ] Linked the **Functional regression report** CI run/artifact below, or attached
       `report.html`, `report.json`, `junit.xml` and the module logs as a ZIP.

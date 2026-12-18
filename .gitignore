@@ -162,3 +162,13 @@ cache_frames/
 
 # Generated regression logs, reports and isolated workspaces
 /auto_test_scripts/reports/
+
+# Local outputs under the relocated regression suite
+/tools/auto_test_scripts/history/*
+/tools/auto_test_scripts/performance/*.json
+/tools/auto_test_scripts/performance/*.csv
+/tools/auto_test_scripts/performance/*.html
+/tools/auto_test_scripts/performance/*.log
+/tools/auto_test_scripts/performance/*.patch
+/tools/auto_test_scripts/performance/*.png
+/tools/auto_test_scripts/reports/

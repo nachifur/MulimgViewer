@@ -119,7 +119,8 @@ jobs:
                       "--paginate", "--slurp")
           state = "pending"
           summary = "Waiting for maintainer review of this revision"
-          link = f"https://github.com/{repo}/blob/master/CONTRIBUTING.md"
+          link = (f"https://github.com/{repo}/blob/master/"
+                  ".github/CONTRIBUTING.md")
           for page in pages:
               for comment in page:
                   user = comment["user"]

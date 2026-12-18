@@ -154,9 +154,9 @@ msgid "指定视频清单"
 msgstr "A video file list"
 
 #: ../../resources/usage.md
-msgid "重现固定输入。可从仓库的 `auto_test_scripts/assets/lists/` 打开 TXT 示例，相对路径以清单所在目录为基准；也支持 CSV"
+msgid "重现固定输入。可从仓库的 `tools/auto_test_scripts/assets/lists/` 打开 TXT 示例，相对路径以清单所在目录为基准；也支持 CSV"
 msgstr ""
-"Reopen a fixed selection. Try a TXT example from `auto_test_scripts/assets/lists/`. Relative "
+"Reopen a fixed selection. Try a TXT example from `tools/auto_test_scripts/assets/lists/`. Relative "
 "paths resolve from the list’s directory. CSV is also supported."
 
 #: ../../resources/usage.md:27

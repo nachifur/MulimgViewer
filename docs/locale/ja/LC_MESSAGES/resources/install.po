@@ -51,8 +51,8 @@ msgstr "予想結果"
 msgid "图形界面"
 msgstr "グラフィックインターフェース"
 
-msgid "启动程序，选择 Sequential，打开 `auto_test_scripts/assets/images/source_001`"
-msgstr "アプリケーションを起動し,Sequentialを選択して開きます `auto_test_scripts/assets/images/source_001`."
+msgid "启动程序，选择 Sequential，打开 `tools/auto_test_scripts/assets/images/source_001`"
+msgstr "アプリケーションを起動し,Sequentialを選択して開きます `tools/auto_test_scripts/assets/images/source_001`."
 
 msgid "能显示图像并翻页"
 msgstr "画像が表示されます. そしてページを曲がることができます."

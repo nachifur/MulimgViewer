@@ -8,14 +8,14 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'auto_test_scripts'))
+sys.path.insert(0, str(ROOT / 'tools/auto_test_scripts'))
 from run_tests import report_root, revision
 from support.reporting import write_reports
 
 
 def merge(paths):
     current = revision()
-    expected = sorted(p.stem for p in (ROOT / 'auto_test_scripts/cases').glob('test_*.py'))
+    expected = sorted(p.stem for p in (ROOT / 'tools/auto_test_scripts/cases').glob('test_*.py'))
     reports = []
     modules = {}
     origins = {}
@@ -60,7 +60,7 @@ def merge(paths):
                   seconds=round(sum(r['seconds'] for r in reports), 3),
                   resumed_from=[str(path.resolve()) for path in paths],
                   module_origins={name: str(path.resolve()) for name, path in origins.items()})
-    features = json.loads((ROOT / 'auto_test_scripts/coverage.json').read_text(encoding='utf-8'))
+    features = json.loads((ROOT / 'tools/auto_test_scripts/coverage.json').read_text(encoding='utf-8'))
     for feature in features.values():
         if not set(feature['modules']).issubset(modules):
             raise ValueError('Feature coverage references an unexecuted module')

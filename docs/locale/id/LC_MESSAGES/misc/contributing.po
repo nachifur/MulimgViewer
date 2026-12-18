@@ -486,5 +486,5 @@ msgstr "Salin templat permohonan"
 msgid "已复制"
 msgstr "Tersalin"
 
-msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
-msgstr "Sebelum membuka PR, baca [Perjanjian Lisensi Kontributor (CLA)](https://github.com/nachifur/MulimgViewer/blob/master/CLA.md) dan [panduan penandatanganan](https://github.com/nachifur/MulimgViewer/blob/master/CONTRIBUTING.md). [Menandatangani perjanjian untuk kontribusi terdahulu](https://github.com/nachifur/MulimgViewer/issues/238) bersifat sukarela. Laporan masalah dan masukan tidak memerlukan tanda tangan."
+msgid "提交 PR 前请阅读[贡献者许可协议（CLA）](https://github.com/nachifur/MulimgViewer/blob/master/.github/CLA.md)和[签署指南](https://github.com/nachifur/MulimgViewer/blob/master/.github/CONTRIBUTING.md)。[历史贡献补签](https://github.com/nachifur/MulimgViewer/issues/238)完全自愿。仅报告问题或提供反馈无须签署。"
+msgstr "Sebelum membuka PR, baca [Perjanjian Lisensi Kontributor (CLA)](https://github.com/nachifur/MulimgViewer/blob/master/.github/CLA.md) dan [panduan penandatanganan](https://github.com/nachifur/MulimgViewer/blob/master/.github/CONTRIBUTING.md). [Menandatangani perjanjian untuk kontribusi terdahulu](https://github.com/nachifur/MulimgViewer/issues/238) bersifat sukarela. Laporan masalah dan masukan tidak memerlukan tanda tangan."

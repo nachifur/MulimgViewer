@@ -39,8 +39,8 @@ msgstr "স্ক্রিপ্টটি একটি বিদ্যমান 
 msgid "每种语言的手册位于 `docs/_build/release-<code>/index.html`。例如日语为 `docs/_build/release-ja/index.html`。"
 msgstr "খোলা `docs/_build/release-<code>/index.html` উদাহরণস্বরূপ, প্রতিটি ভাষার জন্য `docs/_build/release-ja/index.html` জাপানিদের জন্য।"
 
-msgid "`auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
-msgstr "`auto_test_scripts/reports/latest.json` সর্বশেষ রিগ্রেশন রিপোর্ট ডিরেক্টরির দিকে নির্দেশ করে। তার খুলুন `report.html` ব্যর্থতা, লাফ এবং পরীক্ষার পরিবেশ পর্যালোচনা করতে হবে।"
+msgid "`tools/auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
+msgstr "`tools/auto_test_scripts/reports/latest.json` সর্বশেষ রিগ্রেশন রিপোর্ট ডিরেক্টরির দিকে নির্দেশ করে। তার খুলুন `report.html` ব্যর্থতা, লাফ এবং পরীক্ষার পরিবেশ পর্যালোচনা করতে হবে।"
 
 msgid "`build/release-4.0.0/dist/` 包含供 Python 安装的 `.whl` 和源码 `.tar.gz`。需要双击启动的用户请使用下一步的桌面离线包。"
 msgstr "`build/release-4.0.0/dist/` ইনস্টলযোগ্য পাইথন হুইল এবং উৎস সংরক্ষণাগার রয়েছে। ডেস্কটপ লঞ্চার চাইলে পরবর্তী ধাপে অফলাইন প্যাকেজ তৈরি করুন।"

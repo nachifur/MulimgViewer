@@ -51,8 +51,8 @@ msgstr "প্রত্যাশিত ফলাফল"
 msgid "图形界面"
 msgstr "গ্রাফিকাল ইন্টারফেস"
 
-msgid "启动程序，选择 Sequential，打开 `auto_test_scripts/assets/images/source_001`"
-msgstr "অ্যাপ্লিকেশনটি শুরু করুন, সিকোয়েন্সিয়াল নির্বাচন করুন এবং খুলুন `auto_test_scripts/assets/images/source_001`."
+msgid "启动程序，选择 Sequential，打开 `tools/auto_test_scripts/assets/images/source_001`"
+msgstr "অ্যাপ্লিকেশনটি শুরু করুন, সিকোয়েন্সিয়াল নির্বাচন করুন এবং খুলুন `tools/auto_test_scripts/assets/images/source_001`."
 
 msgid "能显示图像并翻页"
 msgstr "ছবিগুলো দেখা যাবে এবং আপনি পৃষ্ঠাটি ঘুরে দেখতে পারবেন।"

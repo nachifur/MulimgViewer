@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mulimgviewer"
 description = "Compare images and videos side by side, inspect synchronized details, and export stitched results."
-readme = "README.md"
+readme = ".github/README.md"
 requires-python = ">=3.9"
 # The public distributions use GPLv3. Commercial terms require a separate agreement.
 license = "GPL-3.0-only"

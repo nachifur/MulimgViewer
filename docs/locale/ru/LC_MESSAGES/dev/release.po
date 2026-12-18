@@ -39,8 +39,8 @@ msgstr "Скрипт проверяет наличие локальной тег
 msgid "每种语言的手册位于 `docs/_build/release-<code>/index.html`。例如日语为 `docs/_build/release-ja/index.html`。"
 msgstr "Открыто `docs/_build/release-<code>/index.html` для каждого языка, например `docs/_build/release-ja/index.html` Японцы."
 
-msgid "`auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
-msgstr "`auto_test_scripts/reports/latest.json` указывает на наиболее последнее каталог отчетов о регрессии. Откройте его `report.html` для проверки провалов, переходов и среды испытаний."
+msgid "`tools/auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
+msgstr "`tools/auto_test_scripts/reports/latest.json` указывает на наиболее последнее каталог отчетов о регрессии. Откройте его `report.html` для проверки провалов, переходов и среды испытаний."
 
 msgid "`build/release-4.0.0/dist/` 包含供 Python 安装的 `.whl` 和源码 `.tar.gz`。需要双击启动的用户请使用下一步的桌面离线包。"
 msgstr "`build/release-4.0.0/dist/` содержит устанавливаемый колес Python и архив источника. Для пользователей, которые хотят настольный пусковой аппарат, создавайте пакеты офлайн в следующем шаге."

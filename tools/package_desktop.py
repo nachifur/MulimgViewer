@@ -133,9 +133,10 @@ def main():
             solve_env["CONDA_ALWAYS_COPY"] = "true"
         spec = ROOT / "environment.yml"
         if args.backend == "pyinstaller":
-            spec = work / "environment.yml"
-            spec.write_text((ROOT / "environment.yml").read_text(encoding="utf-8").rstrip()
-                            + "\n  - pip\n  - pip:\n      - pyinstaller==6.22.3\n", encoding="utf-8")
+            build_spec = work / "environment.yml"
+            build_spec.write_text(spec.read_text(encoding="utf-8").rstrip()
+                                  + "\n  - pip\n  - pip:\n      - pyinstaller==6.22.3\n", encoding="utf-8")
+            spec = build_spec
             solve_env["PYTHONNOUSERSITE"] = "1"
             solve_env.pop("PYTHONPATH", None)
             solve_env.pop("PYTHONHOME", None)

@@ -39,8 +39,8 @@ msgstr "Di script checks for local tag, build every registered manual wit warnin
 msgid "每种语言的手册位于 `docs/_build/release-<code>/index.html`。例如日语为 `docs/_build/release-ja/index.html`。"
 msgstr "Naija Open `docs/_build/release-<code>/index.html` For example, for example for each language, for example for example, for example for example, for example for example, for example for example `docs/_build/release-ja/index.html` As Japan dey dey for Japan"
 
-msgid "`auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
-msgstr "`auto_test_scripts/reports/latest.json` Di most recent regression report directory dey. Di Open di economy `report.html` Di test environment dey e dey review failures, skip and di test environment."
+msgid "`tools/auto_test_scripts/reports/latest.json` 指向本次回归报告目录。打开其中的 `report.html` 查看失败、跳过及运行环境。"
+msgstr "`tools/auto_test_scripts/reports/latest.json` Di most recent regression report directory dey. Di Open di economy `report.html` Di test environment dey e dey review failures, skip and di test environment."
 
 msgid "`build/release-4.0.0/dist/` 包含供 Python 安装的 `.whl` 和源码 `.tar.gz`。需要双击启动的用户请使用下一步的桌面离线包。"
 msgstr "`build/release-4.0.0/dist/` Di installable Python wheel and source archive For users wey want desktop launcher, build di offline package for di next step."

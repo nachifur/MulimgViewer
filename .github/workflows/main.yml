@@ -59,7 +59,7 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-latest
+          - macos-15 # Match the Apple Silicon desktop package runner.
           - windows-latest
     runs-on: ${{ matrix.runs-on }}
     steps:

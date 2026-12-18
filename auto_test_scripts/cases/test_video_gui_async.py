@@ -544,6 +544,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertGreater(self.frame.session.image_pipeline.processing.budget.limit,1)
 
     def test_repeated_layout_refreshes_do_not_accumulate_mosaic_versions(self):
+        def mosaic_tasks(cache):
+            return [task for task in cache.directory.glob('task-*') if any(task.glob('page_*.json'))]
+
         self.warm_current_window()
         vm=self.frame.session.video_pipeline
         for gap in (3,5,7):
@@ -554,9 +557,9 @@ class VideoGuiAsyncTests(unittest.TestCase):
             expected=vm._stitch_window[1]-vm._stitch_window[0]+1
             cache.request_prune()
             # Retiring entries is immediate; physical deletion is asynchronous.
-            self.pump_until(lambda cache=cache,expected=expected:len(list(cache.directory.glob('result_mosaic_*')))<=expected)
+            self.pump_until(lambda cache=cache,expected=expected:len(mosaic_tasks(cache))<=expected)
             with cache.lock:self.assertLessEqual(len(cache.entries),expected)
-            self.assertLessEqual(len(list(cache.directory.glob('result_mosaic_*'))),expected)
+            self.assertLessEqual(len(mosaic_tasks(cache)),expected)
 
     def begin_window_close(self):
         completed = []
@@ -573,9 +576,17 @@ class VideoGuiAsyncTests(unittest.TestCase):
         return completed[0]
 
     def test_normal_viewer_close_waits_then_cleans_entire_cache_tree(self):
+        from mulimgviewer.src.cache_layout import MediaLayout, create_task
+
         self.warm_current_window()
-        root=self.frame.session.video_pipeline.cache_dir
-        self.assertTrue((root/'.work').exists())
+        root = self.frame.session.video_pipeline.cache_dir
+        self.assertTrue(root.is_dir())
+        # Idle tasks are parked or pruned before close. Leave a private task
+        # behind explicitly to exercise cleanup of a nonempty work directory.
+        task = MediaLayout(root).work / 'task-close-regression'
+        create_task(task)
+        (task / 'unfinished').write_bytes(b'private task')
+        self.assertTrue(task.is_dir())
         self.begin_window_close().result(timeout=10)
         self.assertFalse(root.exists())
 

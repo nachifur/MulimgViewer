@@ -1,5 +1,6 @@
 """About and manual-source windows: layout, editing, apply/cancel and mode safety."""
 import platform
+from importlib.metadata import PackageNotFoundError
 import sys
 import tempfile
 import unittest
@@ -45,7 +46,8 @@ class AuxiliaryWindowTests(unittest.TestCase):
         return str(path)
 
     def test_about_shows_actual_runtime_and_read_only_copyable_details(self):
-        frame = About(None, 'test-version')
+        with patch('mulimgviewer.src.utils.package_version', side_effect=PackageNotFoundError('wxPython')):
+            frame = About(None, 'test-version')
         self.windows.append(frame)
         text = frame.about_txt.GetValue()
         for value in ('test-version', platform.python_version(), platform.system(), wx.VERSION_STRING):

@@ -8,7 +8,7 @@
 
 <!-- /manual-links -->
 
-[???? / Offline manual](https://github.com/nachifur/MulimgViewer/releases/download/v{{version}}/MulimgViewer-manual-v{{version}}.zip)
+[离线手册 / Offline manual](https://github.com/nachifur/MulimgViewer/releases/download/v{{version}}/MulimgViewer-manual-v{{version}}.zip)
 
 **MulimgViewer 是一款多图像与视频查看器，支持并排对比、同步播放、细节查看和图像拼接。**
 

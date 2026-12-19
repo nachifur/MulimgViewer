@@ -208,6 +208,7 @@
   "License": "लाइसेंस",
   "Releases": "रिहाई",
   "Close": "बंद करें",
+  "Open the verified installer? Close MulimgViewer before continuing setup.": "सत्यापित इंस्टॉलर खोलें? इंस्टॉलेशन जारी रखने से पहले MulimgViewer बंद करें।",
   "Get new version": "नया संस्करण प्राप्त करें",
   "Version": "संस्करण",
   "Maintainer": "रखरखाव",

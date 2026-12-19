@@ -5,6 +5,12 @@
 - `src/tests/` is the automated test suite. From the repository root, run `python src/tests/run_tests.py`. Keep regression cases in `src/tests/cases/`, fixed fixtures in `src/tests/assets/`, and performance scripts in `src/tests/performance/`. Add performance tools only when their inputs and outputs are reusable from the command line. Review the diff and untracked paths for the current task before handoff. If asked to commit, stage only the authorized changes and review `git diff --cached` before committing. If a file contains unrelated edits, stage only the relevant hunks.
 - When changing the Chinese manual, update the affected entries in each translation catalog and run `python src/tools/build_translations.py --check-only` in the documentation environment.
 
+## Desktop and Web parity
+
+- When adding a feature or fixing a bug, check both the wx desktop and Web clients. For shared workflows, keep defaults, settings, user-facing terminology, validation, results and error recovery consistent. Prefer shared application logic where practical.
+- Adapt controls and layout to each platform. If a platform constraint or an explicit product decision requires different behavior, explain the difference and its user impact in the handoff.
+- Verify affected workflows in both clients using the same inputs. For shared behavior changes, add or update regression coverage in `src/tests/cases/test_frontend_parity.py` or the relevant client tests. Report any client you could not verify.
+
 ## Pre-commit checks
 
 - Write text files as UTF-8 without a byte-order mark (BOM). Use LF line endings as required by .gitattributes. For files covered by the end-of-file fixer, leave exactly one final newline and no blank lines at the end. Translation catalogs (.po) are exempt from that hook.

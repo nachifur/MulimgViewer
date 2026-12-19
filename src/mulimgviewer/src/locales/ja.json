@@ -208,6 +208,7 @@
   "License": "ライセンス",
   "Releases": "リリース",
   "Close": "閉じる",
+  "Open the verified installer? Close MulimgViewer before continuing setup.": "検証済みのインストーラーを開きますか？ インストールを続ける前に MulimgViewer を閉じてください。",
   "Get new version": "新しいバージョンを取得",
   "Version": "バージョン",
   "Maintainer": "メンテナナー",

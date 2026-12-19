@@ -37,6 +37,12 @@ def about_details(version):
 
 def latest_release_tag(current_version):
     """Return the latest release tag only if it is newer than the running version."""
+    release = latest_release(current_version)
+    return release["tag_name"] if release else None
+
+
+def latest_release(current_version):
+    """Keep the selected release and its asset digests from the same API response."""
     try:
         import requests
     except ImportError:
@@ -59,11 +65,11 @@ def latest_release_tag(current_version):
                     value = tag.removeprefix("v")
                     key = version_key(value)
                     if (preview or not is_prerelease(value)) and key > version_key(current_version):
-                        newer.append((key, tag))
+                        newer.append((key, release))
                 except (ValueError, TypeError, AttributeError):
                     continue
             if newer:
-                return max(newer)[1]
+                return max(newer, key=lambda item: item[0])[1]
     except (requests.exceptions.RequestException, OSError, AttributeError, KeyError, TypeError, ValueError):
         pass
     return None

@@ -15,6 +15,7 @@ import webbrowser
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from ..src.updates import check_update, prompt_message, supports_installer
 from ..src.waitable_timer import WaitableTimer
 
 from .. import __version__
@@ -721,7 +722,28 @@ def start(session, *, standalone=False, input_path=None, check_updates=False, ta
         initial_input = session.submit_load([str(source)], initial_options)
     if check_updates:
         def check_release():
-            server.available_update = latest_release_tag(__version__)
+            if not (standalone and supports_installer()):
+                server.available_update = latest_release_tag(__version__)
+                return
+            tag, installer = check_update(__version__)
+            if not installer:
+                server.available_update = tag
+                return
+            # Only a local native dialog can launch an executable. Never expose
+            # a launch command or a filesystem path over the HTTP API.
+            import ctypes
+            from ..src.localization import catalog
+            if session.is_closed:
+                return
+            messages = catalog(session.language)
+            message = prompt_message(tag, installer, lambda key: messages.get(key, key))
+            # MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2
+            if ctypes.windll.user32.MessageBoxW(None, message, "MulimgViewer", 0x124) == 6:
+                try:
+                    installer.launch()
+                except OSError as exc:
+                    ctypes.windll.user32.MessageBoxW(None, str(exc), "MulimgViewer", 0x10)
+                    server.available_update = tag
 
         threading.Thread(target=check_release, daemon=True, name='check-release').start()
     threading.Thread(target=server.serve_forever, daemon=True).start()

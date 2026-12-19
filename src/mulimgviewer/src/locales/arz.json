@@ -208,6 +208,7 @@
   "License": "رخصة",
   "Releases": "الإفراجات",
   "Close": "اقفل",
+  "Open the verified installer? Close MulimgViewer before continuing setup.": "تفتح برنامج التثبيت اللي اتراجع؟ اقفل MulimgViewer قبل ما تكمّل التثبيت.",
   "Get new version": "احصل على نسخة جديدة",
   "Version": "إصدار",
   "Maintainer": "صيانة",

@@ -208,6 +208,7 @@
   "License": "许可证",
   "Releases": "版本下载",
   "Close": "关闭",
+  "Open the verified installer? Close MulimgViewer before continuing setup.": "要打开已校验的安装包吗？请先关闭 MulimgViewer，再继续安装。",
   "Get new version": "下载新版本",
   "Version": "版本",
   "Maintainer": "维护者",

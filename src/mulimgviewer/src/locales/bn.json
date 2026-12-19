@@ -208,6 +208,7 @@
   "License": "লাইসেন্স",
   "Releases": "মুক্তি",
   "Close": "বন্ধ করুন",
+  "Open the verified installer? Close MulimgViewer before continuing setup.": "যাচাই করা ইনস্টলার খুলবেন? ইনস্টলেশন চালিয়ে যাওয়ার আগে MulimgViewer বন্ধ করুন।",
   "Get new version": "নতুন সংস্করণ পান",
   "Version": "সংস্করণ",
   "Maintainer": "রক্ষাকারী",

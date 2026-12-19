@@ -14,7 +14,8 @@ from .client import DesktopClient
 from .menus import MenuControlsMixin
 from .dialogs.index_table import IndexTable
 from ...src.viewer_backend import ViewerBackend
-from ...src.utils import get_resource_path, latest_release_tag
+from ...src.utils import get_resource_path
+from ...src.updates import check_update, prompt_message, RELEASES
 from .canvas import CanvasControlsMixin, TiledImageCanvas
 from ...src.canvas import tiled_display
 from ...src.cache_layout import clear_cache_on_startup
@@ -357,22 +358,37 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         version = self.version
         viewer = weakref.ref(self)
 
-        def notify(tag):
+        def notify(tag, installer):
             owner = viewer()
-            if owner is None or owner._is_closing:
+            if not owner or owner._is_closing:
                 return
             active = wx.GetActiveWindow()
             dialog_open = isinstance(active, wx.Dialog) and active.IsModal()
-            if not owner.aboutgui and (owner._manual_source_selector or owner.indextablegui
-                                       or owner.IsIconized() or dialog_open):
-                wx.CallLater(200, notify, tag)
+            if (owner._manual_source_selector or owner.indextablegui
+                    or owner.IsIconized() or dialog_open):
+                wx.CallLater(200, notify, tag, installer)
                 return
-            owner.about_gui(None, update=True, new_version=tag)
+            owner._available_update = tag
+            if owner.aboutgui:
+                owner.aboutgui.show_available_update(tag)
+            message = prompt_message(tag, installer, tr)
+            if wx.MessageBox(message, "MulimgViewer", wx.YES_NO | wx.NO_DEFAULT | wx.ICON_INFORMATION,
+                             parent=owner) != wx.YES:
+                return
+            if installer:
+                try:
+                    installer.launch()
+                except OSError as exc:
+                    wx.MessageBox(str(exc), "MulimgViewer", wx.OK | wx.ICON_ERROR, parent=owner)
+                else:
+                    owner.Close()
+            else:
+                wx.LaunchDefaultBrowser(f"{RELEASES}/tag/{tag}")
 
         def check():
-            tag = latest_release_tag(version)
-            if tag:
-                wx.CallAfter(notify, tag)
+            tag, installer = check_update(version)
+            if tag and viewer() and wx.GetApp():
+                wx.CallAfter(notify, tag, installer)
 
         threading.Thread(target=check, daemon=True, name='check-release').start()
 

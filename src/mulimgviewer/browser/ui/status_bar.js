@@ -160,7 +160,10 @@ async function update(){
    presentUpdateNotice();
   }else if(!document.querySelector('dialog[open]')){
    announcedUpdate=s.available_update;
-   showAbout();
+   presentUpdateNotice();
+   if(window.confirm(el('updateNotice').textContent+'\n\n'+uiText('Get new version')+'?')){
+    el('releasesLink').click();
+   }
   }
  }
  const video=s.mode==='Video';

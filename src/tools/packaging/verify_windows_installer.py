@@ -34,10 +34,15 @@ def verify(installer, report=None):
         env['PATH'] = str(Path(os.environ['SystemRoot']) / 'System32')
         installed = False
         try:
-            subprocess.run([str(Path(installer).resolve()), '/VERYSILENT', '/SUPPRESSMSGBOXES',
-                            '/NORESTART', '/NOICONS', '/DIR=' + str(app),
-                            '/LOG=' + str(checks / 'install.log')], env=env, check=True, timeout=180)
+            command = [str(Path(installer).resolve()), '/VERYSILENT', '/SUPPRESSMSGBOXES',
+                       '/NORESTART', '/NOICONS', '/DIR=' + str(app)]
+            subprocess.run(command + ['/LOG=' + str(checks / 'install.log')], env=env, check=True, timeout=180)
             installed = True
+            runtime = app / '_internal' / 'concrt140.dll'
+            before = runtime.stat()
+            subprocess.run(command + ['/LOG=' + str(checks / 'upgrade.log')], env=env, check=True, timeout=180)
+            if not os.path.samestat(before, runtime.stat()):
+                raise RuntimeError('Reinstall replaced an unchanged VC runtime')
             for name in ('MulimgViewer.exe', 'MulimgViewer-Web.exe'):
                 launcher_profile = profile / Path(name).stem
                 launcher_env = {**env, 'MULIMGVIEWER_PROFILE_DIR': str(launcher_profile)}

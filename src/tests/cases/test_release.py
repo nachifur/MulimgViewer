@@ -1,4 +1,5 @@
 """Release versioning, update channels, packaging inputs and writable profiles."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -13,8 +14,69 @@ from mulimgviewer import __version__, __version_tuple__
 from mulimgviewer.release_version import version_key, is_prerelease
 from mulimgviewer.src.config_values import ConfigurationStore, SessionProfile, write_config
 from mulimgviewer.src.utils import latest_release_tag
+from mulimgviewer.src import updates
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+class UpdateTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+        self.data = b"installer fixture"
+        self.asset = dict(name="MulimgViewer-4.0.0b2-Windows-x86_64-Setup.exe",
+                          digest="sha256:" + hashlib.sha256(self.data).hexdigest(), size=len(self.data))
+        self.release = dict(tag_name="v4.0.0b2", assets=[self.asset])
+
+    @patch("os.startfile", create=True)
+    @patch("requests.get")
+    def test_verified_cached_download_needs_explicit_launch_and_rechecks_bytes(self, get, start):
+        get.return_value.__enter__.return_value.iter_content.return_value = [self.data[:5], self.data[5:]]
+        installer = updates.download_installer(self.release, self.directory)
+        self.assertEqual(installer.path.read_bytes(), self.data)
+        if sys.platform == "win32":
+            with open(str(installer.path) + ":Zone.Identifier", "rb") as zone:
+                self.assertIn(b"ZoneId=3", zone.read())
+        self.assertEqual(updates.download_installer(self.release, self.directory), installer)
+        get.assert_called_once_with(updates.RELEASES + "/download/v4.0.0b2/" + self.asset["name"],
+                                    timeout=(5, 30), stream=True)
+        start.assert_not_called()
+        installer.launch()
+        start.assert_called_once_with(str(installer.path))
+        installer.path.write_bytes(b"x" * len(self.data))
+        with self.assertRaises(OSError):
+            installer.launch()
+        self.assertEqual(start.call_count, 1)
+
+    @patch("requests.get")
+    def test_invalid_metadata_cannot_select_another_asset(self, get):
+        for field, invalid in (("name", "../malware.exe"), ("digest", None), ("size", -1)):
+            release = dict(self.release, assets=[dict(self.asset, **{field: invalid})])
+            self.assertIsNone(updates.download_installer(release, self.directory))
+        get.assert_not_called()
+
+    @patch("requests.get")
+    def test_corrupt_or_interrupted_download_leaves_no_executable(self, get):
+        response = get.return_value.__enter__.return_value
+        for data in (self.data[:-1], self.data + b"x", b"x" * len(self.data)):
+            response.iter_content.return_value = [data]
+            with self.assertRaises(ValueError):
+                updates.download_installer(self.release, self.directory)
+            self.assertFalse(list(self.directory.iterdir()))
+        response.iter_content.side_effect = OSError("offline")
+        with patch.object(updates, "latest_release", return_value=self.release), \
+                patch.object(updates, "supports_installer", return_value=True), \
+                patch.dict(os.environ, LOCALAPPDATA=str(self.directory)):
+            self.assertEqual(updates.check_update("4.0.0b1"), ("v4.0.0b2", None))
+        self.assertFalse(list(self.directory.rglob("*.exe")))
+
+    def test_non_windows_or_source_build_does_not_download(self):
+        with patch.object(updates, "latest_release", return_value=self.release), \
+                patch.object(updates, "supports_installer", return_value=False), \
+                patch.object(updates, "download_installer") as download:
+            self.assertEqual(updates.check_update("4.0.0b1"), ("v4.0.0b2", None))
+            download.assert_not_called()
 
 
 class ReleaseTests(unittest.TestCase):

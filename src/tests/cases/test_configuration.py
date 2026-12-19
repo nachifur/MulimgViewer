@@ -620,6 +620,31 @@ class ConfigurationTests(unittest.TestCase):
             dispatch(frame.output_directory, wx.DefaultPosition)
             menu.assert_not_called()
 
+    def test_downloaded_update_requires_confirmation_and_success_before_closing(self):
+        from mulimgviewer.desktop.ui import main
+        frame = self.frame()
+        installer = Mock(path=Path("verified.exe"))
+        with patch.object(main, "check_update", return_value=("v99.0.0", installer)), \
+                patch.object(main.threading, "Thread") as thread, \
+                patch.object(wx, "CallAfter", side_effect=lambda callback, *args: callback(*args)), \
+                patch.object(wx, "MessageBox", return_value=wx.NO) as ask, \
+                patch.object(frame, "Close") as close:
+            MulimgViewer.check_version(frame)
+            check = thread.call_args.kwargs["target"]
+            check()
+            self.assertIn("v99.0.0", ask.call_args.args[0])
+            self.assertIsNone(frame.aboutgui)
+            installer.launch.assert_not_called()
+            close.assert_not_called()
+            ask.return_value = wx.YES
+            installer.launch.side_effect = OSError("modified")
+            check()
+            self.assertIn("modified", ask.call_args.args[0])
+            close.assert_not_called()
+            installer.launch.side_effect = None
+            check()
+            close.assert_called_once_with()
+
     def test_about_reuses_window_and_remembers_version_notification(self):
         frame = self.frame()
         frame.about_gui(None)

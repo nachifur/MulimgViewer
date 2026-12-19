@@ -51,7 +51,7 @@ def main(runtime_root=None):
             book.add_worksheet().write(0, 0, "frame.png")
         # Both launchers must work without touching a real user's saved settings.
         with patch.dict(os.environ, {'MULIMGVIEWER_PROFILE_DIR': str(path / 'profile')}), \
-                patch('src.mulimgviewer.desktop.ui.main.latest_release_tag', return_value=None):
+                patch('src.mulimgviewer.desktop.ui.main.check_update', return_value=(None, None)):
             app = viewer.MainAPP()
             frame = app.GetTopWindow()
             assert frame and frame.IsShown() and frame.icon.IsOk()

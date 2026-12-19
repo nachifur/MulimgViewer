@@ -6,9 +6,6 @@ msgstr ""
 msgid "待办与社区反馈"
 msgstr "Plans and feedback from di community"
 
-msgid "以下整理自 2026-11-25 核对的公开议题。功能建议仍在讨论，排期和进展以 [GitHub 开放议题](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) 为准。"
-msgstr "Di public issues dey review on 25 November 2026. Dem dey under discussion Di follow di following di [Di latest GitHub issues](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) For scheduling and progress"
-
 msgid "待评估的功能建议"
 msgstr "Dem dey proposals for feature proposals"
 
@@ -21,47 +18,92 @@ msgstr "Dem Discussion"
 msgid "收藏一组输入路径，从最近访问记录重新打开，或恢复上次的浏览会话"
 msgstr "Di group of input paths, reopen recent source, or restore a browsing session."
 
-msgid "[#216 路径组与会话恢复](https://github.com/nachifur/MulimgViewer/issues/216)"
-msgstr "[Di path groups and session restore #216 Path groups and session restore #216 Path groups and session restore](https://github.com/nachifur/MulimgViewer/issues/216)"
-
-msgid "在界面中更方便地管理自定义函数"
-msgstr "Di interface dey manage custom functions more easily from di interface"
-
-msgid "[#217 函数管理](https://github.com/nachifur/MulimgViewer/issues/217)"
-msgstr "[Di framework management #217 Function management #217](https://github.com/nachifur/MulimgViewer/issues/217)"
-
 msgid "为放大区域选择虚线边框"
 msgstr "Di dashed outline for magnifier box"
-
-msgid "[#215 放大框线型](https://github.com/nachifur/MulimgViewer/issues/215)"
-msgstr "[Di Box line styles #215 Box line styles #215 Box line style](https://github.com/nachifur/MulimgViewer/issues/215)"
-
-msgid "以项目为入口组织多个工作任务，并改进导出界面"
-msgstr "Di Organize several tasks into projects and improve di export interface"
-
-msgid "[#206 多项目工作流](https://github.com/nachifur/MulimgViewer/issues/206)、[#205 导出界面](https://github.com/nachifur/MulimgViewer/issues/205)"
-msgstr "[Di Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflows #206 Multi-project workflow](https://github.com/nachifur/MulimgViewer/issues/206), [Dem export interface #205](https://github.com/nachifur/MulimgViewer/issues/205)"
-
-msgid "在浏览器中使用查看器，或扩展音频处理能力"
-msgstr "But use di viewer for a browser or extend am to process audio"
-
-msgid "[#207 Web 界面](https://github.com/nachifur/MulimgViewer/issues/207)、[#162 音频处理](https://github.com/nachifur/MulimgViewer/issues/162)"
-msgstr "[Di default interface #207 Web interface](https://github.com/nachifur/MulimgViewer/issues/207), [Dem dey process #162 audio processing #162 Audio processing #162](https://github.com/nachifur/MulimgViewer/issues/162)"
-
-msgid "使用反馈与已有功能"
-msgstr "Usage feedback and existing feature"
-
-msgid "Ubuntu 下的滚轮缩放和图像拖动有单独的反馈帖。补充反馈时请附系统版本、输入模式和具体鼠标操作。[#87 Ubuntu 缩放](https://github.com/nachifur/MulimgViewer/issues/87)、[#115 拖动图片](https://github.com/nachifur/MulimgViewer/issues/115)"
-msgstr "Di Mouse-wheel zoom on Ubuntu and image dragging don separate threads But include your OS version, input mode, and exact mouse actions wey dey report issues. [E don Zoom on Ubuntu #87 Zoom on Ubuntu](https://github.com/nachifur/MulimgViewer/issues/87), [Di images #115 Dragging images #115](https://github.com/nachifur/MulimgViewer/issues/115)"
-
-msgid "视频导入、自动播放与多视频并排对比已有操作示例。可先依照手册打开两段视频，再在原议题补充仍有困难的场景。[操作示例](../resources/usage.md)、[#53 视频并行对比](https://github.com/nachifur/MulimgViewer/issues/53)"
-msgstr "Di manual cover video import, autoplay, and side-by-side comparison. Di two-video walkthrough and describe any remaining difficulties for di issue. [Hin Walkthrough Walkthrough](../resources/usage.md), [Na #53 Parallel video comparison](https://github.com/nachifur/MulimgViewer/issues/53)"
-
-msgid "中文界面需求和项目合作分别在对应议题讨论。[#55 中文界面](https://github.com/nachifur/MulimgViewer/issues/55)、[#7 招募合作者](https://github.com/nachifur/MulimgViewer/issues/7)、[#222 合作](https://github.com/nachifur/MulimgViewer/issues/222)"
-msgstr "For Chinese interface or opportunities to collaborate, see di corresponding discussions. [E dey #55 Chinese interface](https://github.com/nachifur/MulimgViewer/issues/55), [E dey seeking collaborators](https://github.com/nachifur/MulimgViewer/issues/7), [Collaboration](https://github.com/nachifur/MulimgViewer/issues/222)"
 
 msgid "查找已实现的功能"
 msgstr "Hin feature wey dey available"
 
 msgid "定位图片、同步放大和成组挑图见[操作录屏](../resources/usage.md)。框线、标题和导出比例见[设置栏参考](../resources/settings.md)。历次变化见[更新记录](changelog.md)，早期建议的贡献者见[致谢](acknowledgements.md)。"
 msgstr "Dem see di following di e [Di recorded workflows recorded workflows](../resources/usage.md) For locatin image, magnifying a region and select group Di Box outline, titles and export scale dey document for di Box. [Di settings reference](../resources/settings.md). Dem see di following di e [Di changelog](changelog.md) Di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and di release history and [Di latest credit](acknowledgements.md) For early contributions"
+
+msgid "以下议题于 2026-12-19 核对。最新进展见 [GitHub 开放议题](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen)。"
+msgstr "We review these issues on 2026-12-19. Follow [open issues for GitHub](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) to see the latest status."
+
+msgid "已关闭的议题"
+msgstr "Issues wey don close"
+
+msgid "处理结果"
+msgstr "Result"
+
+msgid "已支持自定义算法和原图对比，界面中的函数配置管理仍待完善。"
+msgstr "Custom algorithms and comparison with the original image dey. Work still remain to manage function settings from the interface."
+
+msgid "视频同步播放音频，并选择播放哪一路音轨。"
+msgstr "Make audio play together with video and let person choose which audio track dem wan hear."
+
+msgid "在画布内拖动图片来调整排序。拖入文件打开属于已有的输入功能。"
+msgstr "Drag pictures inside the canvas to change their order. You fit already drop files to open them."
+
+msgid "已提供本机网页版。启动方法见[安装指南](../resources/install.md)。"
+msgstr "The local web app dey available. See [the installation guide](../resources/install.md) for how to start am."
+
+msgid "右侧设置栏已增加导出分组，详见[导出设置](../resources/settings.md)。"
+msgstr "Export don get its own group for the right sidebar. See [export settings](../resources/settings.md)."
+
+msgid "已支持同时打开多个工作窗口。按项目保存和恢复工作状态仍见 #216。"
+msgstr "You fit open several work windows at the same time. See #216 for how to save and restore project state."
+
+msgid "已支持视频导入、自动播放和多视频并排对比，见[视频对比示例](../resources/usage.md)。"
+msgstr "You fit import videos, play them automatically, and compare them side by side. See [the video comparison example](../resources/usage.md)."
+
+msgid "已支持中文界面，可在语言菜单切换。"
+msgstr "Chinese dey available for the interface. Choose am from the language menu."
+
+msgid "议题已关闭并有修复记录。当前版本的操作见[界面操作指南](../resources/interface.md)，Ubuntu 上仍可在原帖反馈复现步骤。"
+msgstr "Dem close the issue after dem report a fix. See [the interface guide](../resources/interface.md) for the current controls. If the problem show for Ubuntu, post the steps for the original issue."
+
+msgid "合作讨论已结束，推荐的在线工具已收录在[相关工具](related-tools.md)。"
+msgstr "The collaboration discussion don close. The online viewer wey dem recommend dey for [related tools](related-tools.md)."
+
+msgid "招募合作者的公告仍开放，参与方式见[贡献指南](contributing.md)。"
+msgstr "The call for collaborators still dey open. See [the contribution guide](contributing.md) for how to join."
+
+msgid "[#216](https://github.com/nachifur/MulimgViewer/issues/216)"
+msgstr "[#216](https://github.com/nachifur/MulimgViewer/issues/216)"
+
+msgid "[#217](https://github.com/nachifur/MulimgViewer/issues/217)"
+msgstr "[#217](https://github.com/nachifur/MulimgViewer/issues/217)"
+
+msgid "[#215](https://github.com/nachifur/MulimgViewer/issues/215)"
+msgstr "[#215](https://github.com/nachifur/MulimgViewer/issues/215)"
+
+msgid "[#162](https://github.com/nachifur/MulimgViewer/issues/162)"
+msgstr "[#162](https://github.com/nachifur/MulimgViewer/issues/162)"
+
+msgid "[#115](https://github.com/nachifur/MulimgViewer/issues/115)"
+msgstr "[#115](https://github.com/nachifur/MulimgViewer/issues/115)"
+
+msgid "[#7](https://github.com/nachifur/MulimgViewer/issues/7)"
+msgstr "[#7](https://github.com/nachifur/MulimgViewer/issues/7)"
+
+msgid "[#207](https://github.com/nachifur/MulimgViewer/issues/207)"
+msgstr "[#207](https://github.com/nachifur/MulimgViewer/issues/207)"
+
+msgid "[#205](https://github.com/nachifur/MulimgViewer/issues/205)"
+msgstr "[#205](https://github.com/nachifur/MulimgViewer/issues/205)"
+
+msgid "[#206](https://github.com/nachifur/MulimgViewer/issues/206)"
+msgstr "[#206](https://github.com/nachifur/MulimgViewer/issues/206)"
+
+msgid "[#53](https://github.com/nachifur/MulimgViewer/issues/53)"
+msgstr "[#53](https://github.com/nachifur/MulimgViewer/issues/53)"
+
+msgid "[#55](https://github.com/nachifur/MulimgViewer/issues/55)"
+msgstr "[#55](https://github.com/nachifur/MulimgViewer/issues/55)"
+
+msgid "[#87](https://github.com/nachifur/MulimgViewer/issues/87)"
+msgstr "[#87](https://github.com/nachifur/MulimgViewer/issues/87)"
+
+msgid "[#222](https://github.com/nachifur/MulimgViewer/issues/222)"
+msgstr "[#222](https://github.com/nachifur/MulimgViewer/issues/222)"

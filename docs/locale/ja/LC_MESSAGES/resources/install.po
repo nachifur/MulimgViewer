@@ -51,8 +51,8 @@ msgstr "予想結果"
 msgid "图形界面"
 msgstr "グラフィックインターフェース"
 
-msgid "启动程序，选择 Sequential，打开 `auto_test_scripts/assets/images/source_001`"
-msgstr "アプリケーションを起動し,Sequentialを選択して開きます `auto_test_scripts/assets/images/source_001`."
+msgid "启动程序，选择 Sequential，打开 `src/tests/assets/images/source_001`"
+msgstr "アプリケーションを起動し,Sequentialを選択して開きます `src/tests/assets/images/source_001`."
 
 msgid "能显示图像并翻页"
 msgstr "画像が表示されます. そしてページを曲がることができます."
@@ -81,11 +81,14 @@ msgstr "![予想されるビデオチェック:左側の猫,右の夕日,サイ�
 msgid "双视频自检的预期画面：左侧 Cat，右侧 Sunset，右栏已开启 Video mode"
 msgstr "予想されるビデオチェック:左側の猫,右の夕日,サイドバーで動画モードが有効"
 
-msgid "如果提示找不到 FFmpeg 或 FFprobe，在当前环境执行 `conda install -c conda-forge ffmpeg`，再运行检测脚本。在 IDE 中调试时，选择检测脚本输出的同一个 Python 解释器。使用自行安装的工具时，可用环境变量 `FFMPEG_BINARY`、`FFPROBE_BINARY` 分别指定两个可执行文件的完整路径。"
-msgstr "FFmpeg または FFprobe が欠けている場合は,実行します `conda install -c conda-forge ffmpeg` チェックを繰り返す IDE では,脚本によって報告された翻訳者を選択します. 切り離して設置された道具には,セット `FFMPEG_BINARY` 及び `FFPROBE_BINARY` 実行可能なもの全体の経路に."
+msgid "**找不到 FFmpeg 或 FFprobe**。激活 `mulimgviewer` 环境，运行 `conda install -c conda-forge ffmpeg`，再运行 `python src/tools/check_video_tools.py`。在 IDE 中使用检测脚本显示的 Python 解释器。若使用自行安装的工具，用环境变量 `FFMPEG_BINARY` 和 `FFPROBE_BINARY` 分别指定两个可执行文件的完整路径。"
+msgstr "**FFmpeg または FFprobe が見つからない**。`mulimgviewer` 環境を有効にし、`conda install -c conda-forge ffmpeg` を実行してから `python src/tools/check_video_tools.py` を実行します。IDE では確認スクリプトに表示された Python インタープリターを使用してください。ツールを自分でインストールした場合は、環境変数 `FFMPEG_BINARY` と `FFPROBE_BINARY` に各実行ファイルのフルパスを設定します。"
 
-msgid "如果 Linux 上安装 wxPython 时提示缺少 GTK，先确认已用仓库的 Conda 环境安装原生依赖。macOS 如提示 wxPython 需要框架启动器，可在该环境安装 `conda install -c conda-forge python.app`，然后用 `pythonw MulimgViewer.py` 启动。"
-msgstr "Linux で wxPython をインストールすると GTK ライブラリが欠けていると報告されている場合は,Conda 環境でネイティブ依存をインストールしたかどうかを確認してください. MacOS がフレームワークランチャーを要求した場合, `conda install -c conda-forge python.app` 打ち上げ `pythonw MulimgViewer.py`."
+msgid "**Linux 安装 wxPython 时提示缺少 GTK**。按上文使用仓库提供的 Conda 环境安装。若安装成功后启动仍报错，先核对当前 Python 解释器，再按报错排查缺少的 GTK 库。"
+msgstr "**Linux で wxPython のインストール時に GTK が見つからない**。上記の手順に従い、リポジトリの Conda 環境を使ってインストールしてください。インストール後も起動時にエラーが出る場合は、まず使用中の Python インタープリターを確認し、次にエラーメッセージから不足している GTK ライブラリを調べます。"
+
+msgid "**macOS 从源码启动桌面版时提示需要框架启动器**。在当前 Conda 环境中运行 `conda install -c conda-forge python.app`，然后从仓库根目录执行 `pythonw MulimgViewer.py`。"
+msgstr "**macOS でソースからデスクトップ版を起動するとフレームワークランチャーが必要と表示される**。使用中の Conda 環境で `conda install -c conda-forge python.app` を実行し、リポジトリのルートディレクトリで `pythonw MulimgViewer.py` を実行してください。"
 
 msgid "本机浏览器视图"
 msgstr "ローカルブラウザー表示"

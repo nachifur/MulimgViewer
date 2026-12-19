@@ -6,9 +6,6 @@ msgstr ""
 msgid "待办与社区反馈"
 msgstr "Hoja de ruta y comentarios de la comunidad"
 
-msgid "以下整理自 2026-11-25 核对的公开议题。功能建议仍在讨论，排期和进展以 [GitHub 开放议题](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) 为准。"
-msgstr "Estos asuntos públicos fueron revisados el 25 de noviembre de 2026. Las propuestas están siendo discutidas. Sigue el [abrir problemas de GitHub](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) para la programación y el progreso."
-
 msgid "待评估的功能建议"
 msgstr "Proposiciones de características"
 
@@ -21,47 +18,92 @@ msgstr "Discución"
 msgid "收藏一组输入路径，从最近访问记录重新打开，或恢复上次的浏览会话"
 msgstr "Marquear un grupo de caminos de entrada, volver a abrir fuentes recientes o restaurar una sesión de navegación."
 
-msgid "[#216 路径组与会话恢复](https://github.com/nachifur/MulimgViewer/issues/216)"
-msgstr "[#16 Grupos de caminos y restauración de sesión](https://github.com/nachifur/MulimgViewer/issues/216)"
-
-msgid "在界面中更方便地管理自定义函数"
-msgstr "Gestionar funciones personalizadas más fácilmente desde la interfaz."
-
-msgid "[#217 函数管理](https://github.com/nachifur/MulimgViewer/issues/217)"
-msgstr "[#217 Gestión de funciones](https://github.com/nachifur/MulimgViewer/issues/217)"
-
 msgid "为放大区域选择虚线边框"
 msgstr "Use un esquema con puntos para las cajas de aumento."
-
-msgid "[#215 放大框线型](https://github.com/nachifur/MulimgViewer/issues/215)"
-msgstr "[#15 Estilos de líneas de caja](https://github.com/nachifur/MulimgViewer/issues/215)"
-
-msgid "以项目为入口组织多个工作任务，并改进导出界面"
-msgstr "Organizar varias tareas en proyectos y mejorar la interfaz de exportación."
-
-msgid "[#206 多项目工作流](https://github.com/nachifur/MulimgViewer/issues/206)、[#205 导出界面](https://github.com/nachifur/MulimgViewer/issues/205)"
-msgstr "[#206 Flujos de trabajo multiproyecto](https://github.com/nachifur/MulimgViewer/issues/206), [# 205 Interfaz de exportación](https://github.com/nachifur/MulimgViewer/issues/205)"
-
-msgid "在浏览器中使用查看器，或扩展音频处理能力"
-msgstr "Utilice el visor en un navegador o extienda para procesar audio."
-
-msgid "[#207 Web 界面](https://github.com/nachifur/MulimgViewer/issues/207)、[#162 音频处理](https://github.com/nachifur/MulimgViewer/issues/162)"
-msgstr "[#207 Interfaz web](https://github.com/nachifur/MulimgViewer/issues/207), [#162 Procesamiento de audio](https://github.com/nachifur/MulimgViewer/issues/162)"
-
-msgid "使用反馈与已有功能"
-msgstr "Los comentarios de uso y las características existentes"
-
-msgid "Ubuntu 下的滚轮缩放和图像拖动有单独的反馈帖。补充反馈时请附系统版本、输入模式和具体鼠标操作。[#87 Ubuntu 缩放](https://github.com/nachifur/MulimgViewer/issues/87)、[#115 拖动图片](https://github.com/nachifur/MulimgViewer/issues/115)"
-msgstr "El zoom de la rueda del ratón en Ubuntu y el arrastramiento de imágenes tienen hilos separados. Incluya la versión del sistema operativo, el modo de entrada y las acciones exactas del ratón cuando informe los problemas. [#87 Zoom en Ubuntu](https://github.com/nachifur/MulimgViewer/issues/87), [#155 Arrastrar imágenes](https://github.com/nachifur/MulimgViewer/issues/115)"
-
-msgid "视频导入、自动播放与多视频并排对比已有操作示例。可先依照手册打开两段视频，再在原议题补充仍有困难的场景。[操作示例](../resources/usage.md)、[#53 视频并行对比](https://github.com/nachifur/MulimgViewer/issues/53)"
-msgstr "El manual abarca la importación de videos, reproducción automática y comparación lado a lado. Pruebe el video de dos pasos y describa las dificultades restantes en el número. [El paso](../resources/usage.md), [#53 Comparación de video paralelo](https://github.com/nachifur/MulimgViewer/issues/53)"
-
-msgid "中文界面需求和项目合作分别在对应议题讨论。[#55 中文界面](https://github.com/nachifur/MulimgViewer/issues/55)、[#7 招募合作者](https://github.com/nachifur/MulimgViewer/issues/7)、[#222 合作](https://github.com/nachifur/MulimgViewer/issues/222)"
-msgstr "Para obtener una interfaz o oportunidades de colaboración en China, consulte las discusiones correspondientes. [#55 Interfaz china](https://github.com/nachifur/MulimgViewer/issues/55), [#7 Buscando colaboradores](https://github.com/nachifur/MulimgViewer/issues/7), [#222 Colaboración](https://github.com/nachifur/MulimgViewer/issues/222)"
 
 msgid "查找已实现的功能"
 msgstr "Encuentra las características ya disponibles"
 
 msgid "定位图片、同步放大和成组挑图见[操作录屏](../resources/usage.md)。框线、标题和导出比例见[设置栏参考](../resources/settings.md)。历次变化见[更新记录](changelog.md)，早期建议的贡献者见[致谢](acknowledgements.md)。"
 msgstr "Vean el [flujos de trabajo registrados](../resources/usage.md) para localizar una imagen, ampliar una región y seleccionar un grupo. Los esquemas de la caja, los títulos y la escala de exportación se documentan en el [referencia de configuración](../resources/settings.md). Vean el [el registro de cambios](changelog.md) para el historial de liberación y la [créditos](acknowledgements.md) para las contribuciones anticipadas."
+
+msgid "以下议题于 2026-12-19 核对。最新进展见 [GitHub 开放议题](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen)。"
+msgstr "Estas incidencias se revisaron el 2026-12-19. Consulta [las incidencias abiertas en GitHub](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) para ver el estado actual."
+
+msgid "已关闭的议题"
+msgstr "Incidencias cerradas"
+
+msgid "处理结果"
+msgstr "Resultado"
+
+msgid "已支持自定义算法和原图对比，界面中的函数配置管理仍待完善。"
+msgstr "Ya se pueden usar algoritmos personalizados y comparar con la imagen original. Sigue pendiente gestionar la configuración de las funciones desde la interfaz."
+
+msgid "视频同步播放音频，并选择播放哪一路音轨。"
+msgstr "Reproducir audio sincronizado con el vídeo y elegir la pista de audio."
+
+msgid "在画布内拖动图片来调整排序。拖入文件打开属于已有的输入功能。"
+msgstr "Reordenar imágenes arrastrándolas dentro del lienzo. Ya se pueden abrir archivos arrastrándolos."
+
+msgid "已提供本机网页版。启动方法见[安装指南](../resources/install.md)。"
+msgstr "La aplicación web local está disponible. Consulta [la guía de instalación](../resources/install.md) para iniciarla."
+
+msgid "右侧设置栏已增加导出分组，详见[导出设置](../resources/settings.md)。"
+msgstr "La barra lateral derecha ya tiene un grupo de exportación. Consulta [los ajustes de exportación](../resources/settings.md)."
+
+msgid "已支持同时打开多个工作窗口。按项目保存和恢复工作状态仍见 #216。"
+msgstr "Se pueden abrir varias ventanas de trabajo al mismo tiempo. Consulta #216 para guardar y restaurar el estado de un proyecto."
+
+msgid "已支持视频导入、自动播放和多视频并排对比，见[视频对比示例](../resources/usage.md)。"
+msgstr "Ya se pueden importar vídeos, reproducirlos automáticamente y compararlos en paralelo. Consulta [el ejemplo de comparación de vídeos](../resources/usage.md)."
+
+msgid "已支持中文界面，可在语言菜单切换。"
+msgstr "La interfaz está disponible en chino. Selecciónalo en el menú de idiomas."
+
+msgid "议题已关闭并有修复记录。当前版本的操作见[界面操作指南](../resources/interface.md)，Ubuntu 上仍可在原帖反馈复现步骤。"
+msgstr "La incidencia se cerró tras notificarse una corrección. Consulta los controles actuales en [la guía de la interfaz](../resources/interface.md) y comunica en el hilo original los pasos para reproducir el problema en Ubuntu."
+
+msgid "合作讨论已结束，推荐的在线工具已收录在[相关工具](related-tools.md)。"
+msgstr "El hilo de colaboración se cerró. El visor en línea recomendado figura en [las herramientas relacionadas](related-tools.md)."
+
+msgid "招募合作者的公告仍开放，参与方式见[贡献指南](contributing.md)。"
+msgstr "La convocatoria para colaborar sigue abierta. Consulta [la guía de contribución](contributing.md) para participar."
+
+msgid "[#216](https://github.com/nachifur/MulimgViewer/issues/216)"
+msgstr "[#216](https://github.com/nachifur/MulimgViewer/issues/216)"
+
+msgid "[#217](https://github.com/nachifur/MulimgViewer/issues/217)"
+msgstr "[#217](https://github.com/nachifur/MulimgViewer/issues/217)"
+
+msgid "[#215](https://github.com/nachifur/MulimgViewer/issues/215)"
+msgstr "[#215](https://github.com/nachifur/MulimgViewer/issues/215)"
+
+msgid "[#162](https://github.com/nachifur/MulimgViewer/issues/162)"
+msgstr "[#162](https://github.com/nachifur/MulimgViewer/issues/162)"
+
+msgid "[#115](https://github.com/nachifur/MulimgViewer/issues/115)"
+msgstr "[#115](https://github.com/nachifur/MulimgViewer/issues/115)"
+
+msgid "[#7](https://github.com/nachifur/MulimgViewer/issues/7)"
+msgstr "[#7](https://github.com/nachifur/MulimgViewer/issues/7)"
+
+msgid "[#207](https://github.com/nachifur/MulimgViewer/issues/207)"
+msgstr "[#207](https://github.com/nachifur/MulimgViewer/issues/207)"
+
+msgid "[#205](https://github.com/nachifur/MulimgViewer/issues/205)"
+msgstr "[#205](https://github.com/nachifur/MulimgViewer/issues/205)"
+
+msgid "[#206](https://github.com/nachifur/MulimgViewer/issues/206)"
+msgstr "[#206](https://github.com/nachifur/MulimgViewer/issues/206)"
+
+msgid "[#53](https://github.com/nachifur/MulimgViewer/issues/53)"
+msgstr "[#53](https://github.com/nachifur/MulimgViewer/issues/53)"
+
+msgid "[#55](https://github.com/nachifur/MulimgViewer/issues/55)"
+msgstr "[#55](https://github.com/nachifur/MulimgViewer/issues/55)"
+
+msgid "[#87](https://github.com/nachifur/MulimgViewer/issues/87)"
+msgstr "[#87](https://github.com/nachifur/MulimgViewer/issues/87)"
+
+msgid "[#222](https://github.com/nachifur/MulimgViewer/issues/222)"
+msgstr "[#222](https://github.com/nachifur/MulimgViewer/issues/222)"

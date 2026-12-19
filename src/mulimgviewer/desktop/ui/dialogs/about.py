@@ -12,6 +12,7 @@ class About(AboutGui):
         self._version_info = version, update, new_version
         self._details_start = 0
         self.about_txt.SetEditable(False)
+        self.about_txt.Bind(wx.EVT_TEXT_URL, self._open_contact)
         self.SetIcon(wx.Icon(get_resource_path('mulimgviewer.png'), wx.BITMAP_TYPE_PNG))
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
         bind_window(self)
@@ -44,11 +45,23 @@ class About(AboutGui):
             self.about_txt.BeginBold()
             self.about_txt.WriteText(tr(label) + ": ")
             self.about_txt.EndBold()
-            self.about_txt.WriteText(tr(value) + "\n")
+            if label == "Contact":
+                self.about_txt.BeginUnderline()
+                self.about_txt.BeginURL(f"mailto:{value}")
+                self.about_txt.WriteText(value)
+                self.about_txt.EndURL()
+                self.about_txt.EndUnderline()
+                self.about_txt.Newline()
+            else:
+                self.about_txt.WriteText(tr(value) + "\n")
         self.about_txt.EndFontSize()
         self.about_txt.DiscardEdits()
         self.about_txt.SetInsertionPoint(0)
         self.Layout()
+
+    @staticmethod
+    def _open_contact(event):
+        wx.LaunchDefaultBrowser(event.GetString())
 
     def on_close(self, event):
         self.Destroy()

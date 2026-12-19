@@ -59,7 +59,8 @@ class About(AboutGui):
         self.about_txt.SetInsertionPoint(0)
         self.Layout()
 
-    def _open_contact(self, event):
+    @staticmethod
+    def _open_contact(event):
         wx.LaunchDefaultBrowser(event.GetString())
 
     def on_close(self, event):

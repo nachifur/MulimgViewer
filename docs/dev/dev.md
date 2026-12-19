@@ -2,6 +2,22 @@
 
 从项目根目录按[下载与安装](../resources/install.md)创建环境。修改前先用仓库的微型素材跑通目标操作；修改后用相同输入比较显示、缓存和导出结果。
 
+## 仓库目录
+
+```text
+MulimgViewer/
+├── .github/
+├── docs/
+├── src/
+│   ├── examples/
+│   ├── mulimgviewer/
+│   ├── tests/
+│   └── tools/
+├── AGENTS.md
+├── MulimgViewer.py
+└── pyproject.toml
+```
+
 ## 从功能找到入口
 
 以下路径相对于 `src/mulimgviewer/`。网页与桌面共用 `src/` 下的后端。维护同一功能时，可以先在两端的 `ui/` 下找同名模块。
@@ -55,7 +71,7 @@ def process_image(image, *, context):
 
 ## 性能与回归
 
-做性能对比时固定来源、布局、显示比例、算法和缓存窗口，分别记录冷启动首屏、深处跳转首屏、稳定播放与供给 FPS、CPU 和内存。记录性能模式、操作系统和处理器，区分首次构建与已经命中缓存的结果。工具和用法可从 `python auto_test_scripts/performance/benchmark_video_playback.py --help` 开始。
+做性能对比时固定来源、布局、显示比例、算法和缓存窗口，分别记录冷启动首屏、深处跳转首屏、稳定播放与供给 FPS、CPU 和内存。记录性能模式、操作系统和处理器，区分首次构建与已经命中缓存的结果。工具和用法可从 `python src/tests/performance/benchmark_video_playback.py --help` 开始。
 
 ### 开发回归测试与 PR 审查
 
@@ -63,7 +79,7 @@ def process_image(image, *, context):
 
 #### 第 1 步：进入项目并确认 Python 环境
 
-在项目根目录打开终端，此目录应包含 `MulimgViewer.py`、`src` 和 `auto_test_scripts`。使用能够正常启动软件的 Python 环境；如果使用 Conda，将下面的环境名称替换为自己的名称。
+在项目根目录打开终端，此目录应包含 `MulimgViewer.py`、`src` 和 `src/tests`。使用能够正常启动软件的 Python 环境；如果使用 Conda，将下面的环境名称替换为自己的名称。
 
 ```sh
 conda activate mulimgviewer
@@ -75,7 +91,7 @@ python -c "import sys; from pathlib import Path; print(sys.executable); print(Pa
 #### 第 2 步：安装依赖并准备视频工具
 
 ```sh
-python -m pip install -r auto_test_scripts/requirements.txt
+python -m pip install -r src/tests/requirements.txt
 ```
 
 视频测试还需要 FFmpeg 和 FFprobe。如果当前环境没有这两个工具，使用 Conda 的开发者可以执行：
@@ -86,23 +102,23 @@ conda install -c conda-forge ffmpeg
 
 测试入口会使用软件的视频工具定位机制检查依赖。依赖缺失时会生成失败报告，不能视为测试通过。
 
-Windows 也可以在已激活的环境中双击 `auto_test_scripts/run_tests.cmd`。如果双击时使用了错误的 Python，可在 PowerShell 中指定解释器；把示例路径替换为自己的路径。
+Windows 也可以在已激活的环境中双击 `src/tests/run_tests.cmd`。如果双击时使用了错误的 Python，可在 PowerShell 中指定解释器；把示例路径替换为自己的路径。
 
 ```powershell
 $env:MULIMGVIEWER_PYTHON = 'C:\path\to\environment\python.exe'
-& .\auto_test_scripts\run_tests.cmd --strict-skips
+& .\src\tests\run_tests.cmd --strict-skips
 ```
 
-Linux 和 macOS 可使用同一个 Python 入口，或执行 `sh auto_test_scripts/run_tests.sh`。GUI 测试需要图形会话；无显示器的 Linux 环境在安装 Xvfb 后使用：
+Linux 和 macOS 可使用同一个 Python 入口，或执行 `sh src/tests/run_tests.sh`。GUI 测试需要图形会话；无显示器的 Linux 环境在安装 Xvfb 后使用：
 
 ```sh
-xvfb-run -a python auto_test_scripts/run_tests.py --strict-skips
+xvfb-run -a python src/tests/run_tests.py --strict-skips
 ```
 
 #### 第 3 步：执行完整回归测试
 
 ```sh
-python auto_test_scripts/run_tests.py --strict-skips
+python src/tests/run_tests.py --strict-skips
 ```
 
 等待所有模块结束，确认最终状态为 `PASSED`，且命令退出码为 0。执行通常需要几分钟。`--strict-skips` 要求没有跳过的案例；失败、异常、缺少依赖、超时或跳过都会使本次严格检查不通过。
@@ -111,7 +127,7 @@ python auto_test_scripts/run_tests.py --strict-skips
 
 回归范围包括图像和视频播放、四种输入模式、并行与顺序组合、布局与标题、自定义算法、两层缓存、索引与状态栏、配置恢复，以及七种输出组合、三种保存格式、后台保存和暂停续存。固定 PNG、自定义处理和拼接结果使用像素比较，视频解码结果使用已知帧校验。
 
-固定素材位于 `auto_test_scripts/assets`，包含小型图像、视频、相对路径列表和期望结果，合计约 38 KB。测试不会在正常执行时自动重建期望结果。既有 Windows 验证记录位于 `auto_test_scripts/baseline/verified.json`；实际案例数量以本次报告为准。
+固定素材位于 `src/tests/assets`，包含小型图像、视频、相对路径列表和期望结果，合计约 38 KB。测试不会在正常执行时自动重建期望结果。既有 Windows 验证记录位于 `src/tests/baseline/verified.json`；实际案例数量以本次报告为准。
 
 #### 第 4 步：打开报告并确认结果
 
@@ -139,10 +155,10 @@ Invoke-Item (Join-Path $reportPath 'report.html')
 安装 Chromium、Chrome 或 Edge，并在可启动桌面窗口的环境里运行：
 
 ```sh
-python auto_test_scripts/run_tests.py --module test_frontend_parity --strict-skips
+python src/tests/run_tests.py --module test_frontend_parity --strict-skips
 ```
 
-测试使用真实桌面窗口和浏览器，比较 15 种语言、设置、菜单、索引、导出和错误恢复。只读请求可以重试；改变状态的命令通过完成记录恢复结果，不重复保存。详细场景见仓库的 `auto_test_scripts/PARITY.md`。
+测试使用真实桌面窗口和浏览器，比较 15 种语言、设置、菜单、索引、导出和错误恢复。只读请求可以重试；改变状态的命令通过完成记录恢复结果，不重复保存。详细场景见仓库的 `src/tests/PARITY.md`。
 
 通过结果只适用于报告记录的环境，不能证明所有操作完全一致。其他系统、浏览器、DPI 和输入法需分别验收。发布前必须运行全量回归，不能只运行一致性模块。
 
@@ -151,26 +167,26 @@ python auto_test_scripts/run_tests.py --module test_frontend_parity --strict-ski
 先在 HTML 报告中找到失败案例及其输入模式、输出组合、布局和格式，再查看同名模块的日志。可用下面的命令缩小范围：
 
 ```sh
-python auto_test_scripts/run_tests.py --list
-python auto_test_scripts/run_tests.py --module test_export_modes --module test_reference_workflows
-python auto_test_scripts/run_tests.py --module test_video_gui_async --case '*background_save*'
+python src/tests/run_tests.py --list
+python src/tests/run_tests.py --module test_export_modes --module test_reference_workflows
+python src/tests/run_tests.py --module test_video_gui_async --case '*background_save*'
 ```
 
 也可以重跑某份报告中的失败案例。在已经执行第 4 步的 PowerShell 终端中运行：
 
 ```powershell
-python auto_test_scripts/run_tests.py --failed "$reportPath/report.json"
+python src/tests/run_tests.py --failed "$reportPath/report.json"
 ```
 
 先区分产品错误、过期的测试假设和环境问题，再处理失败。不要通过删除断言、把失败改成跳过或自动覆盖期望图片来获得通过结果。修复后必须再次执行第 3 步的全量严格检查。
 
 #### 第 6 步：为代码修改补充测试
 
-新增案例放在 `auto_test_scripts/cases/test_*.py`，使用 unittest；入口会自动发现。多个输入、布局和输出组合应使用带明确参数的 `subTest`，使失败报告能够定位具体组合。同步更新 `auto_test_scripts/coverage.json` 中的功能映射。
+新增案例放在 `src/tests/cases/test_*.py`，使用 unittest；入口会自动发现。多个输入、布局和输出组合应使用带明确参数的 `subTest`，使失败报告能够定位具体组合。同步更新 `src/tests/coverage.json` 中的功能映射。
 
 测试应使用固定素材或私有临时副本，避免依赖个人绝对路径、网络和用户文件。新增异步功能应检查任务依赖、内存准入、暂停、取消和关闭清理；新增保存功能应检查文件内容、实际格式和目录结构。
 
-只有在明确修改了素材规范时，才运行 `python auto_test_scripts/generate_assets.py`。同时审查素材生成规则、输入、期望结果和 `manifest.json` 的变化，避免把错误输出当作新的正确答案。
+只有在明确修改了素材规范时，才运行 `python src/tests/generate_assets.py`。同时审查素材生成规则、输入、期望结果和 `manifest.json` 的变化，避免把错误输出当作新的正确答案。
 
 #### 第 7 步：提交 PR 并附上测试报告
 
@@ -182,7 +198,7 @@ python auto_test_scripts/run_tests.py --failed "$reportPath/report.json"
 
 维护者审查时，依次核对报告是否对应 PR 的最新提交、是否完成全量检查、失败和跳过是否得到解释，以及本次修改是否补充了相关案例。仓库管理员可在分支保护或仓库规则中，将 `windows-regression` 设为必需检查，从而阻止测试失败的 PR 合并。
 
-目前 CI 工作流配置为 Windows。Linux/macOS、实际 GPU 驱动与硬件、系统对话框外观及长时间运行仍应根据修改范围补充验证。详细案例和维护规则见 `auto_test_scripts/README.md`。
+目前 CI 工作流配置为 Windows。Linux/macOS、实际 GPU 驱动与硬件、系统对话框外观及长时间运行仍应根据修改范围补充验证。详细案例和维护规则见 `src/tests/README.md`。
 
 ## 构建文档与维护翻译
 

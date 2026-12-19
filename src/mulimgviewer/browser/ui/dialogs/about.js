@@ -2,7 +2,15 @@
 
 function buildAbout(about) {
  for(const [name,value] of about.details){
-  const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;el('aboutDetails').append(dt,dd);
+  const dt=document.createElement('dt'),dd=document.createElement('dd');
+  dt.textContent=name;
+  if(name==='Contact'){
+   const link=document.createElement('a');
+   link.href='mailto:'+value;
+   link.textContent=value;
+   dd.append(link);
+  }else dd.textContent=value;
+  el('aboutDetails').append(dt,dd);
  }
  for(const {label,url} of about.links){
   const link=document.createElement('a');link.textContent=label;link.target='_blank';link.rel='noopener';

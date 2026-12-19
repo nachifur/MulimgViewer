@@ -8,16 +8,19 @@ from pathlib import Path
 
 import numpy as np
 from importlib.metadata import PackageNotFoundError, version as package_version
+from importlib.util import find_spec
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 
 
 def about_details(version):
     """Product and runtime information shown by both interfaces."""
-    try:
-        wx_version = package_version("wxPython")
-    except PackageNotFoundError:
-        wx_version = "Not installed"
+    wx_version = getattr(sys.modules.get("wx"), "VERSION_STRING", None)
+    if wx_version is None:
+        try:
+            wx_version = package_version("wxPython")
+        except PackageNotFoundError:
+            wx_version = "Unknown" if find_spec("wx") else "Not installed"
     return (
         ("Version", str(version)),
         ("Maintainer", "nachifur"),

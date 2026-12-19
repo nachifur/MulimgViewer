@@ -93,8 +93,8 @@ msgstr "画像ファイルリスト"
 msgid "指定视频清单"
 msgstr "ビデオファイルリスト"
 
-msgid "重现固定输入。可从仓库的 `auto_test_scripts/assets/lists/` 打开 TXT 示例，相对路径以清单所在目录为基准；也支持 CSV"
-msgstr "固定選択を再開する TXT の例を試してみてください `auto_test_scripts/assets/lists/`. 関連経路はリストのディレクトリから解消されます. CSVもサポートされています."
+msgid "重现固定输入。可从仓库的 `src/tests/assets/lists/` 打开 TXT 示例，相对路径以清单所在目录为基准；也支持 CSV"
+msgstr "固定選択を再開する TXT の例を試してみてください `src/tests/assets/lists/`. 関連経路はリストのディレクトリから解消されます. CSVもサポートされています."
 
 msgid "**Page** 控制每页的行列，`-1,-1` 请求自动布局。**Multiple frames per source** 可在每个来源内连续显示多项，例如 **Per source** 为 `1,3` 时横排三个位置；**Play sources sequentially** 把来源串起来依次浏览。后者也改变挑图范围。"
 msgstr "**ページ** ページごとに行と列を設定する. 使用 `-1,-1` 自動配置のために **ソースごとに複数のフレーム** 各源から連続した項目を表示します.例えば,3つの要素が **源ごとに** 設定する `1,3`. **フォースを順序的に再生する** 源を1つずつ再生し,輸出のために選択された画像も変更します."

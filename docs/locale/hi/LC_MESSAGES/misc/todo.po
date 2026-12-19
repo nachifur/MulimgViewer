@@ -6,9 +6,6 @@ msgstr ""
 msgid "待办与社区反馈"
 msgstr "विकास योजना और समुदाय की प्रतिक्रिया"
 
-msgid "以下整理自 2026-11-25 核对的公开议题。功能建议仍在讨论，排期和进展以 [GitHub 开放议题](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) 为准。"
-msgstr "इन सार्वजनिक मुद्दों की समीक्षा 25 नवंबर 2026 को की गई। प्रस्तावों पर चर्चा की जा रही है। अनुशरण करें [GitHub समस्याएं खोलें](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) समय और प्रगति के लिए।"
-
 msgid "待评估的功能建议"
 msgstr "विशेषताओं के प्रस्ताव"
 
@@ -21,47 +18,92 @@ msgstr "चर्चा"
 msgid "收藏一组输入路径，从最近访问记录重新打开，或恢复上次的浏览会话"
 msgstr "इनपुट पथों के समूह को बुकमार्क करें, हालिया स्रोतों को फिर से खोलें या ब्राउज़िंग सत्र को बहाल करें।"
 
-msgid "[#216 路径组与会话恢复](https://github.com/nachifur/MulimgViewer/issues/216)"
-msgstr "[#266 पथ समूह और सत्र पुनर्स्थापना](https://github.com/nachifur/MulimgViewer/issues/216)"
-
-msgid "在界面中更方便地管理自定义函数"
-msgstr "इंटरफ़ेस से कस्टम कार्यों को अधिक आसानी से प्रबंधित करें।"
-
-msgid "[#217 函数管理](https://github.com/nachifur/MulimgViewer/issues/217)"
-msgstr "[#217 कार्य प्रबंधन](https://github.com/nachifur/MulimgViewer/issues/217)"
-
 msgid "为放大区域选择虚线边框"
 msgstr "बढ़ाव बॉक्स के लिए एक रेखांकित रूपरेखा का उपयोग करें।"
-
-msgid "[#215 放大框线型](https://github.com/nachifur/MulimgViewer/issues/215)"
-msgstr "[#15 बॉक्स लाइन शैली](https://github.com/nachifur/MulimgViewer/issues/215)"
-
-msgid "以项目为入口组织多个工作任务，并改进导出界面"
-msgstr "परियोजनाओं में कई कार्यों का आयोजन करें और निर्यात इंटरफ़ेस को सुधारें।"
-
-msgid "[#206 多项目工作流](https://github.com/nachifur/MulimgViewer/issues/206)、[#205 导出界面](https://github.com/nachifur/MulimgViewer/issues/205)"
-msgstr "[#206 बहु-परियोजना कार्यप्रवाह](https://github.com/nachifur/MulimgViewer/issues/206), [#205 निर्यात इंटरफ़ेस](https://github.com/nachifur/MulimgViewer/issues/205)"
-
-msgid "在浏览器中使用查看器，或扩展音频处理能力"
-msgstr "ब्राउज़र में दर्शक का उपयोग करें या इसे ऑडियो प्रोसेस करने के लिए बढ़ाएं।"
-
-msgid "[#207 Web 界面](https://github.com/nachifur/MulimgViewer/issues/207)、[#162 音频处理](https://github.com/nachifur/MulimgViewer/issues/162)"
-msgstr "[#207 वेब इंटरफ़ेस](https://github.com/nachifur/MulimgViewer/issues/207), [#162 ऑडियो प्रसंस्करण](https://github.com/nachifur/MulimgViewer/issues/162)"
-
-msgid "使用反馈与已有功能"
-msgstr "उपयोग प्रतिक्रिया और मौजूदा विशेषताएं"
-
-msgid "Ubuntu 下的滚轮缩放和图像拖动有单独的反馈帖。补充反馈时请附系统版本、输入模式和具体鼠标操作。[#87 Ubuntu 缩放](https://github.com/nachifur/MulimgViewer/issues/87)、[#115 拖动图片](https://github.com/nachifur/MulimgViewer/issues/115)"
-msgstr "उबंटू पर माउस-व्हील ज़ूम और छवि खींचने में अलग-अलग थ्रेड होते हैं। समस्या रिपोर्ट करते समय अपने ओएस संस्करण, इनपुट मोड और माउस की सटीक क्रियाओं को शामिल करें। [#87 उबंटू पर ज़ूम करें](https://github.com/nachifur/MulimgViewer/issues/87), [#15 खींचती हुई छवियां](https://github.com/nachifur/MulimgViewer/issues/115)"
-
-msgid "视频导入、自动播放与多视频并排对比已有操作示例。可先依照手册打开两段视频，再在原议题补充仍有困难的场景。[操作示例](../resources/usage.md)、[#53 视频并行对比](https://github.com/nachifur/MulimgViewer/issues/53)"
-msgstr "मैनुअल में वीडियो आयात, ऑटोप्ले और साइड-बाय-साइड तुलना शामिल है। दो वीडियो के माध्यम से चलें और इस अंक में शेष कठिनाइयों का वर्णन करें। [पार](../resources/usage.md), [#53 समानांतर वीडियो तुलना](https://github.com/nachifur/MulimgViewer/issues/53)"
-
-msgid "中文界面需求和项目合作分别在对应议题讨论。[#55 中文界面](https://github.com/nachifur/MulimgViewer/issues/55)、[#7 招募合作者](https://github.com/nachifur/MulimgViewer/issues/7)、[#222 合作](https://github.com/nachifur/MulimgViewer/issues/222)"
-msgstr "चीनी इंटरफ़ेस या सहयोग के अवसरों के लिए, संबंधित चर्चाओं को देखें। [#55 चीनी इंटरफ़ेस](https://github.com/nachifur/MulimgViewer/issues/55), [#7 सहयोगियों की तलाश](https://github.com/nachifur/MulimgViewer/issues/7), [#222 सहयोग](https://github.com/nachifur/MulimgViewer/issues/222)"
 
 msgid "查找已实现的功能"
 msgstr "पहले से उपलब्ध सुविधाएँ खोजें"
 
 msgid "定位图片、同步放大和成组挑图见[操作录屏](../resources/usage.md)。框线、标题和导出比例见[设置栏参考](../resources/settings.md)。历次变化见[更新记录](changelog.md)，早期建议的贡献者见[致谢](acknowledgements.md)。"
 msgstr "देखें [रिकॉर्ड किए गए कार्यप्रवाह](../resources/usage.md) एक छवि को खोजने, क्षेत्र का विस्तार करने और समूह चुनने के लिए। बक्से की रूपरेखा, शीर्षक और निर्यात पैमाने पर दस्तावेज [सेटिंग्स संदर्भ](../resources/settings.md). देखें [परिवर्तनशीलता](changelog.md) रिलीज़ इतिहास और [क्रेडिट](acknowledgements.md) प्रारंभिक योगदान के लिए।"
+
+msgid "以下议题于 2026-12-19 核对。最新进展见 [GitHub 开放议题](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen)。"
+msgstr "इन इश्यू की समीक्षा 2026-12-19 को हुई। ताज़ा स्थिति के लिए [GitHub के खुले इश्यू](https://github.com/nachifur/MulimgViewer/issues?q=is%3Aissue+is%3Aopen) देखें।"
+
+msgid "已关闭的议题"
+msgstr "बंद इश्यू"
+
+msgid "处理结果"
+msgstr "नतीजा"
+
+msgid "已支持自定义算法和原图对比，界面中的函数配置管理仍待完善。"
+msgstr "कस्टम एल्गोरिदम और मूल चित्र से तुलना उपलब्ध हैं। इंटरफ़ेस में फ़ंक्शन की सेटिंग प्रबंधित करने पर अभी काम बाकी है।"
+
+msgid "视频同步播放音频，并选择播放哪一路音轨。"
+msgstr "वीडियो के साथ ऑडियो चलाना और सुनने के लिए ऑडियो ट्रैक चुनना।"
+
+msgid "在画布内拖动图片来调整排序。拖入文件打开属于已有的输入功能。"
+msgstr "कैनवस में चित्र खींचकर उनका क्रम बदलना। फ़ाइल खींचकर खोलने की सुविधा पहले से है।"
+
+msgid "已提供本机网页版。启动方法见[安装指南](../resources/install.md)。"
+msgstr "स्थानीय वेब ऐप उपलब्ध है। इसे शुरू करने के लिए [इंस्टॉलेशन गाइड](../resources/install.md) देखें।"
+
+msgid "右侧设置栏已增加导出分组，详见[导出设置](../resources/settings.md)。"
+msgstr "दाएँ साइडबार में अब एक्सपोर्ट का अलग समूह है। [एक्सपोर्ट सेटिंग](../resources/settings.md) देखें।"
+
+msgid "已支持同时打开多个工作窗口。按项目保存和恢复工作状态仍见 #216。"
+msgstr "एक साथ कई कार्य विंडो खुल सकती हैं। प्रोजेक्ट की स्थिति सहेजने और फिर से खोलने के लिए #216 देखें।"
+
+msgid "已支持视频导入、自动播放和多视频并排对比，见[视频对比示例](../resources/usage.md)。"
+msgstr "वीडियो इंपोर्ट, अपने-आप प्लेबैक और अगल-बगल तुलना उपलब्ध हैं। [वीडियो तुलना का उदाहरण](../resources/usage.md) देखें।"
+
+msgid "已支持中文界面，可在语言菜单切换。"
+msgstr "इंटरफ़ेस चीनी भाषा में उपलब्ध है। उसे भाषा मेनू से चुनें।"
+
+msgid "议题已关闭并有修复记录。当前版本的操作见[界面操作指南](../resources/interface.md)，Ubuntu 上仍可在原帖反馈复现步骤。"
+msgstr "सुधार की जानकारी मिलने पर इश्यू बंद हुआ। मौजूदा नियंत्रणों के लिए [इंटरफ़ेस गाइड](../resources/interface.md) देखें और Ubuntu पर समस्या दोहराने के चरण मूल चर्चा में बताएँ।"
+
+msgid "合作讨论已结束，推荐的在线工具已收录在[相关工具](related-tools.md)。"
+msgstr "सहयोग की चर्चा बंद हो गई है। सुझाया गया ऑनलाइन व्यूअर [संबंधित टूल](related-tools.md) में दर्ज है।"
+
+msgid "招募合作者的公告仍开放，参与方式见[贡献指南](contributing.md)。"
+msgstr "सहयोगियों के लिए आमंत्रण अभी खुला है। भाग लेने के लिए [योगदान गाइड](contributing.md) देखें।"
+
+msgid "[#216](https://github.com/nachifur/MulimgViewer/issues/216)"
+msgstr "[#216](https://github.com/nachifur/MulimgViewer/issues/216)"
+
+msgid "[#217](https://github.com/nachifur/MulimgViewer/issues/217)"
+msgstr "[#217](https://github.com/nachifur/MulimgViewer/issues/217)"
+
+msgid "[#215](https://github.com/nachifur/MulimgViewer/issues/215)"
+msgstr "[#215](https://github.com/nachifur/MulimgViewer/issues/215)"
+
+msgid "[#162](https://github.com/nachifur/MulimgViewer/issues/162)"
+msgstr "[#162](https://github.com/nachifur/MulimgViewer/issues/162)"
+
+msgid "[#115](https://github.com/nachifur/MulimgViewer/issues/115)"
+msgstr "[#115](https://github.com/nachifur/MulimgViewer/issues/115)"
+
+msgid "[#7](https://github.com/nachifur/MulimgViewer/issues/7)"
+msgstr "[#7](https://github.com/nachifur/MulimgViewer/issues/7)"
+
+msgid "[#207](https://github.com/nachifur/MulimgViewer/issues/207)"
+msgstr "[#207](https://github.com/nachifur/MulimgViewer/issues/207)"
+
+msgid "[#205](https://github.com/nachifur/MulimgViewer/issues/205)"
+msgstr "[#205](https://github.com/nachifur/MulimgViewer/issues/205)"
+
+msgid "[#206](https://github.com/nachifur/MulimgViewer/issues/206)"
+msgstr "[#206](https://github.com/nachifur/MulimgViewer/issues/206)"
+
+msgid "[#53](https://github.com/nachifur/MulimgViewer/issues/53)"
+msgstr "[#53](https://github.com/nachifur/MulimgViewer/issues/53)"
+
+msgid "[#55](https://github.com/nachifur/MulimgViewer/issues/55)"
+msgstr "[#55](https://github.com/nachifur/MulimgViewer/issues/55)"
+
+msgid "[#87](https://github.com/nachifur/MulimgViewer/issues/87)"
+msgstr "[#87](https://github.com/nachifur/MulimgViewer/issues/87)"
+
+msgid "[#222](https://github.com/nachifur/MulimgViewer/issues/222)"
+msgstr "[#222](https://github.com/nachifur/MulimgViewer/issues/222)"

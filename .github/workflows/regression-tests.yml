@@ -27,11 +27,11 @@ jobs:
           cache: pip
           cache-dependency-path: |
             src/tools/packaging/requirements.txt
-            auto_test_scripts/requirements.txt
+            src/tests/requirements.txt
       - name: Install dependencies and FFmpeg
         shell: pwsh
         run: |
-          python -m pip install -r auto_test_scripts/requirements.txt
+          python -m pip install -r src/tests/requirements.txt
           choco install ffmpeg -y --no-progress
       - name: Run all functional regressions
         shell: pwsh
@@ -39,7 +39,7 @@ jobs:
           $reportRoot = Join-Path $env:RUNNER_TEMP 'mulimgviewer-test-reports'
           $env:MULIMGVIEWER_TEST_REPORTS = $reportRoot
           "MULIMGVIEWER_TEST_REPORTS=$reportRoot" >> $env:GITHUB_ENV
-          python auto_test_scripts/run_tests.py --strict-skips
+          python src/tests/run_tests.py --strict-skips
       - name: Add test summary to this run
         if: always()
         shell: pwsh

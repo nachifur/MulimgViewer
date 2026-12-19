@@ -150,16 +150,16 @@ Video_frames/
 cache_frames/
 
 # Local benchmark history (already tracked records remain available)
-/auto_test_scripts/history/*
-/auto_test_scripts/performance/*.json
-/auto_test_scripts/performance/*.csv
-/auto_test_scripts/performance/*.html
-/auto_test_scripts/performance/*.log
-/auto_test_scripts/performance/*.patch
-/auto_test_scripts/performance/*.png
+/src/tests/history/*
+/src/tests/performance/*.json
+/src/tests/performance/*.csv
+/src/tests/performance/*.html
+/src/tests/performance/*.log
+/src/tests/performance/*.patch
+/src/tests/performance/*.png
 
 # Local state restored on startup, independent of the Save/Load snapshot
 /src/mulimgviewer/configs/session_config.json
 
 # Generated regression logs, reports and isolated workspaces
-/auto_test_scripts/reports/
+/src/tests/reports/

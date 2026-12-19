@@ -51,8 +51,8 @@ msgstr "متوقع نتیجہ"
 msgid "图形界面"
 msgstr "گرافک انٹرفیس"
 
-msgid "启动程序，选择 Sequential，打开 `auto_test_scripts/assets/images/source_001`"
-msgstr "ایپلی کیشن شروع کریں، ترتیب منتخب کریں اور کھولیں `auto_test_scripts/assets/images/source_001`."
+msgid "启动程序，选择 Sequential，打开 `src/tests/assets/images/source_001`"
+msgstr "ایپلی کیشن شروع کریں، ترتیب منتخب کریں اور کھولیں `src/tests/assets/images/source_001`."
 
 msgid "能显示图像并翻页"
 msgstr "تصاویر ظاہر ہوتی ہیں اور آپ صفحہ بدل سکتے ہیں۔"
@@ -81,11 +81,14 @@ msgstr "![متوقع ویڈیو چیک: بائیں طرف کی بلی، دائی
 msgid "双视频自检的预期画面：左侧 Cat，右侧 Sunset，右栏已开启 Video mode"
 msgstr "متوقع ویڈیو چیک: بائیں طرف کی بلی، دائیں جانب غروب آفتاب اور سائیڈ بار میں ویڈیو موڈ فعال"
 
-msgid "如果提示找不到 FFmpeg 或 FFprobe，在当前环境执行 `conda install -c conda-forge ffmpeg`，再运行检测脚本。在 IDE 中调试时，选择检测脚本输出的同一个 Python 解释器。使用自行安装的工具时，可用环境变量 `FFMPEG_BINARY`、`FFPROBE_BINARY` 分别指定两个可执行文件的完整路径。"
-msgstr "اگر FFmpeg یا FFprobe غائب ہے تو، چلائیں `conda install -c conda-forge ffmpeg` فعال ماحول میں اور چیک دوبارہ چلائیں. ایک IDE میں، اسکرپٹ کی طرف سے رپورٹ کردہ مترجم منتخب کریں. الگ سے نصب آلات کے لئے، سیٹ `FFMPEG_BINARY` اور `FFPROBE_BINARY` متعلقہ ایگزیکٹیوز کے مکمل راستے پر."
+msgid "**找不到 FFmpeg 或 FFprobe**。激活 `mulimgviewer` 环境，运行 `conda install -c conda-forge ffmpeg`，再运行 `python src/tools/check_video_tools.py`。在 IDE 中使用检测脚本显示的 Python 解释器。若使用自行安装的工具，用环境变量 `FFMPEG_BINARY` 和 `FFPROBE_BINARY` 分别指定两个可执行文件的完整路径。"
+msgstr "**FFmpeg یا FFprobe نہیں مل رہا**۔ `mulimgviewer` ماحول فعال کریں، `conda install -c conda-forge ffmpeg` چلائیں، پھر `python src/tools/check_video_tools.py` چلائیں۔ IDE میں وہی Python انٹرپریٹر استعمال کریں جو جانچ اسکرپٹ دکھاتا ہے۔ اگر آپ نے ٹولز خود انسٹال کیے ہیں تو ماحولیاتی متغیرات `FFMPEG_BINARY` اور `FFPROBE_BINARY` میں بالترتیب متعلقہ قابلِ اجرا فائل کا مکمل راستہ دیں۔"
 
-msgid "如果 Linux 上安装 wxPython 时提示缺少 GTK，先确认已用仓库的 Conda 环境安装原生依赖。macOS 如提示 wxPython 需要框架启动器，可在该环境安装 `conda install -c conda-forge python.app`，然后用 `pythonw MulimgViewer.py` 启动。"
-msgstr "اگر لینکس پر wxPython تنصیب GTK لائبریریوں کی کمی کی اطلاع دیتا ہے تو ، چیک کریں کہ آپ نے ذخیرہ  ⁇  کے Conda ماحول کے ساتھ مقامی انحصار نصب کیے ہیں۔ اگر میک او ایس فریم ورک لانچر کی درخواست کرتا ہے تو اسے انسٹال کریں `conda install -c conda-forge python.app` اور لانچ کے ساتھ `pythonw MulimgViewer.py`."
+msgid "**Linux 安装 wxPython 时提示缺少 GTK**。按上文使用仓库提供的 Conda 环境安装。若安装成功后启动仍报错，先核对当前 Python 解释器，再按报错排查缺少的 GTK 库。"
+msgstr "**Linux پر wxPython انسٹال کرتے وقت GTK کی عدم دستیابی کی اطلاع ملتی ہے**۔ اوپر دی گئی ہدایات کے مطابق ریپوزٹری کا Conda ماحول استعمال کرکے انسٹال کریں۔ اگر کامیاب انسٹالیشن کے بعد بھی ایپ شروع کرنے پر خرابی آئے تو پہلے فعال Python انٹرپریٹر چیک کریں، پھر خرابی کے پیغام سے معلوم کریں کہ کون سی GTK لائبریریاں درکار ہیں۔"
+
+msgid "**macOS 从源码启动桌面版时提示需要框架启动器**。在当前 Conda 环境中运行 `conda install -c conda-forge python.app`，然后从仓库根目录执行 `pythonw MulimgViewer.py`。"
+msgstr "**macOS پر سورس کوڈ سے ڈیسک ٹاپ ایپ شروع کرتے وقت فریم ورک لانچر درکار ہونے کا پیغام آتا ہے**۔ فعال Conda ماحول میں `conda install -c conda-forge python.app` چلائیں، پھر ریپوزٹری کی بنیادی ڈائریکٹری سے `pythonw MulimgViewer.py` چلائیں۔"
 
 msgid "本机浏览器视图"
 msgstr "مقامی براؤزر میں دیکھیں"

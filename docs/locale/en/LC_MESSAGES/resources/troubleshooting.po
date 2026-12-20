@@ -55,3 +55,14 @@ msgstr ""
 "folder. On a managed computer, contact your administrator. Skipping a DLL can prevent"
 " the app from starting."
 
+msgid "网页端控件大小异常"
+msgstr "Web controls are too large or too small"
+
+msgid "如果工具栏或右侧控件太大、太小或挤到下一行，在右侧的 **布局与显示** 中切换 **跟随系统缩放**，然后点击工具栏的 **刷新**。如果高缩放下控件太大，可以先取消勾选。"
+msgstr "If the toolbar or sidebar controls look too large or too small, or wrap onto another row, toggle **Follow system scale** under **Layout & Display** in the right sidebar. Then click **Refresh** on the toolbar. If the controls look too large at a high scale, try clearing the checkbox first."
+
+msgid "200% 缩放，勾选「跟随系统缩放」。"
+msgstr "200% scaling with Follow system scale enabled."
+
+msgid "200% 缩放，取消勾选「跟随系统缩放」。"
+msgstr "200% scaling with Follow system scale disabled."

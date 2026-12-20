@@ -57,3 +57,14 @@ msgstr ""
 "predeterminada. En un equipo administrado, consulta al administrador. Omitir una DLL "
 "puede impedir que se inicie la aplicación."
 
+msgid "网页端控件大小异常"
+msgstr "Los controles de la versión web se ven demasiado grandes o pequeños"
+
+msgid "如果工具栏或右侧控件太大、太小或挤到下一行，在右侧的 **布局与显示** 中切换 **跟随系统缩放**，然后点击工具栏的 **刷新**。如果高缩放下控件太大，可以先取消勾选。"
+msgstr "Si los controles de la barra de herramientas o de la barra lateral se ven demasiado grandes o pequeños, o saltan a otra fila, cambia **Usar escala del sistema** en **Diseño y visualización**, en la barra lateral derecha. Luego haz clic en **Actualizar** en la barra de herramientas. Si los controles son demasiado grandes con un escalado alto, prueba primero a desmarcar la casilla."
+
+msgid "200% 缩放，勾选「跟随系统缩放」。"
+msgstr "Escalado del 200 % con «Usar escala del sistema» activado."
+
+msgid "200% 缩放，取消勾选「跟随系统缩放」。"
+msgstr "Escalado del 200 % con «Usar escala del sistema» desactivado."

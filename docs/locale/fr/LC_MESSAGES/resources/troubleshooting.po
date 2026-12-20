@@ -59,3 +59,14 @@ msgstr ""
 "défaut. Sur un ordinateur administré, consultez votre administrateur. Ignorer une DLL"
 " peut empêcher le démarrage de l’application."
 
+msgid "网页端控件大小异常"
+msgstr "Les commandes de l’interface web sont trop grandes ou trop petites"
+
+msgid "如果工具栏或右侧控件太大、太小或挤到下一行，在右侧的 **布局与显示** 中切换 **跟随系统缩放**，然后点击工具栏的 **刷新**。如果高缩放下控件太大，可以先取消勾选。"
+msgstr "Si les commandes de la barre d’outils ou du panneau latéral sont trop grandes, trop petites ou passent à la ligne, activez ou désactivez **Échelle du système** dans **Disposition et affichage**, dans le panneau de droite. Cliquez ensuite sur **Actualiser** dans la barre d’outils. Si les commandes sont trop grandes avec une forte mise à l’échelle, essayez d’abord de décocher la case."
+
+msgid "200% 缩放，勾选「跟随系统缩放」。"
+msgstr "Mise à l’échelle de 200 % avec « Échelle du système » activé."
+
+msgid "200% 缩放，取消勾选「跟随系统缩放」。"
+msgstr "Mise à l’échelle de 200 % avec « Échelle du système » désactivé."

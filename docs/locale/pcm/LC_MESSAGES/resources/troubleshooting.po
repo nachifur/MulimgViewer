@@ -54,3 +54,14 @@ msgstr ""
 "If access still dey denied, turn protection back on and try di default folder. If na "
 "managed computer, contact di administrator. If you skip DLL, di app fit no start."
 
+msgid "网页端控件大小异常"
+msgstr "Web controls too big or too small"
+
+msgid "如果工具栏或右侧控件太大、太小或挤到下一行，在右侧的 **布局与显示** 中切换 **跟随系统缩放**，然后点击工具栏的 **刷新**。如果高缩放下控件太大，可以先取消勾选。"
+msgstr "If controls for di toolbar or sidebar too big, too small, or move enter anoda row, change **Use system scale** under **Layout and display** for di right sidebar. Den click **Refresh** for di toolbar. If di controls too big when di scale high, try remove di checkmark first."
+
+msgid "200% 缩放，勾选「跟随系统缩放」。"
+msgstr "200% scaling with Use system scale on."
+
+msgid "200% 缩放，取消勾选「跟随系统缩放」。"
+msgstr "200% scaling with Use system scale off."

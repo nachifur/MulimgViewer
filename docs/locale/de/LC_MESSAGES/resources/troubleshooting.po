@@ -57,3 +57,14 @@ msgstr ""
 " Standardordner. Bei verwalteten Rechnern wenden Sie sich an die Administration. Wird"
 " eine DLL übersprungen, startet die App möglicherweise nicht."
 
+msgid "网页端控件大小异常"
+msgstr "Bedienelemente der Weboberfläche sind zu groß oder zu klein"
+
+msgid "如果工具栏或右侧控件太大、太小或挤到下一行，在右侧的 **布局与显示** 中切换 **跟随系统缩放**，然后点击工具栏的 **刷新**。如果高缩放下控件太大，可以先取消勾选。"
+msgstr "Sind die Bedienelemente in der Symbolleiste oder Seitenleiste zu groß oder zu klein oder rutschen sie in eine neue Zeile, schalte **Systemskalierung verwenden** unter **Layout und Anzeige** in der rechten Seitenleiste um. Klicke anschließend in der Symbolleiste auf **Aktualisieren**. Bei zu großen Bedienelementen und hoher Skalierung deaktiviere die Option probeweise."
+
+msgid "200% 缩放，勾选「跟随系统缩放」。"
+msgstr "200 % Skalierung mit aktivierter Option „Systemskalierung verwenden“."
+
+msgid "200% 缩放，取消勾选「跟随系统缩放」。"
+msgstr "200 % Skalierung mit deaktivierter Option „Systemskalierung verwenden“."

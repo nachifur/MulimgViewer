@@ -55,3 +55,14 @@ msgstr ""
 "komputer terkelola, hubungi administrator. Melewati DLL dapat membuat aplikasi gagal "
 "dijalankan."
 
+msgid "网页端控件大小异常"
+msgstr "Kontrol web terlalu besar atau terlalu kecil"
+
+msgid "如果工具栏或右侧控件太大、太小或挤到下一行，在右侧的 **布局与显示** 中切换 **跟随系统缩放**，然后点击工具栏的 **刷新**。如果高缩放下控件太大，可以先取消勾选。"
+msgstr "Jika kontrol di bilah alat atau bilah samping terlalu besar, terlalu kecil, atau pindah ke baris baru, ubah **Ikuti skala sistem** di bagian **Tata letak dan tampilan** pada bilah samping kanan. Lalu klik **Segarkan** di bilah alat. Jika kontrol terlalu besar pada skala tinggi, coba hapus centang terlebih dahulu."
+
+msgid "200% 缩放，勾选「跟随系统缩放」。"
+msgstr "Skala 200% dengan «Ikuti skala sistem» aktif."
+
+msgid "200% 缩放，取消勾选「跟随系统缩放」。"
+msgstr "Skala 200% dengan «Ikuti skala sistem» nonaktif."

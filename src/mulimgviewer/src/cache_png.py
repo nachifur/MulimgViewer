@@ -40,7 +40,7 @@ def _encode(output, width, height, channels, pixels, checkpoint=None, *, limit):
             np.subtract(raw[0], previous, out=filtered[0, 1:])
         np.subtract(raw[1:], raw[:-1], out=filtered[1:, 1:])
         if compressor is None:
-            putchunk(output, b'IDAT', isal_zlib.compress(filtered, 1))
+            _write_data(output, isal_zlib.compress(filtered, 1))
         else:
             previous = raw[-1].copy()
             data = compressor.compress(filtered)

@@ -831,6 +831,13 @@ class MulimgViewer(SettingsPanelMixin, NavigationMixin, StatusBarMixin, VideoPla
         # every SetBitmap. Draw bounded video frames directly on our canvas.
         stream = (video_mode and wx.Platform == '__WXMSW__' and not large
                   and logical_w * logical_h * 4 <= TiledImageCanvas.cache_limit)
+        # On MSW a full native bitmap can dwarf the visible area even
+        # below the large-image threshold. Keep the complete frame for
+        # scrolling and let the canvas materialize only visible tiles.
+        if video_mode and wx.Platform == '__WXMSW__' and not stream and not tiled:
+            viewport = self.scrolledWindow_img.GetClientSize()
+            visible = min(viewport.width, logical_w) * min(viewport.height, logical_h)
+            tiled = 0 < 3 * visible < logical_w * logical_h
         bmp = None
         if not tiled or stream:
             try:

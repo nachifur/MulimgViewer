@@ -708,7 +708,8 @@ class VideoManager:
         # prevent a complete display page from being handed off.
         writer_limit = min(384 * 1024**2, int(budget * .05)) if budget and self._memory_delivery() else 0
         self._page_writer.configure(writer_limit // 3)
-        self._raw_writer.configure(writer_limit - self._page_writer.limit)
+        self._base_raw_limit = writer_limit - self._page_writer.limit
+        self._raw_writer.configure(self._base_raw_limit)
         if enabled and self._deferred is None:
             from .deferred_frames import DeferredFrames
             self._deferred = DeferredFrames()
@@ -749,11 +750,33 @@ class VideoManager:
         reserve = self._pixel_cache.limit + self._deferred_reservation() + self._writer_reservation() + 64 * 1024**2
         return max(0, budget-reserve-used), covered
 
+    def _raw_queue_limit(self):
+        """Allow concurrent large PNG writes without borrowing page or codec slots."""
+        cfg = self.shared_config
+        base = self._base_raw_limit
+        if (not base or not cfg.video_mode or cfg.power_mode < 3 or cfg.parallel_to_sequential
+                or len(cfg.real_video_path) < 2 or getattr(cfg, 'video_defer_original_frames', False)
+                or cache_extension(cfg) != 'png' or not self._decoder_bank.available):
+            return base
+        # Charge RGB, encoder scratch, output and up to a quarter-size preview
+        # (by area). submit() still checks actual plane strides and preview sizes.
+        pixels = max(w * h for w, h in self.source_dimensions())
+        if pixels < 3840 * 2160:
+            return base
+        lanes = min(len(cfg.real_video_path), self._raw_writer.default_workers, cfg.thread // 3)
+        if lanes < 2:
+            return base
+        # Leave a short backlog for uneven decode times. The planner deducts
+        # this reservation before admitting work, including during a downshift.
+        target = (lanes + lanes // 2) * (16 * pixels + 65536)
+        return max(base, min(target, int(cfg.memory_budget * .12), 900 * 1024**2))
+
     def _initialize_thread_pools(self):
         group = getattr(self, '_pipeline_workers', None)
         if group is None:
             group = self._pipeline_workers = PipelineWorkers(self._extract_threads, self._stitch_threads)
             self.executor, self.stitch_executor = group.stages
+        self._raw_writer.configure(self._raw_queue_limit())
         output, inputs = self._estimated_stitch_pixels()
         group.configure(self._extract_threads, self._stitch_threads, self._planning_memory_budget(),
                         (self._decoder_working_set(), max(64 * 1024**2, 16*output + 9*inputs)),
@@ -2284,6 +2307,14 @@ class VideoManager:
 
     def _decode_plan(self, path, config, slots, frames):
         width, height = self._video_dimensions.get(str(path), (1920, 1080))
+        # With three slots the generic plan uses a single codec thread
+        # and a preparation worker. Large PNGs already have dedicated writers.
+        if (slots == 3 and width * height >= 3840 * 2160 and not config.parallel_to_sequential
+                and len(config.real_video_path) > 1 and cache_extension(config) == 'png'
+                and self._raw_writer.limit > self._base_raw_limit
+                and self._raw_writer.limit >= 2 * (15 * width * height + 65536)
+                and self._supports_raw_handoff(config, width * height)):
+            slots = 2
         return decode_allocation(slots, width * height, frames, jpeg=cache_extension(config) == 'jpeg',
                                  multiple_sources=not config.parallel_to_sequential and len(config.real_video_path) > 1)
 
@@ -3461,14 +3492,18 @@ class VideoManager:
                     destination, target, preview, packet, current=None):
         extension = cache_extension(config)
         quality = jpeg_quality(config)
-        Path(config.video_path[vid]).mkdir(parents=True, exist_ok=True)
         temporary = os.path.join(config.video_path[vid], ('__tmp_native_%s_%s.' + extension) %
                                  (threading.get_ident(), time.time_ns()))
         try:
             # Keep the descriptor numeric: given a string .name, Pillow
             # resolves every parent directory on every single frame.
-            descriptor = os.open(temporary, os.O_RDWR | os.O_CREAT | os.O_TRUNC |
-                                 getattr(os, 'O_BINARY', 0), 0o666)
+            flags = os.O_RDWR | os.O_CREAT | os.O_TRUNC | getattr(os, 'O_BINARY', 0)
+            try:
+                descriptor = os.open(temporary, flags, 0o666)
+            except FileNotFoundError:
+                # The source directory normally survives across frames.
+                Path(config.video_path[vid]).mkdir(parents=True, exist_ok=True)
+                descriptor = os.open(temporary, flags, 0o666)
             with os.fdopen(descriptor, 'w+b') as output:
                 if extension == 'png' and packet is not None:
                     output.write(memoryview(packet))

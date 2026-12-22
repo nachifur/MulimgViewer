@@ -95,6 +95,36 @@ class VideoWriterTests(unittest.TestCase):
         with self.assertRaises(CancelledError):
             writer.submit(1, lambda: None)
 
+    def test_large_png_queue_tracks_sources_memory_and_cpu(self):
+        paths = ['a', 'b', 'c', 'd']
+        cfg = SimpleNamespace(video_mode=True, power_mode=3, parallel_to_sequential=False,
+                              real_video_path=paths, cache_save_format=1, thread=16,
+                              memory_budget=8 * 1024**3, video_defer_original_frames=False)
+        vm = VideoManager.__new__(VideoManager)
+        vm.shared_config = cfg
+        vm._raw_writer = CacheWriter('test-large', 4, 64)
+        self.addCleanup(vm._raw_writer.shutdown)
+        vm._decoder_bank = SimpleNamespace(available=True)
+        vm._video_dimensions = dict.fromkeys(paths, (4096, 2304))
+        base = vm._base_raw_limit = 256 * 1024**2
+        vm._supports_raw_handoff = Mock(return_value=True)
+        limit = vm._raw_queue_limit()
+        self.assertGreaterEqual(limit, 4 * (15 * 4096 * 2304 + 65536))
+        self.assertLessEqual(limit, 900 * 1024**2)
+        vm._raw_writer.configure(limit)
+        self.assertEqual(vm._decode_plan('a', cfg, 3, 6).codec_threads, 2)
+        with patch.object(cfg, 'memory_budget', 3 * 1024**3):
+            self.assertLessEqual(vm._raw_queue_limit(), int(cfg.memory_budget * .12))
+        for key, value in [('real_video_path', ['a']), ('thread', 4), ('power_mode', 2),
+                           ('parallel_to_sequential', True), ('video_defer_original_frames', True),
+                           ('cache_save_format', 0), ('memory_budget', 1024**3)]:
+            with self.subTest(key=key), patch.object(cfg, key, value):
+                self.assertEqual(vm._raw_queue_limit(), base)
+        vm._raw_writer.configure(base)
+        self.assertEqual(vm._decode_plan('a', cfg, 3, 6).codec_threads, 1)
+        vm._video_dimensions = dict.fromkeys(paths, (1920, 1080))
+        self.assertEqual(vm._raw_queue_limit(), base)
+
     def test_dense_png_reserves_cpu_only_for_affordable_raw_encoders(self):
         paths = [str(i) for i in range(24)]
         cfg = SimpleNamespace(video_mode=True, power_mode=3, parallel_to_sequential=False,

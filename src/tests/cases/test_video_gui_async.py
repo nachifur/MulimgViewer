@@ -2181,6 +2181,21 @@ class VideoGuiAsyncTests(unittest.TestCase):
         self.assertIsInstance(self.frame.img_last,wx.StaticBitmap)
         self.assertIs(self.frame._img_bindings_target,self.frame.img_last)
 
+    @unittest.skipUnless(wx.Platform == '__WXMSW__', 'Windows video bitmap presentation')
+    def test_video_larger_than_viewport_uses_tiles_and_keeps_full_frame(self):
+        from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
+        image = Image.new('RGBA', (2160, 2160), (20, 40, 60, 255))
+        image.putpixel((2159, 2159), (17, 33, 49, 255))
+        with patch.object(self.frame.scrolledWindow_img, 'GetClientSize', return_value=wx.Size(850, 690)), \
+                patch('mulimgviewer.desktop.ui.main._canvas_bitmap', side_effect=AssertionError('Full bitmap')):
+            self.frame.display_bitmap(True, image)
+        canvas = self.frame.img_last
+        self.assertIsInstance(canvas, TiledImageCanvas)
+        self.assertIsNone(canvas.GetBitmap())
+        self.assertIs(canvas.image, image)
+        self.assertEqual(canvas._tile(2048, 2048).ConvertToImage().GetBlue(111, 111), 49)
+        self.assertLessEqual(canvas.tile_bytes, canvas.cache_limit)
+
     def test_large_display_skips_full_native_bitmap_and_bounds_native_tile_cache(self):
         from mulimgviewer.desktop.ui.canvas import TiledImageCanvas
         from mulimgviewer.src.canvas import rgba_display

@@ -270,3 +270,9 @@ msgstr "Eco, Balanced, Performance, dan Maximum menawarkan anggaran CPU dan memo
 
 msgid "先点保存也可以。如果还没有可用的输出目录，程序会请你选一个，再保存刚才点保存时的画面。取消选目录，就取消这次保存。"
 msgstr "Anda dapat mengeklik Simpan dahulu. Jika belum ada folder keluaran yang bisa dipakai, pilih saat diminta. Tampilan saat tombol diklik akan disimpan. Batalkan pilihan folder untuk membatalkan penyimpanan."
+
+msgid "多路视频缩小预览时，想减少磁盘写入"
+msgstr "Kurangi penulisan ke disk saat menampilkan beberapa video dalam ukuran kecil"
+
+msgid "试用 [延后写入视频帧](settings.md#延后写入视频帧defer-video-frame-writes)，对比同一段视频的播放和供给 FPS"
+msgstr "Coba [Tunda penulisan bingkai video](settings.md#延后写入视频帧defer-video-frame-writes) dan bandingkan FPS pemutaran dan pasokan pada klip yang sama"

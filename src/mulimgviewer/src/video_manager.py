@@ -713,14 +713,18 @@ class VideoManager:
         if enabled and self._deferred is None:
             from .deferred_frames import DeferredFrames
             self._deferred = DeferredFrames()
-        self._deferred_limit = pixel_limit // 2 if enabled else 0
+        # Reserve room for full frames without shrinking the compositor cache.
+        # Both reservations are deducted from the worker and idle codec budgets.
+        if enabled:
+            pixel_limit //= 2
+        self._deferred_limit = min(1024**3, int(budget * .10)) if enabled and budget else 0
         if self._deferred is not None:
             with self._cache_guard:
                 if self._deferred.configure(self._deferred_limit):
                     # Pending dependency futures may already report completion.
                     # Retire their generation before releasing the only pixels.
                     self._invalidate_stitch_cache_locked()
-        self._pixel_cache.configure(max(0, pixel_limit - self._deferred_reservation()))
+        self._pixel_cache.configure(pixel_limit)
         self._decoder_bank.configure(min(1024 * 1024**2, int(budget * .20)) if budget else 64 * 1024**2)
         self._decoder_bank.idle_policy = self._decoder_idle_allowance if budget else None
         maintenance = getattr(self, '_maintenance_executor', None)
@@ -3239,7 +3243,7 @@ class VideoManager:
                 del page.frames[path]
 
     def retire_deferred_frames(self):
-        """Drop idle thumbnails. Future visits decode absent frame files again."""
+        """Drop idle frames. Future visits decode absent frame files again."""
         if self._deferred is not None:
             with self._cache_guard:
                 if self._pending_extract or self._window_stitches or self.cache_update_pending():
@@ -3247,18 +3251,21 @@ class VideoManager:
                 self._deferred.retire_previews()
                 self._raw_ready_batches.clear()
 
-    def _defer_preview(self, config):
-        return (getattr(config, 'video_defer_original_frames', False)
-                and not getattr(config, '_require_original', False)
-                and self._defer_blocker() is None)
-
-    def _defer_blocker(self):
-        """Plain titles use the frame name. Metadata and pixel consumers need a file."""
+    def _defer_mode(self, config):
         snapshot = self._render_snapshot
+        if (not getattr(config, 'video_defer_original_frames', False)
+                or getattr(config, '_require_original', False) or self._defer_blocker(snapshot)):
+            return None
+        manager, boxes, _ = snapshot
+        params = manager.layout_params
+        if boxes or not params[16] or params[20] or manager.img_stitch_mode == 1:
+            return 'original'
+        return 'preview'
+
+    def _defer_blocker(self, snapshot):
+        """File-based metadata and plugins require committed inputs."""
         if self._deferred is None or snapshot is None:
             return 'Video decoding'
-        if snapshot[1]:
-            return 'Selection box'
         if snapshot[2] or self._frame_renderer is not None:
             return 'Custom Functions'
         manager = snapshot[0]
@@ -3271,10 +3278,6 @@ class VideoManager:
             return 'EXIF'
         if params[17][12]:
             return 'Rename'
-        if not params[16]:
-            return 'Magnifier'
-        if params[20] or manager.img_stitch_mode == 1:
-            return 'crop'
         return None
 
     def deferred_status(self, batch):
@@ -3283,7 +3286,7 @@ class VideoManager:
             paths = state.get('flist') if state else None
             if not paths:
                 return None
-            blocker = self._defer_blocker()
+            blocker = self._defer_blocker(self._render_snapshot)
             if blocker:
                 return 0, len(paths), {blocker}
             count, reasons = self._deferred.status(paths, self._window_token)
@@ -3348,7 +3351,11 @@ class VideoManager:
             self._worker_context.token = token
             try:
                 self.check_deferred_source(source)
-                self._save_frame(source, index, index, video, config=config)
+                if frame is not None and frame.original is not None:
+                    self._commit_raw(index, frame.original, video, config, token, index, index,
+                                     path, frame.original.size, None, None)
+                else:
+                    self._save_frame(source, index, index, video, config=config)
                 with self._cache_guard:
                     if token != self._window_token or not os.path.isfile(path):
                         raise ValueError('Video frame is no longer available on the selected page')
@@ -3382,26 +3389,26 @@ class VideoManager:
                 return False
         destination = os.path.join(config.video_path[vid], self._filename_converter(index, vid, config))
         extension = cache_extension(config)
-        target = self._preview_resize_target(vid, index, config, image)
-        fallback = 'Preview too large' if target else 'Image size'
-        if target is not None and target[0] * target[1] * 4 > self._pixel_cache.limit:
-            target = None
-            fallback = 'Preview memory limit'
+        defer = self._defer_mode(config) if token is not None else None
+        target = None if defer == 'original' else self._preview_resize_target(vid, index, config, image)
+        if target is not None:
+            area = target[0] * target[1]
+            if 4 * area > self._pixel_cache.limit or (defer and area >= image.width * image.height):
+                target = None
 
         preview = None
         if target is not None and target != image.size:
             reduction = video_preview_gap(image.size, target, lossy=extension == 'jpeg')
             preview = image.resize(target, Image.BICUBIC, reducing_gap=reduction)
-        if token is not None and self._defer_preview(config):
+        elif isinstance(image, NativePreview):
+            image = image.to_image()
+        if defer:
             with self._cache_guard:
                 lo, hi = self._raw_windows.get(vid, (0, 0))
                 if token != self._window_token or not lo <= index < hi:
                     return False
-                if preview is not None and preview.width * preview.height * 4 <= image.width * image.height:
-                    if self._deferred.put(destination, image, preview, vid, index, token):
-                        return True
-                else:
-                    self._deferred.note_fallback(destination, fallback)
+                if self._deferred.put(destination, image, preview, vid, index, token):
+                    return True
 
         if isinstance(image, NativePreview):
             image = image.to_image()
@@ -3579,7 +3586,7 @@ class VideoManager:
         missing = set(self._active_raw_indices(vid, absent, token, config))
         if not missing:
             return True
-        if self._defer_preview(config):
+        if self._defer_mode(config):
             self.check_deferred_source(path, register=True)
         started = time.perf_counter()
         k, step = max(1, int(config.count_per_action)), max(1, int(config.skip_frames)+1)
@@ -3641,14 +3648,15 @@ class VideoManager:
                 physical_frames = missing if step == 1 else {index * step for index in missing}
                 area = dimensions[0] * dimensions[1]
                 preview_size = None
-                if token is not None and self._defer_preview(config):
+                defer = self._defer_mode(config) if token is not None else None
+                if defer == 'preview':
                     # A decoder hint only. The writer checks each actual frame
                     # against its own page, including short final batches.
                     target = self._preview_target_for_size(vid, min(missing), config, dimensions)
                     if target and 4 * target[0] * target[1] <= min(area, self._pixel_cache.limit):
                         preview_size = target
                 png_level = (cache_png_level(config) if cache_extension(config) == 'png'
-                             and preview_size is None else 0)
+                             and not defer else 0)
                 # A retained RGB24 plane costs at least three extra bytes per
                 # pixel. Keep the normal in-decoder encoder for oversized jobs.
                 async_png = (png_level and 15 * area + 65536 <= self._raw_writer.limit

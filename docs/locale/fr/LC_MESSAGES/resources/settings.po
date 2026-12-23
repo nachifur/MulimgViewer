@@ -271,8 +271,17 @@ msgstr "Un redémarrage normal rétablit les paramètres de la dernière session
 msgid "拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。"
 msgstr "Faites glisser le séparateur pour régler la largeur et double-cliquez pour revenir au réglage automatique. Dans la fenêtre principale, utilisez `Alt+Shift+←/→` et `Alt+Shift+Home`. Les raccourcis personnalisés priment. La largeur du volet et les groupes ouverts sont enregistrés automatiquement."
 
-msgid "**Defer video frame writes** 默认关闭。勾选后按 **Ctrl+R**，查看器可在原始视频帧写入缓存前显示预览。其他程序要等文件写入后才能读取它们。缓存格式单独设置。"
-msgstr "**Defer video frame writes** est désactivé par défaut. Activez cette option puis appuyez sur **Ctrl+R** pour permettre l’aperçu avant l’écriture des images vidéo d’origine dans le cache. Les autres programmes pourront lire les fichiers une fois l’écriture terminée. Le format du cache se règle séparément."
+msgid "延后写入视频帧（Defer video frame writes）"
+msgstr "Différer l’écriture des images vidéo"
+
+msgid "在 **性能与缓存** 中勾选 **延后写入视频帧**，再按 **Ctrl+R** 刷新。桌面端和网页端默认都关闭此项。缩小预览时，查看器可只保留缩略图。原尺寸播放、选框、裁剪或仅显示放大图时，查看器可在内存中保留原帧。缓存格式仍单独设置。"
+msgstr "**Performances et cache → Différer l’écriture des images vidéo**. Désactivé par défaut sur ordinateur et sur le Web. Activez puis appuyez sur **Ctrl+R**. La visionneuse garde en mémoire un aperçu réduit ou l’original, y compris en taille réelle, avec recadrage ou loupe. Le format du cache reste indépendant."
+
+msgid "将鼠标悬停在 **性能模式** 上。“本页延后写入原帧：3/4”表示本页 4 帧中有 3 帧延后写入。若为 `0/4`，请查看提示中的原因。达到内存预算时，后续帧会回退到文件缓存。EXIF、重命名和自定义算法也可能需要文件。"
+msgstr "Survolez **Mode de performance**. « Images originales différées : 3/4 » indique que l’écriture de 3 images sur 4 est différée. Pour `0/4`, vérifiez le motif. La mémoire disponible, EXIF, le renommage ou les fonctions personnalisées peuvent imposer l’écriture."
+
+msgid "索引中即使已有路径，未用到的原帧也可能一直不会写入缓存。编辑或导出需要原帧时，查看器可能重新解码，请保留源视频。若其他程序需要直接读取缓存帧，请关闭此项并刷新，等文件生成后再读取。"
+msgstr "Un chemin dans l’index ne garantit pas l’existence du fichier. Gardez la vidéo source accessible, car une modification ou un export peut nécessiter un nouveau décodage. Pour un lecteur externe, désactivez l’option, actualisez et attendez la création des fichiers."
 
 msgid "在 **Configuration** 中，**Shortcuts / EXIF** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
 msgstr "Dans **Configuration**, **Shortcuts / EXIF** règle les raccourcis et les champs EXIF. **Import / Export** charge ou exporte un fichier JSON pour échanger les réglages entre bureau et navigateur. Le remplacement d’un fichier demande confirmation."

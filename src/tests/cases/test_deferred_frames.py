@@ -235,10 +235,54 @@ class DeferredFramesTests(unittest.TestCase):
         self.assertEqual(tuple(page.state['img_resolution_show']), (16, 12))
         self.assertEqual(pixels(view.frame), pixels(baseline.frame))
 
-    def test_full_size_does_not_claim_to_defer_originals(self):
-        view, _, path = self.open_video(img_resolution='-1,-1')
-        self.assertTrue(path.is_file())
-        self.assertIn('Deferred originals: 0/1 · Preview too large', view.performance_tooltip(str))
+    def test_original_and_preview_share_the_same_budget(self):
+        store = DeferredFrames()
+        image = Image.new('RGB', (80, 40))
+        small = image.resize((16, 8))
+        store.configure(1024 + 2 + 4 * 80 * 40)
+        self.assertTrue(store.put('a', image, None, 0, 0, (1,)))
+        self.assertEqual(store.bytes, store.limit)
+        self.assertFalse(store.put('b', image, small, 1, 0, (1,)))
+        self.assertIs(store.page(['a'], (1,), lambda key: None).pixel('a'), image)
+        store.discard('a')
+        self.assertTrue(store.put('b', image, small, 1, 0, (1,)))
+        self.assertIsNone(store.get('b').original)
+        self.assertFalse(store.put('a', image, None, 0, 0, (1,)))
+
+    def test_deferred_layouts_match_png_and_materialize_only_on_request(self):
+        for size, mode in (('-1,-1', 0), ('48,36', 0), ('96,72', 0), ('32,24', 1)):
+            with self.subTest(size=size, mode=mode):
+                settings = dict(img_resolution=size, choice_normalized_size=mode, cache_save_format=1)
+                baseline, _, reference = self.open_video(False, **settings)
+                view, _, path = self.open_video(**settings)
+                self.assertFalse(path.exists())
+                self.assertIn('Deferred originals: 1/1', view.performance_tooltip(str))
+                self.assertEqual(pixels(view.frame), pixels(baseline.frame))
+                vm = view.video_pipeline
+                full_size = size != '48,36'
+                self.assertEqual(vm._deferred.get(path).original is not None, full_size)
+                if full_size:
+                    with patch.object(vm, '_save_frame', side_effect=AssertionError('decoded twice')):
+                        vm.request_original(path).result(timeout=10)
+                else:
+                    vm.request_original(path).result(timeout=10)
+                self.assertEqual(pixels(path), pixels(reference))
+
+    def test_magnifier_only_uses_full_pixels_without_a_file(self):
+        results = []
+        for enabled in (False, True):
+            view, _, path = self.open_video(enabled, img_resolution='-1,-1', cache_save_format=1)
+            view.handle(dict(action='box', revision=view.revision, points=[3, 3, 18, 18]))
+            view.handle(dict(action='refresh', settings=dict(show_original=False, show_magnifer=True,
+                                                           magnifier_show_scale='1,1', zoom_match_aspect=False)))
+            self.assertTrue(view.boxes)
+            self.assertFalse(view.manager.layout_params[16])
+            self.assertLess(pixels(view.frame)[0][0], 64)
+            self.assertEqual(path.exists(), not enabled)
+            if enabled:
+                self.assertIsNotNone(view.video_pipeline._deferred.get(path).original)
+            results.append(pixels(view.frame))
+        self.assertEqual(*results)
 
     def test_metadata_algorithms_and_toggle_restore_full_frames(self):
         for settings in (dict(title_show=True, title_exif=True),

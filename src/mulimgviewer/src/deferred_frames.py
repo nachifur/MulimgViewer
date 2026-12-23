@@ -1,4 +1,6 @@
-"""Bounded, immutable native-video thumbnails for an unedited preview window."""
+"""Bounded, immutable decoded frames or thumbnails for a video window."""
+from __future__ import annotations
+
 import os
 import threading
 import weakref
@@ -23,7 +25,7 @@ def require_source_version(path, expected):
 @dataclass(frozen=True)
 class DeferredFrame:
     header: CachedImageInfo
-    preview: Image.Image
+    preview: Image.Image | None
     signature: str
     video: int
     index: int
@@ -81,14 +83,16 @@ class DeferredFrames:
 
     def put(self, path, image, preview, video, index, token):
         path = os.path.normpath(path)
-        weight = 1024 + 2 * len(path) + 4 * preview.width * preview.height
+        # Keep exactly one pixel buffer. A full frame also serves lazy crops and resizes.
+        pixels = preview if preview is not None else image
+        weight = 1024 + 2 * len(path) + 4 * pixels.width * pixels.height
         with self.lock:
             if self.bytes + weight > self.limit:
                 self.fallbacks[path] = 'Preview memory limit'
                 return False
             self.fallbacks.pop(path, None)
             frame = DeferredFrame(CachedImageInfo(image.size, image.mode), preview,
-                                  uuid4().hex, video, index, token)
+                                  uuid4().hex, video, index, token, image if preview is None else None)
             # Retired pages may still own a reference. Charge those pixels
             # until the last reader releases its immutable frame.
             self.bytes += weight
@@ -99,10 +103,6 @@ class DeferredFrames:
     def get(self, path):
         with self.lock:
             return self.frames.get(os.path.normpath(path))
-
-    def note_fallback(self, path, reason):
-        with self.lock:
-            self.fallbacks[os.path.normpath(path)] = reason
 
     def retire_previews(self):
         """Release idle pixels without suggesting their files have been saved."""

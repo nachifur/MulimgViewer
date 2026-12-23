@@ -270,3 +270,9 @@ msgstr "Eco, Balanced, Performance y Maximum ofrecen diferentes presupuestos de 
 
 msgid "先点保存也可以。如果还没有可用的输出目录，程序会请你选一个，再保存刚才点保存时的画面。取消选目录，就取消这次保存。"
 msgstr "Puedes pulsar Guardar primero. Si no hay una carpeta de salida disponible, elige una cuando se te pida. Se guarda la vista del momento del clic. Cancela el selector para cancelar el guardado."
+
+msgid "多路视频缩小预览时，想减少磁盘写入"
+msgstr "Reducir escrituras al previsualizar varios vídeos a menor tamaño"
+
+msgid "试用 [延后写入视频帧](settings.md#延后写入视频帧defer-video-frame-writes)，对比同一段视频的播放和供给 FPS"
+msgstr "Pruebe [Diferir escritura de fotogramas](settings.md#延后写入视频帧defer-video-frame-writes) y compare los FPS de reproducción y suministro en el mismo fragmento"

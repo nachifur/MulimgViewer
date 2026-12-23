@@ -271,8 +271,17 @@ msgstr "Ein normaler Neustart stellt die Einstellungen der letzten Sitzung wiede
 msgid "拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。"
 msgstr "Ziehen Sie den Trenner für die Breite und doppelklicken Sie für die automatische Breite. Im Hauptfenster verwenden Sie `Alt+Shift+←/→` und `Alt+Shift+Home`. Eigene Kürzel haben Vorrang. Leistenbreite und geöffnete Gruppen werden automatisch gespeichert."
 
-msgid "**Defer video frame writes** 默认关闭。勾选后按 **Ctrl+R**，查看器可在原始视频帧写入缓存前显示预览。其他程序要等文件写入后才能读取它们。缓存格式单独设置。"
-msgstr "**Defer video frame writes** ist standardmäßig deaktiviert. Aktivieren Sie die Option und drücken Sie **Ctrl+R**, damit die App eine Vorschau zeigen kann, bevor sie die Originalbilder in den Cache schreibt. Andere Programme können die Dateien erst nach dem Schreiben lesen. Das Cacheformat wird separat festgelegt."
+msgid "延后写入视频帧（Defer video frame writes）"
+msgstr "Videobilder später schreiben"
+
+msgid "在 **性能与缓存** 中勾选 **延后写入视频帧**，再按 **Ctrl+R** 刷新。桌面端和网页端默认都关闭此项。缩小预览时，查看器可只保留缩略图。原尺寸播放、选框、裁剪或仅显示放大图时，查看器可在内存中保留原帧。缓存格式仍单独设置。"
+msgstr "**Leistung und Cache → Videobilder später schreiben**. Auf Desktop und im Web standardmäßig aus. Aktivieren und **Ctrl+R** drücken. Der Viewer hält eine verkleinerte Vorschau oder das Original im Speicher, auch bei Originalgröße, Zuschnitt und Lupe. Das Cacheformat bleibt separat."
+
+msgid "将鼠标悬停在 **性能模式** 上。“本页延后写入原帧：3/4”表示本页 4 帧中有 3 帧延后写入。若为 `0/4`，请查看提示中的原因。达到内存预算时，后续帧会回退到文件缓存。EXIF、重命名和自定义算法也可能需要文件。"
+msgstr "Maus über **Leistungsmodus** halten. „Zurückgestellte Originalbilder: 3/4“ bedeutet, dass 3 von 4 Bildern später geschrieben werden. Bei `0/4` den Grund prüfen. Speichergrenzen, EXIF, Umbenennen oder eigene Funktionen können Dateien erfordern."
+
+msgid "索引中即使已有路径，未用到的原帧也可能一直不会写入缓存。编辑或导出需要原帧时，查看器可能重新解码，请保留源视频。若其他程序需要直接读取缓存帧，请关闭此项并刷新，等文件生成后再读取。"
+msgstr "Ein Pfad im Index garantiert keine Datei. Das Quellvideo verfügbar halten, da Bearbeiten oder Export erneutes Dekodieren erfordern kann. Für externe Programme die Option deaktivieren, aktualisieren und auf die Dateien warten."
 
 msgid "在 **Configuration** 中，**Shortcuts / EXIF** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
 msgstr "Unter **Configuration** bearbeitet **Shortcuts / EXIF** Tastenkürzel und EXIF-Felder. **Import / Export** lädt oder exportiert JSON-Dateien zum Austausch zwischen Desktop und Browser. Vor dem Überschreiben wird nachgefragt."

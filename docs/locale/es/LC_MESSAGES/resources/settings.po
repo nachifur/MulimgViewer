@@ -271,8 +271,17 @@ msgstr "Una reiniciación normal restablece la configuración de la última sesi
 msgid "拖动分隔条调整右栏，双击恢复自动宽度。也可从主窗口按 `Alt+Shift+←/→` 加宽或缩窄，按 `Alt+Shift+Home` 恢复自动宽度。已有的自定义快捷键优先。右栏宽度和设置组的展开状态会自动保存。"
 msgstr "Arrastra el separador para cambiar el ancho y haz doble clic para restaurar el ancho automático. En la ventana principal usa `Alt+Shift+←/→` y `Alt+Shift+Home` respectivamente. Los atajos personalizados tienen prioridad. El ancho y los grupos abiertos se guardan automáticamente."
 
-msgid "**Defer video frame writes** 默认关闭。勾选后按 **Ctrl+R**，查看器可在原始视频帧写入缓存前显示预览。其他程序要等文件写入后才能读取它们。缓存格式单独设置。"
-msgstr "**Defer video frame writes** está desactivado por defecto. Actívelo y pulse **Ctrl+R** para permitir una vista previa antes de escribir los fotogramas originales en la caché. Los demás programas podrán leer esos archivos cuando termine la escritura. El formato de caché se configura por separado."
+msgid "延后写入视频帧（Defer video frame writes）"
+msgstr "Diferir escritura de fotogramas"
+
+msgid "在 **性能与缓存** 中勾选 **延后写入视频帧**，再按 **Ctrl+R** 刷新。桌面端和网页端默认都关闭此项。缩小预览时，查看器可只保留缩略图。原尺寸播放、选框、裁剪或仅显示放大图时，查看器可在内存中保留原帧。缓存格式仍单独设置。"
+msgstr "**Rendimiento y caché → Diferir escritura de fotogramas**. Desactivado por defecto en escritorio y web. Actívelo y pulse **Ctrl+R**. El visor guarda en memoria una vista reducida o el original, también a tamaño real, con recorte o lupa. El formato de caché se elige aparte."
+
+msgid "将鼠标悬停在 **性能模式** 上。“本页延后写入原帧：3/4”表示本页 4 帧中有 3 帧延后写入。若为 `0/4`，请查看提示中的原因。达到内存预算时，后续帧会回退到文件缓存。EXIF、重命名和自定义算法也可能需要文件。"
+msgstr "Pase el cursor sobre **Modo de rendimiento**. «Fotogramas originales diferidos: 3/4» indica que se aplaza la escritura de 3 de 4 fotogramas. Si ve `0/4`, consulte el motivo. La memoria limitada, EXIF, el cambio de nombre o las funciones personalizadas pueden requerir archivos."
+
+msgid "索引中即使已有路径，未用到的原帧也可能一直不会写入缓存。编辑或导出需要原帧时，查看器可能重新解码，请保留源视频。若其他程序需要直接读取缓存帧，请关闭此项并刷新，等文件生成后再读取。"
+msgstr "Una ruta en el índice no garantiza que exista el archivo. Conserve el vídeo original, ya que editar o exportar puede requerir otra decodificación. Si otro programa lee la caché, desactive la opción, actualice y espere a que se creen los archivos."
 
 msgid "在 **Configuration** 中，**Shortcuts / EXIF** 用来编辑快捷键和 EXIF 显示字段。**Import / Export** 可加载或导出 JSON 配置文件，方便在桌面与网页之间交换设置。导出覆盖同名文件前会询问。"
 msgstr "En **Configuration**, **Shortcuts / EXIF** permite editar atajos y campos EXIF. **Import / Export** carga o exporta JSON para intercambiar ajustes entre escritorio y navegador. Se pide confirmación antes de reemplazar un archivo."

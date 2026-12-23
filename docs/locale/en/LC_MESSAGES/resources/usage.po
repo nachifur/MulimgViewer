@@ -416,3 +416,9 @@ msgstr "Exported PNG: original on the left, Gaussian Blur on the right, correspo
 
 msgid "先点保存也可以。如果还没有可用的输出目录，程序会请你选一个，再保存刚才点保存时的画面。取消选目录，就取消这次保存。"
 msgstr "You can click Save first. If no usable output folder is set, choose one when prompted. The app saves the view from when you clicked Save. Cancel the folder picker to cancel the save."
+
+msgid "多路视频缩小预览时，想减少磁盘写入"
+msgstr "Reduce disk writes when previewing several videos at a smaller size"
+
+msgid "试用 [延后写入视频帧](settings.md#延后写入视频帧defer-video-frame-writes)，对比同一段视频的播放和供给 FPS"
+msgstr "Try [Defer video frame writes](settings.md#延后写入视频帧defer-video-frame-writes) and compare playback and supply FPS on the same clip"

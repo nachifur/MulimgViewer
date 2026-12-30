@@ -25,10 +25,10 @@ def comments(path):
     return [comment for page in pages for comment in page]
 
 
-def examples(section):
+def pr_examples():
     guide = (GITHUB / "CONTRIBUTING.md").read_text(encoding="utf-8")
-    block = guide.split(f"<!-- cla-{section}:start -->")[1]
-    block, end, _ = block.partition(f"<!-- cla-{section}:end -->")
+    block = guide.split("<!-- cla-examples:start -->")[1]
+    block, end, _ = block.partition("<!-- cla-examples:end -->")
     texts = re.findall(r"```text\n([^\n]+)\n```", block)
     if not end or len(texts) != 2 or any(text.count(DIGEST) != 1 for text in texts):
         raise ValueError("Signing examples must identify the exact agreement")
@@ -40,7 +40,7 @@ def pr_statements(number, sha):
         raise ValueError("Invalid commit SHA")
     return [
         text.replace("PR #12345", f"PR #{number}").replace(SAMPLE_SHA, sha)
-        for text in examples("examples")
+        for text in pr_examples()
     ]
 
 
@@ -59,16 +59,11 @@ def unedited_by(comment, account_id):
 def find_declaration(account_id):
     # GitHub includes PR comments here. Only look at declarations since the
     # agreement was introduced. Match numeric IDs even after account renames.
-    history = examples("history")
     for comment in comments("issues/comments?per_page=100&since=2026-12-01T00:00:00Z"):
         text = (comment.get("body") or "").strip()
         if DIGEST not in text or not unedited_by(comment, account_id):
             continue
         number = int(comment["issue_url"].rsplit("/", 1)[1])
-        if number == 238:
-            if text in history:
-                return comment
-            continue
         revision = re.search(r"\b[0-9a-f]{40}\b", text)
         if not revision or text not in pr_statements(number, revision.group()):
             continue

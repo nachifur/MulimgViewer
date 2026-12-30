@@ -37,6 +37,7 @@ class ContributorReviewTests(unittest.TestCase):
             "pulls/36": self.pr,
             "issues/36/comments?per_page=100": [self.discussion],
             "issues/12": {"pull_request": {}},
+            "issues/238": {},
             "pulls/12": self.source,
         }[path]
 
@@ -70,12 +71,15 @@ class ContributorReviewTests(unittest.TestCase):
             cla.sync_guide(self.pr, [], record, "c" * 40)
         self.assertFalse(self.posts)
 
-    def test_history_requires_explicit_continuing_grant(self):
-        for text in cla.examples("history"):
-            self.previous = [self.comment(text, 238)]
-            self.assertTrue(cla.find_declaration(123))
-        self.previous = [self.comment("I accept CLA v1.0 for PR #63 only", 238)]
+    def test_historical_issue_never_grants_automatic_future_coverage(self):
+        self.previous = [
+            self.comment("I accept CLA v1.0 for PR #63 only", 238),
+            self.comment(cla.pr_statements(238, "b" * 40)[0], 238),
+        ]
         self.assertIsNone(cla.find_declaration(123))
+        signed_pr = self.comment(cla.pr_statements(12, "a" * 40)[1])
+        self.previous.append(signed_pr)
+        self.assertEqual(cla.find_declaration(123), signed_pr)
 
     def test_nonstandard_or_untrusted_statements_require_manual_review(self):
         text = cla.pr_statements(12, "b" * 40)[0]

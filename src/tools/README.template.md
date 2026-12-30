@@ -74,12 +74,12 @@ MulimgViewer is a viewer for multiple images and videos, supporting side-by-side
 
 公开版采用 [GPLv3](../LICENSES/GPL-3.0.txt)，允许商业使用和合规分发，无需另购许可。
 如需闭源分发衍生作品，可[咨询商业授权](../docs/agreements/commercial-licensing.md)。仅对权利已核实的版本和组件另签书面协议。
-购买技术服务不会改变软件许可。提交 PR 或自愿补签历史贡献，请阅读[贡献者许可协议](CLA.md)和[签署指南](CONTRIBUTING.md)。
+购买技术服务不会改变软件许可。如明确选择[持续授权](CLA.md)，后续本人有权许可的原创 PR 和提交无需重复签署。首次签署或自愿补签历史贡献，请阅读[签署指南](CONTRIBUTING.md)。
 
 The public release is available under [GPLv3](../LICENSES/GPL-3.0.txt), including for commercial use and compliant distribution.
 For proprietary distribution of derivatives, [ask about a separate commercial license](../docs/agreements/commercial-licensing.md).
 Only versions and components with verified rights are eligible under a separate written agreement.
-Paid support does not change the license. See the [contributor guide](CONTRIBUTING.md) for signing instructions.
+Paid support does not change the license. If you opt into the [continuing license](CLA.md), later eligible PRs and commits need no repeat signature. See the [signing guide](CONTRIBUTING.md) for first-time signatures and voluntary grants for past work.
 
 ## 交流与引用
 

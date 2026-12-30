@@ -35,6 +35,6 @@ The Chinese templates are for negotiation and legal review. Use the master agree
 
 **This page grants no proprietary license.** Alternative terms are available for negotiation only for versions and components whose rights have been verified. Unverified parts must be excluded, replaced or separately cleared. A signed agreement must specify parties, version and build, components and exclusions, delivery and redistribution rights, term, territory, price and support.
 
-[贡献者协议](../../.github/CLA.md)只覆盖明确同意的贡献。第三方依赖、编解码器、字体、图片和示例素材须逐项核查，并继续遵守各自的许可。公开版本的 GPLv3 权利不受影响。
+[贡献者协议](../../.github/CLA.md)按签署声明确定授权范围。明确选择持续授权后，后续符合协议条件的贡献自提交时起适用原授权，无需重复签署。第三方依赖、编解码器、字体、图片和示例素材须逐项核查，并继续遵守各自的许可。公开版本的 GPLv3 权利不受影响。
 
-The [CLA](../../.github/CLA.md) covers only expressly authorized contributions. Review dependencies, codecs, fonts, images and samples individually and respect their own licenses. Existing GPLv3 rights remain intact.
+The [CLA](../../.github/CLA.md) covers the scope specified in each declaration. With express continuing authorization, eligible later work is covered upon submission without another signature. Review dependencies, codecs, fonts, images and samples individually and respect their own licenses. Existing GPLv3 rights remain intact.

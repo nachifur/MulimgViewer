@@ -2,6 +2,8 @@
 name: Contributor rights review
 
 "on":
+  push:
+    branches: [master]
   workflow_run:
     workflows: [CLA signing guide]
     types: [requested]
@@ -66,22 +68,13 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"number={int(number)}", file=output)
 
-  guide:
-    needs: resolve
-    if: >-
-      github.event_name == 'workflow_run' && needs.resolve.outputs.number
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: ./.github/workflows/cla-guide.yml
-    with:
-      number: ${{ needs.resolve.outputs.number }}
-
   review:
     needs: resolve
     if: needs.resolve.outputs.number
     permissions:
-      pull-requests: read
+      contents: read
+      issues: read
+      pull-requests: write
       statuses: write
     concurrency:
       group: cla-${{ needs.resolve.outputs.number }}
@@ -89,49 +82,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Never check out a PR or execute contributor-supplied code here.
-      - name: Report the owner's review of the current head
-        shell: python
+      # Both workflow_run and issue_comment use the default branch SHA.
+      # Never check out a PR head or consume artifacts from a PR.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Check standing consent and record the owner's revision review
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.resolve.outputs.number }}
-        run: |
-          import json
-          import os
-          import subprocess
+        run: python -I .github/scripts/cla.py
 
-          repo = os.environ["GITHUB_REPOSITORY"]
-          number = int(os.environ["PR_NUMBER"])
-          root = f"repos/{repo}"
-
-          def api(path, *args):
-              result = subprocess.check_output(
-                  ["gh", "api", f"{root}/{path}", *args]
-              )
-              return json.loads(result)
-
-          pr = api(f"pulls/{number}")
-          if pr["state"] != "open" or pr["base"]["ref"] != "master":
-              raise SystemExit(0)
-
-          sha = pr["head"]["sha"]
-          pages = api(f"issues/{number}/comments?per_page=100",
-                      "--paginate", "--slurp")
-          state = "pending"
-          summary = "Waiting for maintainer review of this revision"
-          link = (f"https://github.com/{repo}/blob/master/"
-                  ".github/CONTRIBUTING.md")
-          for page in pages:
-              for comment in page:
-                  user = comment["user"]
-                  if (user["id"] == 23144348 and user["type"] == "User"
-                          and comment["updated_at"] == comment["created_at"]
-                          and comment["body"].strip()
-                          == f"CLA-reviewed-v1 {sha}"):
-                      state = "success"
-                      summary = "Review recorded, see PR for scope"
-                      link = comment["html_url"]
-
-          api(f"statuses/{sha}", "-f", "context=CLA / review",
-              "-f", f"state={state}", "-f", f"description={summary}",
-              "-f", f"target_url={link}")
+  push-record:
+    if: >-
+      github.repository == 'nachifur/MulimgViewer' &&
+      github.event_name == 'push' && !github.event.deleted
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Look up the sender only, independent of commit authorship
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I .github/scripts/cla.py

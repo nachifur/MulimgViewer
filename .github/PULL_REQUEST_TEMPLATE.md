@@ -5,15 +5,16 @@ Describe the resulting behavior, including which existing features may be affect
 ## Contribution rights / 贡献授权
 
 Read the [signing instructions](https://github.com/nachifur/MulimgViewer/blob/master/.github/CONTRIBUTING.md)
-and [CLA v1.0](https://github.com/nachifur/MulimgViewer/blob/e59949bd5f8c7e1e35c20a0603850319d8fd0bb7/CLA.md).
-List co-authors, third-party sources, license terms and exclusions below.
-If you agree, copy either prefilled statement from the GitHub Actions comment,
-adjust any exclusions and post it as a new comment on this PR.
-You may request private or GPL-only review. Opening this PR does not sign a CLA.
+and [MulimgViewer CLA](https://github.com/nachifur/MulimgViewer/blob/master/.github/CLA.md).
+List co-authors, third-party sources, licenses and exclusions below.
+If you have opted into continuing authorization, no repeat signature is needed.
+To opt in for the first time, read the pinned terms and post either statement
+from the bot in a new PR comment. Private and GPLv3-only review are available.
+Opening a PR does not sign the agreement.
 
-请列明共同作者、第三方来源、许可和排除项。如同意 CLA，请复制 GitHub Actions
-评论中已填好的任一语言声明，核对排除项后，在本 PR 下另发一条评论。
-可私下联系或申请仅按 GPLv3 核验。提交 PR 不代表签署或补签历史贡献。
+请列明共同作者、第三方来源、许可和排除项。已签署持续授权者无需再次签署。
+首次选择持续授权时请阅读固定协议，复制机器人提供的任一声明在本 PR 下另发评论。
+可私下办理或申请仅按 GPLv3 核验。提交 PR 不代表签署。
 
 ## Regression verification
 

@@ -63,16 +63,8 @@ msgstr "Вклад начиная с версии 3.9.7"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:7
-msgid ""
-"自 v3.9.7 发布以来，截至 2026 年 12 月 9 日，`master` 分支共新增 598 次提交，其中包括 "
-"v4.0.0b1（`51a290d`）发布后对桌面界面和安装文档的一次更新（`8332b72`）。下面介绍这一时期 18 "
-"位贡献者在开发、文档和测试等方面的主要工作。[查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
-msgstr ""
-"С момента выпуска версии 3.9.7 по 9 декабря 2026 года в ветку `master` было добавлено 598 "
-"коммитов, включая обновление интерфейса рабочего стола и документации по установке (`8332b72`) "
-"после версии 4.0.0b1. (`51a290d`). Ниже описаны основные работы по разработке, документированию и"
-" тестированию, выполненные 18 участниками за этот период. [Сравнить "
-"версии](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
+msgid "从 v3.9.7 到 2026 年 12 月 23 日的 `851e451`，`master` 分支新增了 653 次提交。以下是 19 位贡献者在开发、文档和测试方面的主要工作。 [查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
+msgstr "От версии v3.9.7 до `851e451` от 23 декабря 2026 года в ветку `master` добавили 653 коммита. Ниже описан вклад 19 участников в разработку, документацию и тестирование. [Сравнить версии](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:9
@@ -89,10 +81,10 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:10
 msgid ""
-"**陈映赫（chen-ying-he）** — "
+"**陈映赫（chen-ying-he / aaa3563）** — "
 "新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)"
 msgstr ""
-"**陈映赫（chen-ying-he）** — добавлены пользовательские алгоритмы, а также исправлен предварительный "
+"**陈映赫（chen-ying-he / aaa3563）** — добавлены пользовательские алгоритмы, а также исправлен предварительный "
 "просмотр и сохранение их результатов, чтобы экспортированные макеты сравнения соответствовали "
 "выбранным выводам. [Предварительный просмотр и "
 "экспорт](https://github.com/nachifur/MulimgViewer/pull/219)"
@@ -129,6 +121,9 @@ msgstr ""
 "PDF](https://github.com/nachifur/MulimgViewer/pull/172) · [Редактируемый "
 "текст](https://github.com/nachifur/MulimgViewer/commit/71de10c) · [Title "
 "позиционирование](https://github.com/nachifur/MulimgViewer/commit/80f6d62)"
+
+msgid "**Fauzan Azmi（azmifauzan）** — 修复了大型文件清单和目录中混入不支持的文件的问题，并补充了回归测试。 [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
+msgstr "**Fauzan Azmi (azmifauzan)** — Исправил фильтрацию неподдерживаемых файлов в больших списках и каталогах и добавил регрессионные тесты. [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:13
@@ -200,12 +195,12 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:18
 msgid ""
-"**MulimgViewer 项目创始人（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
+"**Jiawei Liu（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
 "预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
 "[长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
 "[回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)"
 msgstr ""
-"**Основатель проекта (nachifur)** — поддержана основная ветка и интегрирован вклад сообщества, разработан "
+"**Jiawei Liu (nachifur)** — поддержана основная ветка и интегрирован вклад сообщества, разработан "
 "веб-интерфейс версии 4, оптимизировано воспроизведение длинных видео, установлены функциональные "
 "регрессионные тесты и выпущена предварительная версия версии 4. "
 "[Веб-интерфейс](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · [Оптимизация длинного "

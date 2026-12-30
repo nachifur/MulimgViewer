@@ -62,17 +62,8 @@ msgstr "Beiträge seit v3.9.7"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:7
-msgid ""
-"自 v3.9.7 发布以来，截至 2026 年 12 月 9 日，`master` 分支共新增 598 次提交，其中包括 "
-"v4.0.0b1（`51a290d`）发布后对桌面界面和安装文档的一次更新（`8332b72`）。下面介绍这一时期 18 "
-"位贡献者在开发、文档和测试等方面的主要工作。[查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
-msgstr ""
-"Von der Veröffentlichung von v3.9.7 bis zum 9. Dezember 2026 wurden 598 Commits zum "
-"`master`-Zweig hinzugefügt, einschließlich einer Aktualisierung der Desktop-Schnittstelle und der"
-" Installationsdokumentation (`8332b72`) nach v4.0.0b1 (`51a290d`). Im Folgenden werden die "
-"wichtigsten Entwicklungs-, Dokumentations- und Testarbeiten von 18 Mitwirkenden in diesem "
-"Zeitraum beschrieben. [Versionen "
-"vergleichen](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
+msgid "从 v3.9.7 到 2026 年 12 月 23 日的 `851e451`，`master` 分支新增了 653 次提交。以下是 19 位贡献者在开发、文档和测试方面的主要工作。 [查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
+msgstr "Von v3.9.7 bis `851e451` am 23. Dezember 2026 kamen auf `master` 653 Commits hinzu. Diese 19 Personen trugen zu Entwicklung, Dokumentation und Tests bei. [Versionen vergleichen](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:9
@@ -89,10 +80,10 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:10
 msgid ""
-"**陈映赫（chen-ying-he）** — "
+"**陈映赫（chen-ying-he / aaa3563）** — "
 "新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)"
 msgstr ""
-"**陈映赫（chen-ying-he）** – Benutzerdefinierte Algorithmen hinzugefügt und die Vorschau und "
+"**陈映赫（chen-ying-he / aaa3563）** – Benutzerdefinierte Algorithmen hinzugefügt und die Vorschau und "
 "Speicherung ihrer Ergebnisse korrigiert, sodass exportierte Vergleichslayouts mit der "
 "ausgewählten Ausgabe übereinstimmen. [Vorschau und "
 "Export](https://github.com/nachifur/MulimgViewer/pull/219)"
@@ -127,6 +118,9 @@ msgstr ""
 "korrigierter Titelpositionierung. [PDF-Export](https://github.com/nachifur/MulimgViewer/pull/172)"
 " · [Bearbeitbarer Text](https://github.com/nachifur/MulimgViewer/commit/71de10c) · [Titel "
 "Positionierung](https://github.com/nachifur/MulimgViewer/commit/80f6d62)"
+
+msgid "**Fauzan Azmi（azmifauzan）** — 修复了大型文件清单和目录中混入不支持的文件的问题，并补充了回归测试。 [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
+msgstr "**Fauzan Azmi (azmifauzan)** — Korrigierte die Filterung nicht unterstützter Dateien in großen Dateilisten und Verzeichnissen und ergänzte Regressionstests. [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:13
@@ -196,12 +190,12 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:18
 msgid ""
-"**MulimgViewer 项目创始人（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
+"**Jiawei Liu（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
 "预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
 "[长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
 "[回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)"
 msgstr ""
-"**Projektgründer (nachifur)** – Behielt den Hauptzweig bei und integrierte Community-Beiträge, entwickelte "
+"**Jiawei Liu (nachifur)** – Behielt den Hauptzweig bei und integrierte Community-Beiträge, entwickelte "
 "die v4-Weboberfläche, optimierte die Wiedergabe langer Videos, etablierte funktionale "
 "Regressionstests und veröffentlichte die v4-Vorschau. "
 "[Webschnittstelle](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "

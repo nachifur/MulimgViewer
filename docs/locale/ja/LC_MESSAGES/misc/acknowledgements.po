@@ -56,15 +56,8 @@ msgstr "v3.9.7 以降の貢献"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:7
-msgid ""
-"自 v3.9.7 发布以来，截至 2026 年 12 月 9 日，`master` 分支共新增 598 次提交，其中包括 "
-"v4.0.0b1（`51a290d`）发布后对桌面界面和安装文档的一次更新（`8332b72`）。下面介绍这一时期 18 "
-"位贡献者在开发、文档和测试等方面的主要工作。[查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
-msgstr ""
-"v3.9.7 のリリースから 2026 年 12 月 9 日までに、598 件のコミットが `master` ブランチ (デスクトップ インターフェイスとインストール "
-"ドキュメントの更新を含む)`8332b72`) v4.0.0b1 以降 (`51a290d`）。以下に、この期間中の 18 人の貢献者による主な開発、文書化、およびテスト作業について説明します。"
-" "
-"[バージョンの比較](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
+msgid "从 v3.9.7 到 2026 年 12 月 23 日的 `851e451`，`master` 分支新增了 653 次提交。以下是 19 位贡献者在开发、文档和测试方面的主要工作。 [查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
+msgstr "v3.9.7 から 2026 年 12 月 23 日の `851e451` までに、`master` ブランチに 653 件のコミットが追加されました。開発、ドキュメント、テストに貢献した 19 名の主な実績を紹介します。 [バージョンを比較](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:9
@@ -79,10 +72,10 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:10
 msgid ""
-"**陈映赫（chen-ying-he）** — "
+"**陈映赫（chen-ying-he / aaa3563）** — "
 "新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)"
 msgstr ""
-"**陈映赫（chen-ying-he）** — カスタム アルゴリズムを追加し、結果のプレビューと保存を修正して、エクスポートされた比較レイアウトが選択した出力と一致するようにしました。 "
+"**陈映赫（chen-ying-he / aaa3563）** — カスタム アルゴリズムを追加し、結果のプレビューと保存を修正して、エクスポートされた比較レイアウトが選択した出力と一致するようにしました。 "
 "[プレビューとエクスポート](https://github.com/nachifur/MulimgViewer/pull/219)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
@@ -114,6 +107,9 @@ msgstr ""
 "エクスポート](https://github.com/nachifur/MulimgViewer/pull/172) · "
 "[編集可能なテキスト](https://github.com/nachifur/MulimgViewer/commit/71de10c) · "
 "[タイトルの配置](https://github.com/nachifur/MulimgViewer/commit/80f6d62)"
+
+msgid "**Fauzan Azmi（azmifauzan）** — 修复了大型文件清单和目录中混入不支持的文件的问题，并补充了回归测试。 [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
+msgstr "**Fauzan Azmi（azmifauzan）** — 大規模なファイルリストやディレクトリで未対応のファイルが除外されない問題を修正し、回帰テストを追加しました。 [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:13
@@ -179,12 +175,12 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:18
 msgid ""
-"**MulimgViewer 项目创始人（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
+"**Jiawei Liu（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
 "预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
 "[长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
 "[回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)"
 msgstr ""
-"**プロジェクト創設者（nachifur）** — メイン ブランチを維持し、コミュニティへの貢献を統合し、v4 Web インターフェイスを開発し、長時間ビデオの再生を最適化し、機能回帰テストを確立し、v4"
+"**Jiawei Liu（nachifur）** — メイン ブランチを維持し、コミュニティへの貢献を統合し、v4 Web インターフェイスを開発し、長時間ビデオの再生を最適化し、機能回帰テストを確立し、v4"
 " プレビューをリリースしました。 [ウェブインターフェース](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
 "[長時間ビデオの最適化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
 "[回帰テスト](https://github.com/nachifur/MulimgViewer/commit/497bf52)"

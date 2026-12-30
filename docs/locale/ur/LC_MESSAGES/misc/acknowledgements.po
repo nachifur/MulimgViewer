@@ -60,16 +60,8 @@ msgstr "v3.9.7 سے شراکتیں۔"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:7
-msgid ""
-"自 v3.9.7 发布以来，截至 2026 年 12 月 9 日，`master` 分支共新增 598 次提交，其中包括 "
-"v4.0.0b1（`51a290d`）发布后对桌面界面和安装文档的一次更新（`8332b72`）。下面介绍这一时期 18 "
-"位贡献者在开发、文档和测试等方面的主要工作。[查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
-msgstr ""
-"v3.9.7 کی ریلیز سے لے کر 9 دسمبر 2026 تک، `master` برانچ میں 598 کمٹ شامل کیے گئے، جس میں v4.00 "
-"کے بعد ڈیسک ٹاپ انٹرفیس اور انسٹالیشن دستاویزات (`8332b72`) شامل ہیں۔ (`51a290d`). مندرجہ ذیل میں"
-" اس مدت کے دوران 18 شراکت داروں کی اہم ترقی، دستاویزات، اور جانچ کے کام کی وضاحت کی گئی ہے۔ "
-"[ورژنز کا موازنہ "
-"کریں](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
+msgid "从 v3.9.7 到 2026 年 12 月 23 日的 `851e451`，`master` 分支新增了 653 次提交。以下是 19 位贡献者在开发、文档和测试方面的主要工作。 [查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
+msgstr "v3.9.7 سے 23 دسمبر 2026 کے `851e451` تک `master` برانچ میں 653 کمیٹس شامل ہوئیں۔ ذیل میں ترقی، دستاویزات اور جانچ میں 19 افراد کی اہم خدمات درج ہیں۔ [ورژن کا موازنہ کریں](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:9
@@ -85,10 +77,10 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:10
 msgid ""
-"**陈映赫（chen-ying-he）** — "
+"**陈映赫（chen-ying-he / aaa3563）** — "
 "新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)"
 msgstr ""
-"**陈映赫（chen-ying-he）** — اپنی مرضی کے الگورتھم کو شامل کیا گیا اور ان کے نتائج کا پیش نظارہ اور "
+"**陈映赫（chen-ying-he / aaa3563）** — اپنی مرضی کے الگورتھم کو شامل کیا گیا اور ان کے نتائج کا پیش نظارہ اور "
 "محفوظ کیا گیا تاکہ برآمد شدہ موازنہ لے آؤٹ منتخب آؤٹ پٹ سے مماثل ہو۔ [پریویو اور "
 "ایکسپورٹ](https://github.com/nachifur/MulimgViewer/pull/219)"
 
@@ -122,6 +114,9 @@ msgstr ""
 "ایف ایکسپورٹ۔ [پی ڈی ایف ایکسپورٹ](https://github.com/nachifur/MulimgViewer/pull/172) · [قابل "
 "تدوین متن](https://github.com/nachifur/MulimgViewer/commit/71de10c) · [ٹائٹل "
 "پوزیشننگ](https://github.com/nachifur/MulimgViewer/commit/80f6d62)"
+
+msgid "**Fauzan Azmi（azmifauzan）** — 修复了大型文件清单和目录中混入不支持的文件的问题，并补充了回归测试。 [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
+msgstr "**Fauzan Azmi (azmifauzan)** — بڑی فہرستوں اور فولڈروں میں غیر معاون فائلوں کو فلٹر کرنے کا مسئلہ حل کیا اور ریگریشن ٹیسٹ شامل کیے۔ [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:13
@@ -190,12 +185,12 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:18
 msgid ""
-"**MulimgViewer 项目创始人（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
+"**Jiawei Liu（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
 "预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
 "[长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
 "[回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)"
 msgstr ""
-"**پروجیکٹ کا بانی (nachifur)** - مرکزی برانچ اور مربوط کمیونٹی کے تعاون کو برقرار رکھا، v4 ویب انٹرفیس تیار "
+"**Jiawei Liu (nachifur)** - مرکزی برانچ اور مربوط کمیونٹی کے تعاون کو برقرار رکھا، v4 ویب انٹرفیس تیار "
 "کیا، طویل ویڈیو پلے بیک کو بہتر بنایا، فنکشنل ریگریشن ٹیسٹ قائم کیے، اور v4 پیش نظارہ جاری کیا۔ "
 "[ویب انٹرفیس](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · [طویل ویڈیو کی "
 "اصلاح](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · [رجعت کے "

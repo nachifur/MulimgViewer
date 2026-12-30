@@ -4,18 +4,19 @@
 
 ## v3.9.7 发布以来的贡献
 
-自 v3.9.7 发布以来，截至 2026 年 12 月 9 日，`master` 分支共新增 598 次提交，其中包括 v4.0.0b1（`51a290d`）发布后对桌面界面和安装文档的一次更新（`8332b72`）。下面介绍这一时期 18 位贡献者在开发、文档和测试等方面的主要工作。[查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)
+从 v3.9.7 到 2026 年 12 月 23 日的 `851e451`，`master` 分支新增了 653 次提交。以下是 19 位贡献者在开发、文档和测试方面的主要工作。 [查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)
 
 - **Changhong He（ChanghongHeya）** — 扩展多视频并排联动播放与逐帧对比，增加播放、暂停、正反向浏览和跳帧功能。实现视频元数据读取、抽帧缓存、缓存刷新与拼接调度。[原始实现](https://github.com/nachifur/MulimgViewer/pull/199)
-- **陈映赫（chen-ying-he）** — 新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)
+- **陈映赫（chen-ying-he / aaa3563）** — 新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)
 - **陈卓玥（peck-moon）** — 开发右键菜单，支持图像翻页、保存、放大框管理和写入图片标题，并完善快捷键配置与交互。实现并行模式下的成组挑图、自定义图片标题和 EXIF 信息显示，将视频浏览功能迁入主分支，并修复高分屏显示和目录选择问题。[成组挑图](https://github.com/nachifur/MulimgViewer/commit/39af8f5) · [自定义标题](https://github.com/nachifur/MulimgViewer/commit/fa89815) · [视频迁移](https://github.com/nachifur/MulimgViewer/pull/192) · [目录选择](https://github.com/nachifur/MulimgViewer/pull/208)
 - **Dongbo Yang（YDB04234）** — 改进图片导出为 PDF 的功能，使导出文件中的文字可编辑，并修正标题位置。[PDF 导出](https://github.com/nachifur/MulimgViewer/pull/172) · [可编辑文字](https://github.com/nachifur/MulimgViewer/commit/71de10c) · [标题定位](https://github.com/nachifur/MulimgViewer/commit/80f6d62)
+- **Fauzan Azmi（azmifauzan）** — 修复了大型文件清单和目录中混入不支持的文件的问题，并补充了回归测试。 [#235](https://github.com/nachifur/MulimgViewer/pull/235)
 - **float-world** — 修复同时播放多个视频时出错的问题。[多视频播放修复](https://github.com/nachifur/MulimgViewer/pull/227)
 - **Haoyi Zhang（KevinZhang-183）** — 补充热键自定义功能；配置文件整合为默认配置文件、用户自定义配置文件，前者用于恢复默认配置，后者用于自定义初始参数和热键。
 - **hcw（130040167）** — 引入 imageio 读取图像，支持浮点像素值，并通过显示窗将像素映射到指定灰度范围。[图像读取](https://github.com/nachifur/MulimgViewer/pull/85) · [灰度映射](https://github.com/nachifur/MulimgViewer/commit/10ca91f)
 - **Jiahe Hou（Chinesehou97）** — 新增配置保存与加载，优化图像和视频的拼接缓存、多视频帧预取与播放跳转，改进放大框和标题排版，并修复跳页和文件名显示异常。[配置文件](https://github.com/nachifur/MulimgViewer/pull/112) · [标题排版](https://github.com/nachifur/MulimgViewer/pull/119) · [播放与缓存](https://github.com/nachifur/MulimgViewer/pull/225)
 - **徐靖宇（JingYuXu-experts）** — 参与 v4 阶段的全面软件测试，覆盖程序启动、多图导入与翻页、并行对比等功能，分析缺陷、协助定位问题，并提出软件交互逻辑与设计改进建议。 [#207](https://github.com/nachifur/MulimgViewer/issues/207) · [#206](https://github.com/nachifur/MulimgViewer/issues/206) · [#205](https://github.com/nachifur/MulimgViewer/issues/205) · [#234](https://github.com/nachifur/MulimgViewer/issues/234) · [#233](https://github.com/nachifur/MulimgViewer/issues/233) · [#232](https://github.com/nachifur/MulimgViewer/issues/232) · [#230](https://github.com/nachifur/MulimgViewer/issues/230)
-- **MulimgViewer 项目创始人（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · [长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · [回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)
+- **Jiawei Liu（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · [长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · [回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)
 - **Lxh946484** — 增加图片名称对齐按钮，并支持按住 Shift 滚动滚轮来水平移动视图。[名称对齐](https://github.com/nachifur/MulimgViewer/commit/20b7481) · [水平滚动](https://github.com/nachifur/MulimgViewer/pull/138)
 - **PingouinFerreux** — 修复 README 中失效的 Star 历史图表。[修复图表](https://github.com/nachifur/MulimgViewer/pull/224)
 - **revumber** — 修正英文使用指南中的测试图像包下载链接。[英文文档修正](https://github.com/nachifur/MulimgViewer/pull/88)

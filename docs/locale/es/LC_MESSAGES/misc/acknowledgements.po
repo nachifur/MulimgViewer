@@ -62,17 +62,8 @@ msgstr "Contribuciones desde v3.9.7"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:7
-msgid ""
-"自 v3.9.7 发布以来，截至 2026 年 12 月 9 日，`master` 分支共新增 598 次提交，其中包括 "
-"v4.0.0b1（`51a290d`）发布后对桌面界面和安装文档的一次更新（`8332b72`）。下面介绍这一时期 18 "
-"位贡献者在开发、文档和测试等方面的主要工作。[查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
-msgstr ""
-"Desde el lanzamiento de v3.9.7 hasta el 9 de diciembre de 2026, se agregaron 598 confirmaciones a"
-" la rama `master`, incluida una actualización de la interfaz de escritorio y la documentación de "
-"instalación (`8332b72`) después de v4.0.0b1 (`51a290d`). A continuación se describe el principal "
-"trabajo de desarrollo, documentación y prueba de 18 contribuyentes durante este período. "
-"[Comparar "
-"versiones](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...8332b7241886698ff1515555003d25312ef29b70)"
+msgid "从 v3.9.7 到 2026 年 12 月 23 日的 `851e451`，`master` 分支新增了 653 次提交。以下是 19 位贡献者在开发、文档和测试方面的主要工作。 [查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
+msgstr "Desde v3.9.7 hasta `851e451` del 23 de diciembre de 2026, se añadieron 653 commits a `master`. Estas 19 personas colaboraron en el desarrollo, la documentación y las pruebas. [Comparar versiones](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:9
@@ -89,10 +80,10 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:10
 msgid ""
-"**陈映赫（chen-ying-he）** — "
+"**陈映赫（chen-ying-he / aaa3563）** — "
 "新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)"
 msgstr ""
-"**陈映赫（chen-ying-he）**: se agregaron algoritmos personalizados y se corrigió la vista previa y el "
+"**陈映赫（chen-ying-he / aaa3563）**: se agregaron algoritmos personalizados y se corrigió la vista previa y el "
 "almacenamiento de sus resultados para que los diseños de comparación exportados coincidan con el "
 "resultado seleccionado. [Vista previa y "
 "exportación](https://github.com/nachifur/MulimgViewer/pull/219)"
@@ -128,6 +119,9 @@ msgstr ""
 "de título corregida. [Exportación de PDF](https://github.com/nachifur/MulimgViewer/pull/172) · "
 "[Texto editable](https://github.com/nachifur/MulimgViewer/commit/71de10c) · [Título "
 "posicionamiento](https://github.com/nachifur/MulimgViewer/commit/80f6d62)"
+
+msgid "**Fauzan Azmi（azmifauzan）** — 修复了大型文件清单和目录中混入不支持的文件的问题，并补充了回归测试。 [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
+msgstr "**Fauzan Azmi (azmifauzan)** — Corrigió el filtrado de archivos no compatibles en listas y directorios grandes y añadió pruebas de regresión. [#235](https://github.com/nachifur/MulimgViewer/pull/235)"
 
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:13
@@ -199,12 +193,12 @@ msgstr ""
 #. Machine-assisted translation; formatting and key requirements checked.
 #: ../../misc/acknowledgements.md:18
 msgid ""
-"**MulimgViewer 项目创始人（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
+"**Jiawei Liu（nachifur）** — 维护主分支并整合各方贡献，开发 v4 网页版，优化长视频播放，建立功能回归测试并发布 v4 "
 "预览版。[网页版](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · "
 "[长视频优化](https://github.com/nachifur/MulimgViewer/commit/85f5d28) · "
 "[回归测试](https://github.com/nachifur/MulimgViewer/commit/497bf52)"
 msgstr ""
-"**Fundador del proyecto (nachifur)**: mantuvo la rama principal e integró las contribuciones de la comunidad, "
+"**Jiawei Liu (nachifur)**: mantuvo la rama principal e integró las contribuciones de la comunidad, "
 "desarrolló la interfaz web v4, optimizó la reproducción de videos largos, estableció pruebas de "
 "regresión funcional y lanzó la vista previa de v4. [Interfaz "
 "web](https://github.com/nachifur/MulimgViewer/commit/e21f33b) · [Optimización de videos "

@@ -19,6 +19,11 @@ body:
         by email. Include a link to the recognition result from this Issue
         in the "Community role and recognition record" field.
 
+        Contributors can add **nachifur** on WeChat to request an invitation
+        to the MulimgViewer developer group.
+
+        贡献者可添加微信 **nachifur**，申请加入 MulimgViewer 开发群。
+
         Issues are public. Please do not upload signatures, private contact
         information, or the full certificate application email.
       # yamllint enable rule:line-length

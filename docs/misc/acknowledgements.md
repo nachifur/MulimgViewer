@@ -7,8 +7,8 @@
 从 v3.9.7 到 2026 年 12 月 23 日的 `851e451`，`master` 分支新增了 653 次提交。以下是 19 位贡献者在开发、文档和测试方面的主要工作。 [查看版本差异](https://github.com/nachifur/MulimgViewer/compare/v3.9.7...851e451ebc82eaa24d2c2d04538cba4a1730ca48)
 
 - **Changhong He（ChanghongHeya）** — 扩展多视频并排联动播放与逐帧对比，增加播放、暂停、正反向浏览和跳帧功能。实现视频元数据读取、抽帧缓存、缓存刷新与拼接调度。[原始实现](https://github.com/nachifur/MulimgViewer/pull/199)
-- **陈映赫（chen-ying-he / aaa3563）** — 新增自定义算法功能，修复算法结果的预览与保存，使导出的拼接布局与所选输出相符。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)
-- **陈卓玥（peck-moon）** — 开发右键菜单，支持图像翻页、保存、放大框管理和写入图片标题，并完善快捷键配置与交互。实现并行模式下的成组挑图、自定义图片标题和 EXIF 信息显示，将视频浏览功能迁入主分支，并修复高分屏显示和目录选择问题。[成组挑图](https://github.com/nachifur/MulimgViewer/commit/39af8f5) · [自定义标题](https://github.com/nachifur/MulimgViewer/commit/fa89815) · [视频迁移](https://github.com/nachifur/MulimgViewer/pull/192) · [目录选择](https://github.com/nachifur/MulimgViewer/pull/208)
+- **陈映赫（chen-ying-he）** — 新增自定义算法功能，支持接入和运行自定义图像处理算法。修复处理结果的预览与保存问题，调整导出的拼接布局和输出内容，使保存结果与所选输出模式及界面预览一致。[预览与导出](https://github.com/nachifur/MulimgViewer/pull/219)
+- **陈卓玥（peck-moon）** — 开发右键菜单，支持图像翻页、保存、放大框管理和写入图片标题，完善快捷键配置。实现并行模式成组挑图、自定义图片标题和 EXIF 信息显示，改进自定义算法的导入、管理、布局和保存。参与视频浏览功能迁移，修复高分屏显示、目录选择和图像模式交互问题，统一函数命名。[右键菜单与快捷键](https://github.com/nachifur/MulimgViewer/pull/187) · [成组挑图](https://github.com/nachifur/MulimgViewer/commit/39af8f5) · [自定义标题](https://github.com/nachifur/MulimgViewer/commit/fa89815) · [EXIF 显示](https://github.com/nachifur/MulimgViewer/pull/152) · [算法导入与布局](https://github.com/nachifur/MulimgViewer/pull/169) · [算法管理与交互修复](https://github.com/nachifur/MulimgViewer/pull/210) · [保存功能](https://github.com/nachifur/MulimgViewer/pull/170) · [视频迁移](https://github.com/nachifur/MulimgViewer/pull/192) · [目录选择](https://github.com/nachifur/MulimgViewer/pull/208) · [函数命名](https://github.com/nachifur/MulimgViewer/pull/163)
 - **Dongbo Yang（YDB04234）** — 改进图片导出为 PDF 的功能，使导出文件中的文字可编辑，并修正标题位置。[PDF 导出](https://github.com/nachifur/MulimgViewer/pull/172) · [可编辑文字](https://github.com/nachifur/MulimgViewer/commit/71de10c) · [标题定位](https://github.com/nachifur/MulimgViewer/commit/80f6d62)
 - **Fauzan Azmi（azmifauzan）** — 修复了大型文件清单和目录中混入不支持的文件的问题，并补充了回归测试。 [#235](https://github.com/nachifur/MulimgViewer/pull/235)
 - **float-world** — 修复同时播放多个视频时出错的问题。[多视频播放修复](https://github.com/nachifur/MulimgViewer/pull/227)
@@ -24,7 +24,7 @@
 - **许平登峰（struggle0929）** — 修复更改输出格式后需要手动刷新的问题，改进布局刷新、窗口自动调整按钮和设置面板的滚轮操作。[输出格式](https://github.com/nachifur/MulimgViewer/pull/168) · [窗口自动调整](https://github.com/nachifur/MulimgViewer/pull/173) · [滚轮操作](https://github.com/nachifur/MulimgViewer/pull/174)
 - **ymingsu** — 为 README 添加项目 Star 历史图表。[添加图表](https://github.com/nachifur/MulimgViewer/commit/5c1164a)
 - **zhanggang.zzg（zzg-tju）** — 修复 macOS 上绘制放大框时的颜色参数类型问题，并替换旧版 NumPy 整数类型用法。[macOS 兼容](https://github.com/nachifur/MulimgViewer/pull/60) · [NumPy 兼容](https://github.com/nachifur/MulimgViewer/pull/61)
-- **Ziyuan Guo（guoziyuan2001-sketch）** — 修复 Linux 和 macOS 上的标题字体加载，支持记住窗口大小与位置，以及自定义移动快捷键。[跨平台字体](https://github.com/nachifur/MulimgViewer/pull/191) · [窗口位置](https://github.com/nachifur/MulimgViewer/commit/11f3638) · [快捷键](https://github.com/nachifur/MulimgViewer/commit/e3e96a0)
+- **Ziyuan Guo（guoziyuan2001-sketch）** — 为桌面端增加自定义移动快捷键，支持按操作习惯设置按键。实现窗口大小和位置的自动保存与恢复，修复 Linux 和 macOS 上的标题字体加载问题。[桌面端改进](https://github.com/nachifur/MulimgViewer/pull/188) · [快捷键](https://github.com/nachifur/MulimgViewer/commit/e3e96a0) · [窗口位置](https://github.com/nachifur/MulimgViewer/commit/11f3638) · [跨平台字体](https://github.com/nachifur/MulimgViewer/pull/191)
 
 ## v3.9.7 及更早版本的贡献
 
